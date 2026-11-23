@@ -29,7 +29,8 @@ func (l *Lookup) Track() {
 	base.Track(l)
 }
 
-// Query reads the file, updates the deployed version and sets Prometheus metrics if requested.
+// Query reads the file, recording the result (metrics, DB, announces, logs) only if metrics, and
+// returns any error.
 func (l *Lookup) Query(metrics bool, logFrom logx.LogFrom) error {
 	err := l.query(metrics, logFrom)
 
@@ -67,6 +68,6 @@ func (l *Lookup) query(writeToDB bool, logFrom logx.LogFrom) error {
 		return err //nolint:wrapcheck
 	}
 
-	l.HandleNewVersion(version, "", writeToDB, true, logFrom)
+	l.HandleNewVersion(version, "", writeToDB, writeToDB, logFrom)
 	return nil
 }

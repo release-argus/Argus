@@ -249,21 +249,18 @@ func TestLookup_Query(t *testing.T) {
 		overrides, optionsOverrides string
 		errRegex                    string
 		wantVersion                 string
-		wantAnnounces               int
 	}{
 		{
-			name:          "no version/empty",
-			content:       "",
-			wantVersion:   "",
-			errRegex:      `^no version found in "[^"]+"$`,
-			wantAnnounces: 0,
+			name:        "no version/empty",
+			content:     "",
+			wantVersion: "",
+			errRegex:    `^no version found in "[^"]+"$`,
 		},
 		{
-			name:          "no version/whitespace only",
-			content:       " \r\n\t",
-			wantVersion:   "",
-			errRegex:      `^no version found in "[^"]+"$`,
-			wantAnnounces: 0,
+			name:        "no version/whitespace only",
+			content:     " \r\n\t",
+			wantVersion: "",
+			errRegex:    `^no version found in "[^"]+"$`,
 		},
 		{
 			name:                    "version/same",
@@ -271,7 +268,6 @@ func TestLookup_Query(t *testing.T) {
 			previousDeployedVersion: "3.2.1",
 			wantVersion:             "3.2.1",
 			errRegex:                `^$`,
-			wantAnnounces:           0,
 		},
 		{
 			name:                    "version/newer",
@@ -279,7 +275,6 @@ func TestLookup_Query(t *testing.T) {
 			previousDeployedVersion: "1.2.3",
 			wantVersion:             "1.2.4",
 			errRegex:                `^$`,
-			wantAnnounces:           1,
 		},
 		{
 			name:                    "version/older",
@@ -287,14 +282,12 @@ func TestLookup_Query(t *testing.T) {
 			previousDeployedVersion: "1.2.3",
 			wantVersion:             "1.2.2",
 			errRegex:                `^$`,
-			wantAnnounces:           1,
 		},
 		{
-			name:          "file contents trimmed without regex",
-			content:       "  1.2.3\n",
-			wantVersion:   "1.2.3",
-			errRegex:      `^$`,
-			wantAnnounces: 1,
+			name:        "file contents trimmed without regex",
+			content:     "  1.2.3\n",
+			wantVersion: "1.2.3",
+			errRegex:    `^$`,
 		},
 		{
 			name:             "no regex/version at the length limit",
@@ -302,7 +295,6 @@ func TestLookup_Query(t *testing.T) {
 			optionsOverrides: `semantic_versioning: false`,
 			wantVersion:      strings.Repeat("1", base.MaxVersionLength),
 			errRegex:         `^$`,
-			wantAnnounces:    1,
 		},
 		{
 			name:             "no regex/version over the length limit",
@@ -310,7 +302,6 @@ func TestLookup_Query(t *testing.T) {
 			optionsOverrides: `semantic_versioning: false`,
 			wantVersion:      "",
 			errRegex:         `^version in "[^"]+" is over the 1024-byte limit$`,
-			wantAnnounces:    0,
 		},
 		{
 			name:             "regex runs on the untrimmed contents",
@@ -319,7 +310,6 @@ func TestLookup_Query(t *testing.T) {
 			optionsOverrides: `semantic_versioning: false`,
 			wantVersion:      "1.2.3\r",
 			errRegex:         `^$`,
-			wantAnnounces:    1,
 		},
 		{
 			name:             "semantic versioning/fail on non-semantic version",
@@ -327,7 +317,6 @@ func TestLookup_Query(t *testing.T) {
 			optionsOverrides: `semantic_versioning: true`,
 			wantVersion:      "",
 			errRegex:         `failed to convert "[^"]+" to a semantic version`,
-			wantAnnounces:    0,
 		},
 		{
 			name:             "non-semantic versioning/accepted",
@@ -335,23 +324,20 @@ func TestLookup_Query(t *testing.T) {
 			optionsOverrides: `semantic_versioning: false`,
 			wantVersion:      "1_2_3",
 			errRegex:         `^$`,
-			wantAnnounces:    1,
 		},
 		{
-			name:          "regex/with capture group",
-			content:       `productversion="1.2.3-54321"` + "\n",
-			overrides:     `regex: 'productversion="([^"]+)"'`,
-			wantVersion:   "1.2.3-54321",
-			errRegex:      `^$`,
-			wantAnnounces: 1,
+			name:        "regex/with capture group",
+			content:     `productversion="1.2.3-54321"` + "\n",
+			overrides:   `regex: 'productversion="([^"]+)"'`,
+			wantVersion: "1.2.3-54321",
+			errRegex:    `^$`,
 		},
 		{
-			name:          "regex/without capture group",
-			content:       "release 1.2.3-54321",
-			overrides:     `regex: '1\.2\.3-[0-9]+'`,
-			wantVersion:   "1.2.3-54321",
-			errRegex:      `^$`,
-			wantAnnounces: 1,
+			name:        "regex/without capture group",
+			content:     "release 1.2.3-54321",
+			overrides:   `regex: '1\.2\.3-[0-9]+'`,
+			wantVersion: "1.2.3-54321",
+			errRegex:    `^$`,
 		},
 		{
 			name:    "regex/with template",
@@ -360,25 +346,22 @@ func TestLookup_Query(t *testing.T) {
 				regex: 'productversion="v([0-9]+)-([0-9]+)-([0-9]+)"'
 				regex_template: '$1.$2.$3'
 			`),
-			wantVersion:   "1.2.3",
-			errRegex:      `^$`,
-			wantAnnounces: 1,
+			wantVersion: "1.2.3",
+			errRegex:    `^$`,
 		},
 		{
-			name:          "regex/no match",
-			content:       "no version here\n",
-			overrides:     `regex: 'productversion="([^"]+)"'`,
-			wantVersion:   "",
-			errRegex:      `^regex .* didn't return any matches on .*$`,
-			wantAnnounces: 0,
+			name:        "regex/no match",
+			content:     "no version here\n",
+			overrides:   `regex: 'productversion="([^"]+)"'`,
+			wantVersion: "",
+			errRegex:    `^regex .* didn't return any matches on .*$`,
 		},
 		{
-			name:          "regex/empty version",
-			content:       `productversion=""` + "\n",
-			overrides:     `regex: 'productversion="([^"]*)"'`,
-			wantVersion:   "",
-			errRegex:      `^regex .* returned an empty version on .*$`,
-			wantAnnounces: 0,
+			name:        "regex/empty version",
+			content:     `productversion=""` + "\n",
+			overrides:   `regex: 'productversion="([^"]*)"'`,
+			wantVersion: "",
+			errRegex:    `^regex .* returned an empty version on .*$`,
 		},
 		{
 			name:        "file/missing",
@@ -389,7 +372,6 @@ func TestLookup_Query(t *testing.T) {
 					failed to open file under allowed path:
 						(no such file or directory|The system cannot find the (file|path) specified\.)$`,
 			),
-			wantAnnounces: 0,
 		},
 		{
 			name:        "file/outside file_read_paths",
@@ -399,7 +381,6 @@ func TestLookup_Query(t *testing.T) {
 				^failed to read deployed version from "[^"]+":
 					file path is outside the configured settings\.data\.file_read_paths$`,
 			),
-			wantAnnounces: 0,
 		},
 	}
 
@@ -439,10 +420,10 @@ func TestLookup_Query(t *testing.T) {
 				)
 			}
 
-			if got := len(lookup.Status.AnnounceChannel); got != tc.wantAnnounces {
+			if got, want := len(lookup.Status.AnnounceChannel), 0; got != want {
 				t.Errorf(
 					"Status.AnnounceChannel message count mismatch\ngot:  %d\nwant: %d",
-					got, tc.wantAnnounces,
+					got, want,
 				)
 			}
 			if got, want := len(lookup.Status.DatabaseChannel), 0; got != want {
