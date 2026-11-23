@@ -33,7 +33,8 @@ func (l *Lookup) Track() {
 	base.Track(l)
 }
 
-// Query fetches the deployed version, sets Prometheus metrics if requested, and returns any error.
+// Query fetches the URL, recording the result (metrics, DB, announces, logs) only if metrics,
+// and returns any error.
 func (l *Lookup) Query(metrics bool, logFrom logx.LogFrom) error {
 	err := l.query(metrics, logFrom)
 
@@ -44,7 +45,7 @@ func (l *Lookup) Query(metrics bool, logFrom logx.LogFrom) error {
 	return err
 }
 
-// query fetches the deployed version URL and updates DeployedVersion if changed.
+// query fetches the URL and updates DeployedVersion if changed.
 func (l *Lookup) query(writeToDB bool, logFrom logx.LogFrom) error {
 	body, err := l.httpRequest(logFrom)
 	if err != nil {
@@ -57,7 +58,7 @@ func (l *Lookup) query(writeToDB bool, logFrom logx.LogFrom) error {
 	}
 
 	// Set the deployed version if it has changed.
-	l.HandleNewVersion(version, "", writeToDB, true, logFrom) //nolint:wrapcheck
+	l.HandleNewVersion(version, "", writeToDB, writeToDB, logFrom) //nolint:wrapcheck
 
 	return nil
 }
