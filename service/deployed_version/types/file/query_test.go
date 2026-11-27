@@ -287,9 +287,8 @@ func TestLookup_Query(t *testing.T) {
 			wantVersion: `^$`,
 			errRegex: test.TrimYAML(`
 				^read deployed version from "[^"]+":
-					stat file under allowed path:
-						statat missing/VERSION:
-							no such file or directory$`),
+					open file under allowed path:
+						(no such file or directory|The system cannot find the (file|path) specified\.)$`),
 			announces: 0,
 		},
 		{

@@ -27,6 +27,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 
+	"github.com/release-argus/Argus/internal/fileaccess"
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/internal/test"
 	"github.com/release-argus/Argus/util"
@@ -1302,6 +1303,18 @@ func TestSettings_CheckValues(t *testing.T) {
 			errRegex:   `^$`,
 		},
 		{
+			name: "data.file_read_paths/missing path",
+			input: &Settings{SettingsBase: SettingsBase{
+				Data: DataSettings{FileReadPaths: []string{"/argus-does-not-exist"}},
+			}},
+			want: test.TrimYAML(`
+				data:
+					file_read_paths:
+						- /argus-does-not-exist
+			`),
+			errRegex: `^data:\n  file_read_paths: "\[/argus-does-not-exist\]" <invalid> \(resolve "/argus-does-not-exist": .*\)$`,
+		},
+		{
 			name: "indentation/1",
 			input: &Settings{
 				Indentation: 1,
@@ -1670,6 +1683,85 @@ func TestSettings_CheckValues(t *testing.T) {
 						got, tc.wantPasswordHash,
 					)
 				}
+			}
+		})
+	}
+}
+
+func TestSettings_CheckValues__appliesFileReadPaths(t *testing.T) {
+	allowedDir := t.TempDir()
+
+	tests := []struct {
+		name        string
+		settings    Settings
+		errRegex    string
+		wantAllowed bool
+	}{
+		{
+			name:        "from the config",
+			settings:    Settings{SettingsBase: SettingsBase{Data: DataSettings{FileReadPaths: []string{allowedDir}}}},
+			errRegex:    `^$`,
+			wantAllowed: true,
+		},
+		{
+			name: "from the hard defaults (env vars)",
+			settings: Settings{HardDefaults: SettingsBase{
+				Data: DataSettings{FileReadPaths: []string{allowedDir}},
+			}},
+			errRegex:    `^$`,
+			wantAllowed: true,
+		},
+		{
+			name: "apply error",
+			// Invalid hard defaults, which MapEnvToStruct (not called here) rejects.
+			settings: Settings{HardDefaults: SettingsBase{
+				Data: DataSettings{FileReadPaths: []string{filepath.Join(allowedDir, "missing")}},
+			}},
+			errRegex: test.TrimYAML(`
+				^data:
+				  file_read_paths: "\[[^]]*missing\]" <invalid> \(resolve .*\)$`),
+		},
+		{
+			name: "apply error, and another setting invalid",
+			settings: Settings{
+				SettingsBase: SettingsBase{Web: WebSettings{CertFile: "does_not_exist.pem"}},
+				HardDefaults: SettingsBase{
+					Data: DataSettings{FileReadPaths: []string{filepath.Join(allowedDir, "missing")}},
+				},
+			},
+			errRegex: test.TrimYAML(`
+				^web:
+				  cert_file: [^\n]*no such file[^\n]*
+				data:
+				  file_read_paths: "\[[^]]*missing\]" <invalid> \(resolve .*\)$`),
+		},
+		{
+			name: "another setting invalid",
+			settings: Settings{SettingsBase: SettingsBase{
+				Data: DataSettings{FileReadPaths: []string{allowedDir}},
+				Web:  WebSettings{CertFile: "does_not_exist.pem"},
+			}},
+			errRegex: test.TrimYAML(`
+				^web:
+					cert_file: [^\n]*no such file[^\n]*$`),
+			wantAllowed: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: the allow-list is process-global.
+			resetAllowedPaths(t)
+
+			err := tc.settings.CheckValues()
+
+			e := errfmt.FormatError(err)
+			if !util.RegexCheck(tc.errRegex, e) {
+				t.Errorf("Settings.CheckValues() error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+			}
+			err = fileaccess.Allowed(filepath.Join(allowedDir, "VERSION"))
+			if gotAllowed := err == nil; gotAllowed != tc.wantAllowed {
+				t.Errorf("fileaccess.Allowed() mismatch\ngot:  %t (%v)\nwant: %t", gotAllowed, err, tc.wantAllowed)
 			}
 		})
 	}

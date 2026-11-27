@@ -567,6 +567,25 @@ func (s *Settings) CheckValues() error {
 		errs = append(errs, err)
 	}
 
+	// Apply the file_read_paths in effect, even if other settings are invalid, so services
+	// that read files are checked against them.
+	paths := s.DataFileReadPaths()
+	// Configured paths were already reported by SettingsBase.CheckValues, so only report
+	// the hard-default (env var) paths here.
+	if err := fileaccess.SetAllowedPaths(paths); err != nil && len(s.Data.FileReadPaths) == 0 {
+		errs = append(
+			errs,
+			&decode.ErrKeyField{
+				Key: "data",
+				Err: &decode.ErrField{
+					Key:         "file_read_paths",
+					Value:       fmt.Sprint(paths),
+					Description: err.Error(),
+				},
+			},
+		)
+	}
+
 	// Empty credentials let any request through the login they appear to guard.
 	if s.Web.BasicAuth != nil ||
 		s.FromFlags.Web.BasicAuth != nil ||
