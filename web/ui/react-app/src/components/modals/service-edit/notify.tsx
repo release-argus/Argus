@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import type { OptionType } from '@/components/ui/react-select/custom-components';
 import { useSchemaContext } from '@/contexts/service-edit-zod-type';
+import { useWatchWithDefault } from '@/hooks/use-watch-with-default';
 import { isEmptyOrNull } from '@/utils';
 import { notifyTypeOptions } from '@/utils/api/types/config/notify/all-types';
 import {
@@ -53,7 +54,8 @@ const Notify: FC<NotifyProps> = ({
 	globalOptions,
 	mains,
 }) => {
-	const { schemaData, typeDataDefaults } = useSchemaContext();
+	const { schemaData, schemaDataDefaults, typeDataDefaults } =
+		useSchemaContext();
 	const { clearErrors, getValues, setValue, trigger } = useFormContext();
 
 	// Original values.
@@ -65,9 +67,10 @@ const Notify: FC<NotifyProps> = ({
 	const itemType = useWatch({ name: `${name}.type` }) as NotifySchemaKeys;
 	const defaults = typeDataDefaults?.notify[itemType];
 
-	const lvType = useWatch({
-		name: 'latest_version.type',
-	}) as LatestVersionLookupType;
+	const lvType = useWatchWithDefault<LatestVersionLookupType>(
+		'latest_version.type',
+		schemaDataDefaults?.latest_version?.type,
+	);
 	const lvURL = useWatch({ name: 'latest_version.url' }) as string | undefined;
 	const lvHost = useWatch({ name: 'latest_version.host' }) as
 		| string

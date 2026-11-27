@@ -157,6 +157,38 @@ test.describe('Service creation', () => {
 		});
 	});
 
+	test('latest-version on its default type is saved without a type', async ({
+		page,
+	}, testInfo) => {
+		const baseID = 'LATEST_VERSION=DEFAULT';
+		const id = withProject(baseID, testInfo.project.name);
+		createdIDs.push(id);
+		await openDashboardInEditMode(page);
+
+		const createRequest = page.waitForRequest(
+			(req) => req.method() === 'PUT' && req.url().includes('service/new'),
+		);
+		await createService(page, id, {
+			latestVersion: {
+				defaultType: true,
+				type: 'github',
+				url: 'release-argus/Argus',
+			},
+		});
+		// An omitted type follows the default.
+		const sent = (await createRequest).postDataJSON().latest_version;
+		expect(sent).not.toHaveProperty('type');
+		expect(sent).toHaveProperty('url', 'release-argus/Argus');
+
+		const response = await page.request.get(
+			`api/v1/service/config?service_id=${encodeURIComponent(id)}`,
+		);
+		expect(response.ok()).toBeTruthy();
+		const saved = (await response.json()).latest_version;
+		expect(saved).not.toHaveProperty('type');
+		expect(saved).toHaveProperty('url', 'release-argus/Argus');
+	});
+
 	test('deployed-version=file reads and extracts the version', async ({
 		page,
 	}, testInfo) => {
@@ -640,6 +672,47 @@ test.describe('Service edit - deployed_version switched to the default type', ()
 		);
 		expect(response.ok()).toBeTruthy();
 		expect(await response.json()).not.toHaveProperty('deployed_version');
+	});
+});
+
+test.describe('Service edit - latest_version switched to the default type', () => {
+	const createdIDs = trackCreatedServices();
+
+	test('saving follows the default type', async ({ page }, testInfo) => {
+		const baseID = 'LV=URL->DEFAULT, SAVE';
+		const id = withProject(baseID, testInfo.project.name);
+		createdIDs.push(id);
+		await openDashboardInEditMode(page);
+		// No url_commands, as they would also apply to the default (github) type.
+		await createService(page, id, {
+			latestVersion: { type: 'url', url: bareEndpoint('1.2.3') },
+		});
+
+		const dialog = await openEditModalFromBackend(page, id);
+		const section = await openSection(dialog, 'Latest Version');
+		const typeSelect = section.locator('#latest_version\\.type');
+		await expect(typeSelect).toContainText(/^url$/i);
+		await selectLookupType(dialog, 'latest_version', 'github', {
+			isDefault: true,
+		});
+		await section
+			.getByRole('textbox', { name: /repository/i })
+			.fill('release-argus/Argus');
+		const saveRequest = page.waitForRequest(
+			(req) => req.method() === 'PUT' && req.url().includes('service/config'),
+		);
+		await saveEdit(dialog);
+		const sent = (await saveRequest).postDataJSON().latest_version;
+		expect(sent).not.toHaveProperty('type');
+		expect(sent).toHaveProperty('url', 'release-argus/Argus');
+
+		const response = await page.request.get(
+			`api/v1/service/config?service_id=${encodeURIComponent(id)}`,
+		);
+		expect(response.ok()).toBeTruthy();
+		const saved = (await response.json()).latest_version;
+		expect(saved).not.toHaveProperty('type');
+		expect(saved).toHaveProperty('url', 'release-argus/Argus');
 	});
 });
 

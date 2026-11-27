@@ -9,6 +9,7 @@ import {
 } from '@/utils/api/types/config/service/latest-version';
 import { commandSchema } from '@/utils/api/types/config-edit/command/schemas';
 import { headersSchema } from '@/utils/api/types/config-edit/shared/header/preprocess.ts';
+import type { WithDefaultType } from '@/utils/api/types/config-edit/shared/null-string';
 import { zodStringToNumber } from '@/utils/api/types/config-edit/shared/number-string';
 import { stringDefault } from '@/utils/api/types/config-edit/shared/preprocess.ts';
 import {
@@ -255,8 +256,8 @@ export const latestVersionLookupSchema = z.discriminatedUnion('type', [
 	latestVersionLookupSchemaURL,
 ]);
 
-export type LatestVersionLookupSchema = z.infer<
-	typeof latestVersionLookupSchema
+export type LatestVersionLookupSchema = WithDefaultType<
+	z.infer<typeof latestVersionLookupSchema>
 >;
 
 export const isLatestVersionType = (

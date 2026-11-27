@@ -13,7 +13,7 @@ import type { DeployedVersionURLSchema } from '@/utils/api/types/config-edit/ser
 import type { LatestVersionLookupSchema } from '@/utils/api/types/config-edit/service/types/latest-version';
 import {
 	type NullString,
-	nullString,
+	resolveNullString,
 } from '@/utils/api/types/config-edit/shared/null-string';
 import { isValidForgeHost } from '@/utils/api/types/config-edit/validators';
 
@@ -95,7 +95,7 @@ const VersionWithLink: FC<VersionWithLinkProps> = ({
 		}
 
 		return (
-			(type === nullString ? typedKeyDefaults.type : type) ??
+			resolveNullString(type, typedKeyDefaults?.type) ??
 			LATEST_VERSION_LOOKUP_TYPE.GITHUB.value
 		);
 	}, [name, type]);

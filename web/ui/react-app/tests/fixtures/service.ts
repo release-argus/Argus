@@ -36,6 +36,8 @@ export const withProject = (id: string, projectName: string) =>
 export type LatestVersionOptions = {
 	/** `latest_version.type` - defaults to 'github'. */
 	type?: 'forgejo' | 'github' | 'url';
+	/** Leave `latest_version.type` on its '(default)' option, which must be `type`. */
+	defaultType?: boolean;
 	/** `latest_version.url` (the forge "Repository" or generic "URL" field). */
 	url: string;
 	/** `latest_version.host` - only applicable to type 'forgejo'. */
@@ -269,7 +271,9 @@ const fillLatestVersion = async (
 		.locator('[data-slot="accordion-item"]', { hasText: 'Latest Version' })
 		.first();
 
-	await selectLookupType(dialog, 'latest_version', type);
+	if (!options.defaultType) {
+		await selectLookupType(dialog, 'latest_version', type);
+	}
 
 	if (type === 'forgejo' || type === 'github') {
 		await section

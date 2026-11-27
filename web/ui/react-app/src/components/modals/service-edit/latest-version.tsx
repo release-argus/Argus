@@ -22,6 +22,7 @@ import {
 	AccordionTrigger,
 } from '@/components/ui/accordion';
 import { useSchemaContext } from '@/contexts/service-edit-zod-type';
+import { useWatchWithDefault } from '@/hooks/use-watch-with-default';
 import {
 	LATEST_VERSION_LOOKUP_TYPE,
 	type LatestVersionLookup,
@@ -29,6 +30,7 @@ import {
 	type LatestVersionLookupType,
 	latestVersionLookupTypeOptions,
 } from '@/utils/api/types/config/service/latest-version';
+import { resolveNullString } from '@/utils/api/types/config-edit/shared/null-string';
 
 /**
  * The `latest_version` form fields.
@@ -41,9 +43,11 @@ const EditServiceLatestVersion = () => {
 	const { schemaData, schemaDataDefaults, typeDataDefaults } =
 		useSchemaContext();
 
-	const latestVersionType = useWatch({
-		name: `${name}.type`,
-	}) as LatestVersionLookupType;
+	const defaultType = schemaDataDefaults?.latest_version?.type;
+	const latestVersionType = useWatchWithDefault<LatestVersionLookupType>(
+		`${name}.type`,
+		defaultType,
+	) as LatestVersionLookupType;
 	const forgejoHost = useWatch({
 		name: hostFieldName,
 	}) as string | undefined;
@@ -55,15 +59,15 @@ const EditServiceLatestVersion = () => {
 	}, [latestVersionType]);
 
 	const typeDefaults = typeDataDefaults?.latest_version?.[latestVersionType];
-	const defaultType = schemaDataDefaults?.latest_version?.type;
 
 	// The stored lookup, whose values return when its instance is addressed again.
 	const saved = schemaData?.latest_version as LatestVersionLookup | undefined;
+	const savedType = resolveNullString(saved?.type, defaultType);
 	const savedShared = saved as
 		| { access_token?: string; allow_invalid_certs?: boolean | null }
 		| undefined;
 	const savedForgejoHost =
-		saved?.type === LATEST_VERSION_LOOKUP_TYPE.FORGEJO.value
+		savedType === LATEST_VERSION_LOOKUP_TYPE.FORGEJO.value
 			? (saved as LatestVersionLookupForgejo).host
 			: undefined;
 
@@ -135,7 +139,7 @@ const EditServiceLatestVersion = () => {
 			: String(type);
 
 	const currentInstance = instanceKey(latestVersionType, forgejoHost);
-	const storedInstance = instanceKey(saved?.type, savedForgejoHost);
+	const storedInstance = instanceKey(savedType, savedForgejoHost);
 	const previousInstance = useRef<string | null>(null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: setValue stable, stored values read on change.
 	useEffect(() => {

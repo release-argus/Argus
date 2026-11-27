@@ -14,6 +14,7 @@ import {
 	deployedVersionLookupSchemaDefault,
 } from '@/utils/api/types/config-edit/service/types/deployed-version';
 import {
+	type LatestVersionLookupSchema,
 	latestVersionLookupSchema,
 	latestVersionLookupSchemaDefault,
 	latestVersionLookupSchemaOutgoing,
@@ -44,9 +45,10 @@ export const serviceSchema = z.object({
 });
 export type ServiceSchema = Omit<
 	z.infer<typeof serviceSchema>,
-	'deployed_version'
+	'deployed_version' | 'latest_version'
 > & {
 	deployed_version: DeployedVersionLookupSchema;
+	latest_version: LatestVersionLookupSchema;
 };
 
 export const serviceSchemaDefault = serviceSchema.extend({
