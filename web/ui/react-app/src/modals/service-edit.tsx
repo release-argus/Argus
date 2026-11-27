@@ -211,7 +211,10 @@ const ServiceEditModalWithData: FC<ServiceEditModalWithDataProps> = ({
 							name: dataPayload.name,
 							notify: dataPayload.notify?.length,
 							tags: dataPayload.dashboard?.tags,
-							type: dataPayload.latest_version.type,
+							type: resolveNullString(
+								dataPayload.latest_version.type,
+								schemaDataDefaults?.latest_version?.type,
+							),
 							url: dataPayload.dashboard?.web_url,
 							webhook: dataPayload.webhook?.length,
 						}),

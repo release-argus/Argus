@@ -43,7 +43,11 @@ import {
 } from '@/utils/api/types/config-edit/service/types/latest-version';
 import { addZodIssuesToContext } from '@/utils/api/types/config-edit/shared/add-issues';
 import { buildHeadersSchemaWithFallbacks } from '@/utils/api/types/config-edit/shared/header/builder';
-import { nullString } from '@/utils/api/types/config-edit/shared/null-string';
+import {
+	literalOrDefault,
+	nullString,
+	resolveNullString,
+} from '@/utils/api/types/config-edit/shared/null-string';
 import { stringDefault } from '@/utils/api/types/config-edit/shared/preprocess';
 import { safeParse } from '@/utils/api/types/config-edit/shared/safeparse';
 import type { BuilderResponse } from '@/utils/api/types/config-edit/shared/types';
@@ -460,18 +464,44 @@ export const buildLatestVersionLookupSchemaWithFallbacks = (
 		url_commands: urlCommandsSchema,
 	};
 
+	const typeSchemas = {
+		forgejo: {
+			type: literalOrDefault(
+				LATEST_VERSION_LOOKUP_TYPE.FORGEJO.value,
+				defaultType,
+			),
+		},
+		github: {
+			type: literalOrDefault(
+				LATEST_VERSION_LOOKUP_TYPE.GITHUB.value,
+				defaultType,
+			),
+		},
+		url: {
+			type: literalOrDefault(LATEST_VERSION_LOOKUP_TYPE.URL.value, defaultType),
+		},
+	};
+
 	// Latest version schema.
 	const schemaRaw = z.discriminatedUnion('type', [
-		latestVersionLookupSchemaForgejo.extend(sharedSchemas),
-		latestVersionLookupSchemaGitHub.extend(sharedSchemas),
+		latestVersionLookupSchemaForgejo.extend({
+			...sharedSchemas,
+			...typeSchemas.forgejo,
+		}),
+		latestVersionLookupSchemaGitHub.extend({
+			...sharedSchemas,
+			...typeSchemas.github,
+		}),
 		latestVersionLookupSchemaURL.extend({
 			...sharedSchemas,
+			...typeSchemas.url,
 			headers: headersSchema,
 		}),
 	]);
 	const schema = z.discriminatedUnion('type', [
 		latestVersionLookupSchemaForgejo.extend({
 			...sharedSchemas,
+			...typeSchemas.forgejo,
 			host: stringDefault.superRefine((arg, ctx) => {
 				validateRequired({ arg: arg, ctx: ctx });
 				validateForgeHost({
@@ -489,6 +519,7 @@ export const buildLatestVersionLookupSchemaWithFallbacks = (
 		}),
 		latestVersionLookupSchemaGitHub.extend({
 			...sharedSchemas,
+			...typeSchemas.github,
 			url: stringDefault.superRefine((arg, ctx) => {
 				validateRequired({ arg: arg, ctx: ctx });
 				validateRepoPath({ arg: arg, ctx: ctx });
@@ -496,6 +527,7 @@ export const buildLatestVersionLookupSchemaWithFallbacks = (
 		}),
 		latestVersionLookupSchemaURL.extend({
 			...sharedSchemas,
+			...typeSchemas.url,
 			headers: headersSchema,
 			url: z.string().superRefine((arg, ctx) => {
 				validateRequired({ arg: arg, ctx: ctx });
@@ -504,10 +536,11 @@ export const buildLatestVersionLookupSchemaWithFallbacks = (
 		}),
 	]);
 
-	// Initial type.
+	// Initial type - nullString when unset, so it follows the default.
 	const schemaDataType = isLatestVersionType(data?.type)
 		? data.type
-		: defaultType;
+		: defaultType && nullString;
+	const resolvedDataType = resolveNullString(schemaDataType, defaultType);
 	// Initial schema data.
 	const fallbackData: Partial<z.infer<typeof schemaRaw>> = {
 		require: requireSchemaData,
@@ -515,7 +548,7 @@ export const buildLatestVersionLookupSchemaWithFallbacks = (
 		url_commands: urlCommandsSchemaData,
 	};
 	// Type-specific schema data.
-	if (schemaDataType === LATEST_VERSION_LOOKUP_TYPE.FORGEJO.value) {
+	if (resolvedDataType === LATEST_VERSION_LOOKUP_TYPE.FORGEJO.value) {
 		const typedLatestVersion = (data ?? {}) as LatestVersionLookupForgejo;
 		const forgejoFallback = fallbackData as LatestVersionLookupForgejo;
 		forgejoFallback.host = typedLatestVersion.host;
@@ -523,7 +556,7 @@ export const buildLatestVersionLookupSchemaWithFallbacks = (
 		forgejoFallback.allow_invalid_certs =
 			typedLatestVersion.allow_invalid_certs;
 		forgejoFallback.use_prerelease = typedLatestVersion.use_prerelease;
-	} else if (schemaDataType === LATEST_VERSION_LOOKUP_TYPE.GITHUB.value) {
+	} else if (resolvedDataType === LATEST_VERSION_LOOKUP_TYPE.GITHUB.value) {
 		const typedLatestVersion = (data ?? {}) as LatestVersionLookupGitHub;
 		(fallbackData as LatestVersionLookupGitHub).use_prerelease =
 			typedLatestVersion.use_prerelease;

@@ -14,6 +14,7 @@ import {
 import { FieldLegend, FieldSet } from '@/components/ui/field';
 import { Separator } from '@/components/ui/separator';
 import { useSchemaContext } from '@/contexts/service-edit-zod-type';
+import { useWatchWithDefault } from '@/hooks/use-watch-with-default';
 import type { NonNull } from '@/types/util';
 import {
 	type DockerFilterType,
@@ -26,10 +27,6 @@ import {
 	type RequireDockerFilterDefaults,
 } from '@/utils/api/types/config/service/latest-version';
 import type { LatestVersionRequire } from '@/utils/api/types/config-edit/service/types/latest-version';
-import {
-	type NullString,
-	nullString,
-} from '@/utils/api/types/config-edit/shared/null-string';
 
 // Widest auth shape across the registry union (ECR has none).
 type WithDockerAuth = { auth?: DockerFilterUsernameToken['auth'] | null };
@@ -54,13 +51,10 @@ const EditServiceLatestVersionRequire = () => {
 	);
 
 	// Show the 'username' field if 'Docker Hub' type.
-	const dockerRegistry = useWatch({
-		name: 'latest_version.require.docker.type',
-	}) as DockerType | NullString;
-	const selectedDockerRegistry =
-		dockerRegistry === nullString
-			? (defaultType as NonNull<DockerFilterType>)
-			: dockerRegistry;
+	const selectedDockerRegistry = useWatchWithDefault<DockerType>(
+		'latest_version.require.docker.type',
+		defaultType,
+	) as NonNull<DockerFilterType>;
 	// Only Docker Hub has a username field.
 	const showUsernameField =
 		selectedDockerRegistry ===
@@ -77,9 +71,10 @@ const EditServiceLatestVersionRequire = () => {
 		?.auth;
 
 	// Target release assets or webpages.
-	const latestVersionType = useWatch({
-		name: 'latest_version.type',
-	}) as NonNullable<LatestVersionLookupType>;
+	const latestVersionType = useWatchWithDefault<LatestVersionLookupType>(
+		'latest_version.type',
+		schemaDataDefaults?.latest_version?.type,
+	);
 	const hasReleaseAssets =
 		latestVersionType === LATEST_VERSION_LOOKUP_TYPE.FORGEJO.value ||
 		latestVersionType === LATEST_VERSION_LOOKUP_TYPE.GITHUB.value;
