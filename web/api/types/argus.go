@@ -713,7 +713,7 @@ type DeployedVersionLookup struct {
 	// manual
 	Version string `json:"version,omitzero" yaml:"version,omitzero"` // Deployed version.
 
-	// file
+	// file (also Regex, RegexTemplate)
 	Path string `json:"path,omitzero" yaml:"path,omitzero"` // Absolute path to a file.
 
 	// url

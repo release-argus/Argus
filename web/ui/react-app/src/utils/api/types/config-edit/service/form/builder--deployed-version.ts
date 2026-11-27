@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { type RefinementCtx, z } from 'zod';
 import {
 	DEPLOYED_VERSION_LOOKUP_TYPE,
 	type DeployedVersionLookup,
@@ -25,6 +25,25 @@ import {
 	stringWithFallback,
 	urlPrefixValidator,
 } from '@/utils/api/types/config-edit/validators';
+
+/**
+ * Requires `regex` when `template_toggle` is `true`.
+ *
+ * @param arg - The lookup being validated.
+ * @param ctx - Zod refinement context for reporting validation issues.
+ */
+const requireRegexForTemplate = (
+	arg: { regex?: string | null; template_toggle?: boolean | null },
+	ctx: RefinementCtx,
+) => {
+	if (arg.template_toggle && !arg.regex) {
+		ctx.addIssue({
+			code: CUSTOM_ISSUE_CODE,
+			message: REQUIRED_MESSAGE,
+			path: ['regex'],
+		});
+	}
+};
 
 /**
  * Builds a schema for deployed version lookup.
@@ -71,41 +90,28 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 				'url' in combinedDefaults ? combinedDefaults.url : undefined,
 			),
 		})
-		.superRefine((arg, ctx) => {
-			// `regex` required if `template_toggle` is `true`.
-			if (arg.template_toggle && !arg.regex) {
-				ctx.addIssue({
-					code: CUSTOM_ISSUE_CODE,
-					message: REQUIRED_MESSAGE,
-					path: ['regex'],
-				});
-			}
-		});
+		.superRefine(requireRegexForTemplate);
 	const dvFileSchema = deployedVersionFileSchema
 		.extend({
 			path: stringWithFallback(absoluteFilePathValidator, false),
 			regex: regexStringWithFallback(false),
 		})
-		.superRefine((arg, ctx) => {
-			// `regex` required if `regex_template` is set.
-			if (arg.regex_template && !arg.regex) {
-				ctx.addIssue({
-					code: CUSTOM_ISSUE_CODE,
-					message: REQUIRED_MESSAGE,
-					path: ['regex'],
-				});
-			}
-		});
+		.superRefine(requireRegexForTemplate);
 
 	// Deployed version schema.
+	// template_toggle starts true if `regex_template` not empty.
+	const withTemplateToggle = <
+		T extends { regex_template: string; template_toggle: boolean },
+	>(
+		data: T,
+	) => ({
+		...data,
+		template_toggle: data.template_toggle || !!data.regex_template,
+	});
 	const schemaRaw = z.discriminatedUnion('type', [
-		deployedVersionFileSchema,
+		deployedVersionFileSchema.transform(withTemplateToggle),
 		deployedVersionManualSchema,
-		deployedVersionURLSchema.transform((data) => ({
-			...data,
-			// template_toggle starts true if `regex_template` not empty.
-			template_toggle: data.template_toggle || !!data.regex_template,
-		})),
+		deployedVersionURLSchema.transform(withTemplateToggle),
 	]);
 	const schema = z.discriminatedUnion('type', [
 		dvManualSchema,

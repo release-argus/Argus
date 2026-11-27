@@ -24,16 +24,12 @@ export const deployedVersionFileSchema = z.object({
 	path: stringDefault,
 	regex: stringDefault,
 	regex_template: stringDefault,
+	template_toggle: z.boolean().default(false),
 	type: z.literal(DEPLOYED_VERSION_LOOKUP_TYPE.FILE.value),
 });
 
 const deployedVersionManualSchemaDefault = deployedVersionManualSchema.extend({
 	version: stringDefault,
-});
-const deployedVersionFileSchemaDefault = deployedVersionFileSchema.extend({
-	path: stringDefault,
-	regex: stringDefault,
-	regex_template: stringDefault,
 });
 
 /* Type: url */
@@ -106,7 +102,7 @@ export const isDeployedVersionType = (
 export const deployedVersionLookupSchemaDefault = z.discriminatedUnion('type', [
 	deployedVersionManualSchemaDefault,
 	deployedVersionURLSchemaDefault,
-	deployedVersionFileSchemaDefault,
+	deployedVersionFileSchema,
 ]);
 export type DeployedVersionLookupSchemaDefault = z.infer<
 	typeof deployedVersionLookupSchemaDefault

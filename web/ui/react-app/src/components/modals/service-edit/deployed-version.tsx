@@ -23,7 +23,7 @@ const EditServiceDeployedVersion = () => {
 	const name = 'deployed_version';
 	const { serviceID, schemaDataDefaults } = useSchemaContext();
 	const defaultType = schemaDataDefaults?.deployed_version?.type;
-	const { setValue } = useFormContext();
+	const { clearErrors, setValue } = useFormContext();
 
 	const selectedType =
 		(useWatch({
@@ -54,6 +54,8 @@ const EditServiceDeployedVersion = () => {
 									'',
 							);
 						}
+						// Errors on the previous type's fields no longer apply.
+						if (opt?.value !== selectedType) clearErrors(name);
 						return opt;
 					}}
 					options={deployedVersionLookupTypeOptions}

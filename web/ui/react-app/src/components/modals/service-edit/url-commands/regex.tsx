@@ -50,7 +50,7 @@ const REGEX = ({ name }: { name: string }) => {
 				labelSize="sm"
 				name={`${name}.template_toggle`}
 				tooltip={{
-					content: 'Use the RegEx to create a template',
+					content: 'Use the RegEx with a template on the capture groups',
 					type: 'string',
 				}}
 			/>

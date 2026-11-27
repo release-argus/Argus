@@ -1,19 +1,21 @@
-import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
 import {
 	expectUpdateState,
 	expectVersions,
 	openDashboardInEditMode,
 	serviceCard,
+	waitForDeployedVersionRefresh,
 } from './fixtures/dashboard';
 import {
 	type CreateServiceOptions,
 	createService,
 	deleteService,
 	LOOKUP_LATEST_VERSION_JSON,
+	openEditModalFromBackend,
 	screenshot,
 	screenshotsUnder,
 	trackCreatedServices,
+	VERSION_FILE,
 	withProject,
 } from './fixtures/service';
 import {
@@ -25,6 +27,7 @@ import {
 	expectError,
 	expectValid,
 	MUST_BE_UNIQUE,
+	openSection,
 } from './fixtures/validation';
 
 /**
@@ -158,10 +161,9 @@ test.describe('Service creation', () => {
 
 		await createService(page, id, {
 			deployedVersion: {
-				path: fileURLToPath(
-					new URL('./fixtures/files/VERSION', import.meta.url),
-				),
+				path: VERSION_FILE,
 				regex: 'productversion="([^"]+)"',
+				regexTemplate: '$1',
 				type: 'file',
 			},
 		});
@@ -169,6 +171,35 @@ test.describe('Service creation', () => {
 			deployed: '1.2.3-54321',
 			latest: '1.2.3',
 		});
+
+		// The saved lookup loads back into the form, and refreshes.
+		const dialog = await openEditModalFromBackend(page, id);
+		const section = await openSection(dialog, 'Deployed Version');
+		await expect(section.locator('#deployed_version\\.type')).toContainText(
+			/^file$/i,
+		);
+		await expect(
+			section.locator('input[name="deployed_version.path"]'),
+		).toHaveValue(VERSION_FILE);
+		await expect(
+			section.locator('input[name="deployed_version.regex"]'),
+		).toHaveValue('productversion="([^"]+)"');
+		await expect(
+			section.locator('#deployed_version\\.template_toggle'),
+		).toBeChecked();
+		await expect(
+			section.locator('input[name="deployed_version.regex_template"]'),
+		).toHaveValue('$1');
+		// The dashboard cache already shows this version, so wait on the refresh.
+		const [refreshResponse] = await Promise.all([
+			waitForDeployedVersionRefresh(page, id),
+			section.getByRole('button', { name: 'Refresh the version' }).click(),
+		]);
+		expect(refreshResponse.ok()).toBeTruthy();
+		await expect(section).toContainText('Deployed version: 1.2.3-54321');
+		await page.keyboard.press('Escape');
+		await expect(dialog).not.toBeVisible();
+
 		await deleteService(page, id);
 	});
 

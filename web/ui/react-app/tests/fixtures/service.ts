@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import {
 	DASHBOARD_SHOW_ALL,
@@ -53,6 +54,8 @@ export type DeployedVersionOptions =
 			path: string;
 			/** `deployed_version.regex`. */
 			regex: string;
+			/** `deployed_version.regex_template`. */
+			regexTemplate?: string;
 	  }
 	| {
 			/** `deployed_version.type` = 'manual'. */
@@ -122,6 +125,11 @@ export type CreateServiceOptions = {
 	notifiers?: NotifyFieldsOptions[];
 	webhooks?: WebhookOptions[];
 };
+
+/** A version file within the Playwright instance's `settings.data.file_read_paths`. */
+export const VERSION_FILE = fileURLToPath(
+	new URL('./files/VERSION', import.meta.url),
+);
 
 // A `url` latest-version lookup against the JSON fixture, extracting its
 // version via a regex url_command.
@@ -344,6 +352,12 @@ const fillDeployedVersion = async (
 		await section
 			.locator('input[name="deployed_version.regex"]')
 			.fill(options.regex);
+		if (options.regexTemplate) {
+			await section.locator('#deployed_version\\.template_toggle').click();
+			await section
+				.locator('input[name="deployed_version.regex_template"]')
+				.fill(options.regexTemplate);
+		}
 		return;
 	}
 

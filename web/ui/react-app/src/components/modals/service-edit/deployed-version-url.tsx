@@ -187,7 +187,7 @@ const DeployedVersionURL = () => {
 				label="T"
 				name={templateToggleFormName}
 				tooltip={{
-					content: 'Use the RegEx to create a template',
+					content: 'Use the RegEx with a template on the capture groups',
 					type: 'string',
 				}}
 			/>
