@@ -1,9 +1,10 @@
-import type { FC } from 'react';
-import { useFormContext, useWatch } from 'react-hook-form';
+import { type FC, useMemo } from 'react';
+import { useFormContext } from 'react-hook-form';
 import { FieldSelect } from '@/components/generic/field';
 import DeployedVersionFile from '@/components/modals/service-edit/deployed-version-file';
 import DeployedVersionManual from '@/components/modals/service-edit/deployed-version-manual';
 import DeployedVersionURL from '@/components/modals/service-edit/deployed-version-url';
+import { withDefaultOption } from '@/components/modals/service-edit/util';
 import {
 	AccordionContent,
 	AccordionItem,
@@ -11,11 +12,16 @@ import {
 } from '@/components/ui/accordion';
 import { useSchemaContext } from '@/contexts/service-edit-zod-type';
 import { useServiceSummary } from '@/hooks/use-service-summary';
+import { useWatchWithDefault } from '@/hooks/use-watch-with-default';
 import {
 	DEPLOYED_VERSION_LOOKUP_TYPE,
 	type DeployedVersionLookupType,
 	deployedVersionLookupTypeOptions,
 } from '@/utils/api/types/config/service/deployed-version';
+import {
+	type NullString,
+	resolveNullString,
+} from '@/utils/api/types/config-edit/shared/null-string';
 
 const RENDER_TYPE_COMPONENTS: Record<DeployedVersionLookupType, FC> = {
 	file: DeployedVersionFile,
@@ -32,18 +38,24 @@ const EditServiceDeployedVersion = () => {
 	const defaultType = schemaDataDefaults?.deployed_version?.type;
 	const { clearErrors, setValue } = useFormContext();
 
-	const selectedType =
-		(useWatch({
-			name: `${name}.type`,
-		}) as DeployedVersionLookupType | '') ||
-		(defaultType as DeployedVersionLookupType);
+	const selectedType = useWatchWithDefault<DeployedVersionLookupType>(
+		`${name}.type`,
+		defaultType,
+	);
 	const TypeComponent =
-		RENDER_TYPE_COMPONENTS[selectedType] ?? DeployedVersionURL;
+		(selectedType && RENDER_TYPE_COMPONENTS[selectedType]) ??
+		DeployedVersionURL;
 	const { data: serviceData } = useServiceSummary(serviceID);
 
 	// URL type: fill the row with type+method.
 	const typeColSize =
 		selectedType === DEPLOYED_VERSION_LOOKUP_TYPE.URL.value ? 6 : 4;
+
+	// Add default to type options.
+	const typeOptions = useMemo(
+		() => withDefaultOption(deployedVersionLookupTypeOptions, defaultType),
+		[defaultType],
+	);
 
 	return (
 		<AccordionItem value="deployed_version">
@@ -55,7 +67,11 @@ const EditServiceDeployedVersion = () => {
 					name={`${name}.type`}
 					onChange={(opt) => {
 						const serviceStatus = serviceData?.status;
-						if (opt?.value === DEPLOYED_VERSION_LOOKUP_TYPE.MANUAL.value) {
+						const newType = resolveNullString(
+							opt?.value as DeployedVersionLookupType | NullString,
+							defaultType,
+						);
+						if (newType === DEPLOYED_VERSION_LOOKUP_TYPE.MANUAL.value) {
 							setValue(
 								`${name}.version`,
 								serviceStatus?.deployed_version ??
@@ -64,10 +80,10 @@ const EditServiceDeployedVersion = () => {
 							);
 						}
 						// Errors on the previous type's fields no longer apply.
-						if (opt?.value !== selectedType) clearErrors(name);
+						if (newType !== selectedType) clearErrors(name);
 						return opt;
 					}}
-					options={deployedVersionLookupTypeOptions}
+					options={typeOptions}
 				/>
 				<TypeComponent />
 			</AccordionContent>

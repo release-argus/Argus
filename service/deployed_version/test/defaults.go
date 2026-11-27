@@ -18,18 +18,16 @@
 package test
 
 import (
-	"github.com/release-argus/Argus/service/deployed_version/types/base"
-	opt "github.com/release-argus/Argus/service/option"
+	deployedver "github.com/release-argus/Argus/service/deployed_version"
 )
 
 // PlainDefaultsConfig returns plain defaults and hardDefaults for testing.
-func PlainDefaultsConfig() base.DefaultsConfig {
-	hardDefaults := &base.Defaults{Options: &opt.Defaults{}}
+func PlainDefaultsConfig() deployedver.DefaultsConfig {
+	hardDefaults := &deployedver.Defaults{}
 	hardDefaults.Default()
-	hardDefaults.Options.Default()
 
-	return base.DefaultsConfig{
-		Soft: &base.Defaults{Options: &opt.Defaults{}},
+	return deployedver.DefaultsConfig{
+		Soft: &deployedver.Defaults{},
 		Hard: hardDefaults,
 	}
 }

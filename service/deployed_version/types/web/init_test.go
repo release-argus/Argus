@@ -28,8 +28,6 @@ import (
 )
 
 func TestLookup_Init(t *testing.T) {
-	dvCfg := plainDefaultsConfig()
-
 	l := testLookup(t)
 	svcStatus := &status.Status{}
 	svcStatus.ServiceInfo.ID = "TestInit"
@@ -38,14 +36,11 @@ func TestLookup_Init(t *testing.T) {
 	l.Init(
 		options,
 		svcStatus,
-		dvCfg,
 	)
 
 	fieldTests := []test.FieldAssertion{
 		{Name: "Options", Got: l.Options, Want: options, Mode: test.CompareSamePointer},
 		{Name: "Status", Got: l.Status, Want: svcStatus, Mode: test.CompareSamePointer},
-		{Name: "Defaults", Got: l.Defaults, Want: dvCfg.Soft, Mode: test.CompareSamePointer},
-		{Name: "HardDefaults", Got: l.HardDefaults, Want: dvCfg.Hard, Mode: test.CompareSamePointer},
 	}
 	if testErr := test.AssertFields(t, fieldTests, "Lookup"); testErr != nil {
 		t.Fatal(testErr)

@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { screenshotsUnder, VERSION_FILE } from './fixtures/service';
+import {
+	mockServiceDefaults,
+	screenshotsUnder,
+	VERSION_FILE,
+} from './fixtures/service';
 import {
 	clickViaKeyboard,
 	expectError,
@@ -249,6 +253,106 @@ test.describe('Service creation modal - field validation', () => {
 				}
 			});
 		}
+
+		test('configured defaults - type, URL method and file RegEx apply', async ({
+			page,
+		}) => {
+			await mockServiceDefaults(page, {
+				deployed_version: {
+					file: { regex: 'v([0-9.]+)', regex_template: '$1' },
+					type: 'manual',
+					url: { method: 'POST' },
+				},
+			});
+			const dialog = await openCreateServiceModal(page);
+			const section = await openSection(dialog, 'Deployed Version');
+			const typeSelect = section.locator('#deployed_version\\.type');
+			await expect(typeSelect).toContainText(/^manual \(default\)$/i);
+
+			await selectLookupType(dialog, 'deployed_version', 'url');
+			await expect(section.locator('#deployed_version\\.method')).toContainText(
+				/^POST \(default\)$/i,
+			);
+
+			await selectLookupType(dialog, 'deployed_version', 'file');
+			const regexInput = section.locator(
+				'input[name="deployed_version.regex"]',
+			);
+			const templateInput = section.locator(
+				'input[name="deployed_version.regex_template"]',
+			);
+			await expect(regexInput).toHaveAttribute('placeholder', 'v([0-9.]+)');
+			const templateToggle = section.locator(
+				'#deployed_version\\.template_toggle',
+			);
+			// A default template always applies, so it cannot be toggled off.
+			await expect(templateToggle).toBeChecked();
+			await expect(templateToggle).toBeDisabled();
+			await expect(templateInput).toHaveAttribute('placeholder', '$1');
+			await templateInput.fill('$1.0');
+			await templateInput.blur();
+			await regexInput.fill('v');
+			await regexInput.fill('');
+			await regexInput.blur();
+			await expect(
+				regexInput,
+				'own template with the default RegEx',
+			).toHaveAttribute('aria-invalid', 'false');
+		});
+
+		test('configured defaults - file RegEx Template needs no RegEx', async ({
+			page,
+		}) => {
+			await mockServiceDefaults(page, {
+				deployed_version: { file: { regex_template: '$1' } },
+			});
+			const dialog = await openCreateServiceModal(page);
+			const section = await openSection(dialog, 'Deployed Version');
+			await selectLookupType(dialog, 'deployed_version', 'file');
+			const regexInput = section.locator(
+				'input[name="deployed_version.regex"]',
+			);
+			const templateInput = section.locator(
+				'input[name="deployed_version.regex_template"]',
+			);
+
+			await regexInput.fill('v');
+			await regexInput.fill('');
+			await regexInput.blur();
+			await expect(regexInput, 'with the default template').toHaveAttribute(
+				'aria-invalid',
+				'false',
+			);
+
+			await templateInput.fill('$1.0');
+			await templateInput.blur();
+			await regexInput.fill('v');
+			await regexInput.fill('');
+			await regexInput.blur();
+			await expect(regexInput, 'with an own template').toHaveAttribute(
+				'aria-invalid',
+				'true',
+			);
+		});
+
+		test('configured defaults - file RegEx Template does not carry to url', async ({
+			page,
+		}) => {
+			await mockServiceDefaults(page, {
+				deployed_version: { file: { regex_template: '$1' } },
+			});
+			const dialog = await openCreateServiceModal(page);
+			const section = await openSection(dialog, 'Deployed Version');
+			const templateToggle = section.locator(
+				'#deployed_version\\.template_toggle',
+			);
+			await selectLookupType(dialog, 'deployed_version', 'file');
+			await expect(templateToggle, 'file').toBeChecked();
+
+			await selectLookupType(dialog, 'deployed_version', 'url');
+
+			await expect(templateToggle, 'url').not.toBeChecked();
+		});
 
 		test('type=manual - version field has no field-level validation', async ({
 			page,

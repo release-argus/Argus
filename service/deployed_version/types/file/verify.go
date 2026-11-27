@@ -45,23 +45,10 @@ func (l *Lookup) CheckValues() error {
 	}
 
 	if l.Regex != "" {
-		if size, err := util.RegexSize(l.Regex); err != nil {
-			errs = append(errs, &decode.ErrField{
-				Key:         "regex",
-				Value:       util.TruncateMessage(l.Regex, util.MaxQuotedLength),
-				Description: util.RegexErrorReason(err),
-			})
-		} else if size > maxRegexSize {
-			errs = append(errs, &decode.ErrField{
-				Key:   "regex",
-				Value: util.TruncateMessage(l.Regex, util.MaxQuotedLength),
-				Description: fmt.Sprintf(
-					"too complex: compiles to %d instructions, limit %d",
-					size, maxRegexSize,
-				),
-			})
+		if err := checkRegex(l.Regex); err != nil {
+			errs = append(errs, err)
 		}
-	} else if l.RegexTemplate != "" {
+	} else if regex, _ := l.effectiveRegex(); l.RegexTemplate != "" && regex == "" {
 		errs = append(errs, &decode.ErrField{
 			Key:         "regex",
 			Description: "regex_template needs a regex",
@@ -72,4 +59,27 @@ func (l *Lookup) CheckValues() error {
 		return nil
 	}
 	return errors.Join(errs...)
+}
+
+// checkRegex validates regex as the "regex" field.
+func checkRegex(regex string) error {
+	size, err := util.RegexSize(regex)
+	if err != nil {
+		return &decode.ErrField{
+			Key:         "regex",
+			Value:       util.TruncateMessage(regex, util.MaxQuotedLength),
+			Description: util.RegexErrorReason(err),
+		}
+	}
+	if size > maxRegexSize {
+		return &decode.ErrField{
+			Key:   "regex",
+			Value: util.TruncateMessage(regex, util.MaxQuotedLength),
+			Description: fmt.Sprintf(
+				"too complex: compiles to %d instructions, limit %d",
+				size, maxRegexSize,
+			),
+		}
+	}
+	return nil
 }

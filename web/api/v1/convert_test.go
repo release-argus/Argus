@@ -34,6 +34,7 @@ import (
 	dvtest "github.com/release-argus/Argus/service/deployed_version/test"
 	dvbase "github.com/release-argus/Argus/service/deployed_version/types/base"
 	dvfile "github.com/release-argus/Argus/service/deployed_version/types/file"
+	dvmanual "github.com/release-argus/Argus/service/deployed_version/types/manual"
 	dvweb "github.com/release-argus/Argus/service/deployed_version/types/web"
 	latestver "github.com/release-argus/Argus/service/latest_version"
 	"github.com/release-argus/Argus/service/latest_version/filter"
@@ -76,7 +77,7 @@ func TestConvertAndCensorDefaults(t *testing.T) {
 				Service: service.Defaults{
 					Options:               opt.Defaults{},
 					LatestVersion:         latestver.Defaults{},
-					DeployedVersionLookup: dvbase.Defaults{},
+					DeployedVersionLookup: deployedver.Defaults{},
 					Dashboard:             dashboard.Defaults{},
 				},
 			},
@@ -98,19 +99,31 @@ func TestConvertAndCensorDefaults(t *testing.T) {
 			name: "service.deployed_version",
 			input: &config.Defaults{
 				Service: service.Defaults{
-					DeployedVersionLookup: dvbase.Defaults{
-						Type:              "url",
-						AllowInvalidCerts: new(true),
-						Method:            "GET",
+					DeployedVersionLookup: deployedver.Defaults{
+						Type: "url",
+						URL: dvweb.Defaults{
+							AllowInvalidCerts: new(true),
+							Method:            "GET",
+						},
+						File: dvfile.Defaults{
+							Regex:         "v([0-9.]+)",
+							RegexTemplate: "$1",
+						},
 					},
 				},
 			},
 			want: apitype.Defaults{
 				Service: apitype.ServiceDefaults{
 					DeployedVersionLookup: apitype.DeployedVersionLookupDefaults{
-						Type:              "url",
-						AllowInvalidCerts: new(true),
-						Method:            "GET",
+						Type: "url",
+						URL: apitype.DeployedVersionLookupURLDefaults{
+							AllowInvalidCerts: new(true),
+							Method:            "GET",
+						},
+						File: apitype.DeployedVersionLookupFileDefaults{
+							Regex:         "v([0-9.]+)",
+							RegexTemplate: "$1",
+						},
 					},
 				},
 			},
@@ -1142,6 +1155,90 @@ func TestConvertAndCensorLatestVersion(t *testing.T) {
 	}
 }
 
+func TestConvertAndCensorDeployedVersionLookup__envVarType(t *testing.T) {
+	// Serial: sets env vars.
+	test.IsolateEnv(t, map[string]string{"ARGUS_TEST_DV_TYPE": "url"})
+	lookup, err := deployedver.Decode(
+		"yaml", []byte("type: ${ARGUS_TEST_DV_TYPE}\nurl: https://example.com"),
+		nil, nil,
+		dvtest.PlainDefaultsConfig(),
+	)
+	if err != nil {
+		t.Fatalf("deployedver.Decode() failed: %v", err)
+	}
+
+	got := convertAndCensorDeployedVersionLookup(lookup)
+
+	if got.Type != "url" {
+		t.Errorf("Type mismatch\ngot:  %q\nwant: %q", got.Type, "url")
+	}
+}
+
+func TestConvertDeployedVersionDefaults(t *testing.T) {
+	tests := []struct {
+		name  string
+		input *deployedver.Defaults
+		want  apitype.DeployedVersionLookupDefaults
+	}{
+		{
+			name:  "bare",
+			input: &deployedver.Defaults{},
+			want:  apitype.DeployedVersionLookupDefaults{},
+		},
+		{
+			name:  "type/passed through",
+			input: &deployedver.Defaults{Type: "file"},
+			want:  apitype.DeployedVersionLookupDefaults{Type: "file"},
+		},
+		{
+			name: "url/carried through",
+			input: &deployedver.Defaults{
+				URL: dvweb.Defaults{AllowInvalidCerts: new(true), Method: "POST"},
+			},
+			want: apitype.DeployedVersionLookupDefaults{
+				URL: apitype.DeployedVersionLookupURLDefaults{AllowInvalidCerts: new(true), Method: "POST"},
+			},
+		},
+		{
+			name: "file/carried through",
+			input: &deployedver.Defaults{
+				File: dvfile.Defaults{Regex: `v([0-9.]+)`, RegexTemplate: "$1"},
+			},
+			want: apitype.DeployedVersionLookupDefaults{
+				File: apitype.DeployedVersionLookupFileDefaults{Regex: `v([0-9.]+)`, RegexTemplate: "$1"},
+			},
+		},
+		{
+			name: "deprecated fields are not sent",
+			input: &deployedver.Defaults{
+				AllowInvalidCertsDeprecated: new(true),
+				MethodDeprecated:            "POST",
+			},
+			want: apitype.DeployedVersionLookupDefaults{},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			had := decode.ToYAMLString(tc.input, "")
+
+			result := convertDeployedVersionDefaults(tc.input)
+
+			got := decode.ToYAMLString(result, "")
+			want := decode.ToYAMLString(tc.want, "")
+			if got != want {
+				t.Errorf("DeployedVersionLookupDefaults mismatch\ngot:  %q\nwant: %q", got, want)
+			}
+
+			if gotInput := decode.ToYAMLString(tc.input, ""); gotInput != had {
+				t.Errorf("input: Defaults mismatch\ngot:  %q\nwant: %q", gotInput, had)
+			}
+		})
+	}
+}
+
 func TestConvertAndCensorLatestVersionRequireDefaults(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -1697,13 +1794,38 @@ func TestConvertAndCensorDeployedVersionLookup(t *testing.T) {
 		{
 			name:  "url/bare",
 			input: &dvweb.Lookup{},
+			want:  &apitype.DeployedVersionLookup{},
+		},
+		{
+			name:  "file/inherited type stays empty",
+			input: &dvfile.Lookup{Path: "/VERSION"},
+			want:  &apitype.DeployedVersionLookup{Path: "/VERSION"},
+		},
+		{
+			name: "manual/inherited type stays empty",
+			input: &dvmanual.Lookup{
+				Lookup: dvbase.Lookup{Status: &status.Status{}},
+			},
+			want: &apitype.DeployedVersionLookup{},
+		},
+		{
+			name: "url/inherited type stays empty",
+			input: test.Must(t, func() (deployedver.Lookup, error) {
+				return deployedver.Decode(
+					"yaml", []byte(`url: https://example.com`),
+					nil,
+					nil,
+					dvCfg,
+				)
+			}),
 			want: &apitype.DeployedVersionLookup{
-				Type: "url",
+				URL: "https://example.com",
 			},
 		},
 		{
 			name: "file/lookup",
 			input: &dvfile.Lookup{
+				Lookup:        dvbase.Lookup{Type: "file"},
 				Path:          "/path/to/allowed/files/VERSION",
 				Regex:         `productversion="([^"]+)"`,
 				RegexTemplate: "v$1",
@@ -2775,8 +2897,10 @@ var stringifiedConvertedDefaults = test.TrimJSON(`{
 		},
 		"deployed_version": {
 			"type": "url",
-			"allow_invalid_certs": false,
-			"method": "GET"
+			"url": {
+				"allow_invalid_certs": false,
+				"method": "GET"
+			}
 		},
 		"dashboard": {
 			"auto_approve": false

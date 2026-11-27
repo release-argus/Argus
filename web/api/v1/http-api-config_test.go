@@ -27,6 +27,9 @@ import (
 	"github.com/release-argus/Argus/internal/test"
 	"github.com/release-argus/Argus/notify/shoutrrr"
 	"github.com/release-argus/Argus/service"
+	deployedver "github.com/release-argus/Argus/service/deployed_version"
+	dvfile "github.com/release-argus/Argus/service/deployed_version/types/file"
+	dvweb "github.com/release-argus/Argus/service/deployed_version/types/web"
 	latestver "github.com/release-argus/Argus/service/latest_version"
 	"github.com/release-argus/Argus/service/latest_version/filter"
 	lvtest "github.com/release-argus/Argus/service/latest_version/test"
@@ -84,6 +87,17 @@ func TestHTTP_Config(t *testing.T) {
 					Require: *test.Must(t, func() (*filter.RequireDefaults, error) {
 						return filter.DecodeDefaults("yaml", requireYAML)
 					}),
+				},
+			},
+			DeployedVersionLookup: deployedver.Defaults{
+				Type: "file",
+				URL: dvweb.Defaults{
+					AllowInvalidCerts: new(true),
+					Method:            "POST",
+				},
+				File: dvfile.Defaults{
+					Regex:         "v([0-9.]+)",
+					RegexTemplate: "$1",
 				},
 			},
 			Notify: map[string]struct{}{
@@ -186,7 +200,18 @@ func TestHTTP_Config(t *testing.T) {
 				"wh2",
 				"wh3",
 				"wh4"
-			]
+			],
+			"deployed_version": {
+				"type": "file",
+				"url": {
+					"allow_invalid_certs": true,
+					"method": "POST"
+				},
+				"file": {
+					"regex": "v([0-9.]+)",
+					"regex_template": "$1"
+				}
+			}
 		}
 	}`
 	notifiersJSON := `{

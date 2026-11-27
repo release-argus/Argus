@@ -14,162 +14,40 @@
 
 //go:build unit
 
-// Package base provides the base struct for deployed_version lookups.
-package base
+package web
 
 import (
 	"fmt"
 	"net/http"
 	"testing"
 
-	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/internal/test"
 )
-
-// ############
-// # DECODING #
-// ############
-
-func TestDecodeDefaults(t *testing.T) {
-	tests := []struct {
-		name         string
-		format, data string
-		want         string
-		errRegex     string
-	}{
-		{
-			name:   "JSON/empty",
-			format: "json",
-			data:   "",
-			errRegex: test.TrimYAML(`
-				^deployed_version:
-					jsontext:
-						unexpected EOF$`,
-			),
-		},
-		{
-			name:     "JSON/empty object",
-			format:   "json",
-			data:     "{}",
-			want:     "{}\n",
-			errRegex: `^$`,
-		},
-		{
-			name:     "YAML/empty",
-			format:   "yaml",
-			data:     "",
-			want:     "{}\n",
-			errRegex: `^$`,
-		},
-		{
-			name:   "JSON/filled",
-			format: "json",
-			data: test.TrimJSON(`{
-				"type": "url",
-				"allow_invalid_certs": true,
-				"method": "GET"
-			}`),
-			want: test.TrimYAML(`
-				type: url
-				allow_invalid_certs: true
-				method: GET
-			`),
-			errRegex: `^$`,
-		},
-		{
-			name:   "YAML/filled",
-			format: "yaml",
-			data: test.TrimYAML(`
-				type: url
-				allow_invalid_certs: true
-				method: GET
-			`),
-			want: test.TrimYAML(`
-				type: url
-				allow_invalid_certs: true
-				method: GET
-			`),
-			errRegex: `^$`,
-		},
-		{
-			name:   "JSON/invalid format",
-			format: "json",
-			data:   `{"allow_invalid_certs": "true"}`,
-			errRegex: test.TrimYAML(`
-				^deployed_version:
-					json: .*unmarshal.*$`,
-			),
-		},
-		{
-			name:   "YAML/invalid deployed_version data types",
-			format: "yaml",
-			data:   `allow_invalid_certs: maybe`,
-			errRegex: test.TrimYAML(`
-				^deployed_version:
-					[^\s]+.* string .*`,
-			),
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			if _, _, testErr := test.AssertDecode(
-				t,
-				DecodeDefaults,
-				tc.format, tc.data,
-				func(v *Defaults) string { return decode.ToYAMLString(v, "") },
-				tc.want,
-				tc.errRegex,
-				"DecodeDefaults",
-			); testErr != nil {
-				t.Fatal(testErr)
-			}
-		})
-	}
-}
-
-// #########
-// # STATE #
-// #########
 
 func TestDefaults_IsZero(t *testing.T) {
 	tests := []struct {
 		name string
-		opt  *Defaults
+		opt  Defaults
 		want bool
 	}{
 		{
 			name: "empty",
-			opt:  &Defaults{},
+			opt:  Defaults{},
 			want: true,
 		},
 		{
-			name: "non-empty/Type",
-			opt: &Defaults{
-				Type: "url",
-			},
-			want: false,
-		},
-		{
 			name: "non-empty/AllowInvalidCerts",
-			opt: &Defaults{
-				AllowInvalidCerts: new(true),
-			},
+			opt:  Defaults{AllowInvalidCerts: new(false)},
 			want: false,
 		},
 		{
 			name: "non-empty/Method",
-			opt: &Defaults{
-				Method: http.MethodPost,
-			},
+			opt:  Defaults{Method: http.MethodPost},
 			want: false,
 		},
 		{
 			name: "non-empty/all",
-			opt: &Defaults{
-				Type:              "url",
+			opt: Defaults{
 				AllowInvalidCerts: new(true),
 				Method:            http.MethodPost,
 			},
@@ -190,23 +68,18 @@ func TestDefaults_IsZero(t *testing.T) {
 	}
 }
 
-// ########
-// # INIT #
-// ########
-
 func TestDefaults_Default(t *testing.T) {
 	defaults := Defaults{}
 
 	defaults.Default()
 
-	if defaults.AllowInvalidCerts == nil {
-		t.Error("Defaults.AllowInvalidCerts mismatch\ngot:  nil\nwant: non-nil")
+	if got := test.StringifyPtr(defaults.AllowInvalidCerts); got != "false" {
+		t.Errorf("Defaults.AllowInvalidCerts mismatch\ngot:  %s\nwant: false", got)
+	}
+	if defaults.Method != http.MethodGet {
+		t.Errorf("Defaults.Method mismatch\ngot:  %q\nwant: %q", defaults.Method, http.MethodGet)
 	}
 }
-
-// ##############
-// # VALIDATION #
-// ##############
 
 func TestDefaults_CheckValues(t *testing.T) {
 	tests := []struct {

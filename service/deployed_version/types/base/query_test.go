@@ -29,7 +29,6 @@ import (
 )
 
 func TestLookup_HandleNewVersion(t *testing.T) {
-	dvCfg := plainDefaultsConfig()
 	optCfg := opttest.PlainDefaultsConfig()
 
 	type versions struct {
@@ -113,8 +112,6 @@ func TestLookup_HandleNewVersion(t *testing.T) {
 			lookup.Status.SetLatestVersion(tc.versions.initialLatestVersion, "", false)
 			lookup.Status.SetDeployedVersion(tc.versions.initialDeployedVersion, "", false)
 			lookup.Options = opttest.PlainOptions(optCfg)
-			lookup.Defaults = dvCfg.Soft
-			lookup.HardDefaults = dvCfg.Hard
 
 			lookup.HandleNewVersion(
 				tc.versions.newVersion,

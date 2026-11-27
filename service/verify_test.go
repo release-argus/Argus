@@ -22,6 +22,8 @@ import (
 	dbtype "github.com/release-argus/Argus/db/types"
 	"github.com/release-argus/Argus/internal/test"
 	shoutrrrtest "github.com/release-argus/Argus/notify/shoutrrr/test"
+	deployedver "github.com/release-argus/Argus/service/deployed_version"
+	dvweb "github.com/release-argus/Argus/service/deployed_version/types/web"
 	latestver "github.com/release-argus/Argus/service/latest_version"
 	"github.com/release-argus/Argus/service/latest_version/filter"
 	"github.com/release-argus/Argus/service/latest_version/filter/docker"
@@ -114,10 +116,11 @@ func TestServices_Print(t *testing.T) {
 
 func TestDefaults_CheckValues(t *testing.T) {
 	tests := []struct {
-		name          string
-		options       opt.Defaults
-		latestVersion latestver.Defaults
-		errRegex      string
+		name            string
+		options         opt.Defaults
+		latestVersion   latestver.Defaults
+		deployedVersion deployedver.Defaults
+		errRegex        string
 	}{
 		{
 			name: "valid",
@@ -174,6 +177,20 @@ func TestDefaults_CheckValues(t *testing.T) {
 			),
 		},
 		{
+			name: "deployedVersion with decode",
+			options: *test.Must(t, func() (*opt.Defaults, error) {
+				return opt.DecodeDefaults("yaml", []byte("interval: 10s"))
+			}),
+			deployedVersion: deployedver.Defaults{
+				URL: dvweb.Defaults{Method: "FOO"},
+			},
+			errRegex: test.TrimYAML(`
+				^deployed_version:
+					url:
+						method: "FOO" <invalid>.*$`,
+			),
+		},
+		{
 			name: "all decode",
 			options: *test.Must(t, func() (*opt.Defaults, error) {
 				return opt.DecodeDefaults("yaml", []byte("interval: 10x"))
@@ -190,6 +207,9 @@ func TestDefaults_CheckValues(t *testing.T) {
 					},
 				},
 			},
+			deployedVersion: deployedver.Defaults{
+				URL: dvweb.Defaults{Method: "FOO"},
+			},
 			errRegex: test.TrimYAML(`
 				^options:
 					interval: "[^"]+" <invalid>.*
@@ -197,7 +217,10 @@ func TestDefaults_CheckValues(t *testing.T) {
 					common:
 						require:
 							docker:
-								type: "[^"]+" <invalid>.*$`,
+								type: "[^"]+" <invalid>.*
+				deployed_version:
+					url:
+						method: "FOO" <invalid>.*$`,
 			),
 		},
 	}
@@ -207,8 +230,9 @@ func TestDefaults_CheckValues(t *testing.T) {
 			t.Parallel()
 
 			input := &Defaults{
-				Options:       tc.options,
-				LatestVersion: tc.latestVersion,
+				Options:               tc.options,
+				LatestVersion:         tc.latestVersion,
+				DeployedVersionLookup: tc.deployedVersion,
 			}
 
 			_ = test.AssertCheckValuesWithError(
@@ -514,7 +538,7 @@ func TestService_CheckValues(t *testing.T) {
 			name: "options + latest_version + deployed_version err",
 			input: test.Must(t, func() (*Service, error) {
 				cfgOverride := plainDefaultsConfig()
-				cfgOverride.Hard.DeployedVersionLookup.Method = ""
+				cfgOverride.Hard.DeployedVersionLookup.URL.Method = ""
 				return DecodeService(
 					"yaml", []byte(test.TrimYAML(`
 						comment: foo_comment

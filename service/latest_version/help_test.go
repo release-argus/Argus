@@ -152,14 +152,10 @@ func testWeb(t *testing.T, fail bool) Lookup {
 
 // plainDefaultsConfig returns plain defaults and hardDefaults with a dummy GitHub token.
 func plainDefaultsConfig() DefaultsConfig {
-	optCfg := opttest.PlainDefaultsConfig()
-
 	defaults, _ := DecodeDefaults("yaml", nil)
-	defaults.Common.Options = optCfg.Soft
 	hardDefaults, _ := DecodeDefaults("yaml", nil)
 	hardDefaults.Default()
 	hardDefaults.GitHub.AccessToken = dummyGitHubToken
-	hardDefaults.Common.Options = optCfg.Hard
 
 	defaults.Common.Require.SetDefaults(&hardDefaults.Common.Require)
 

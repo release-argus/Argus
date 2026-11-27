@@ -243,6 +243,36 @@ func TestApplyOverrides(t *testing.T) {
 			),
 		},
 		{
+			name:   "empty type switches to the default type",
+			format: "json",
+			data: test.TrimJSON(`{
+				"type": "",
+				"image": "test/app-hub"
+			}`),
+			previous: &GHCRRegistry{
+				Type:  "ghcr",
+				Image: "something",
+			},
+			errRegex: `^$`,
+			want: test.TrimYAML(`
+				image: test/app-hub
+			`),
+		},
+		{
+			name:   "empty type keeps a registry of the default type",
+			format: "json",
+			data:   `{"type": ""}`,
+			previous: &HubRegistry{
+				Type:  "hub",
+				Image: "test/app",
+			},
+			sameAddress: true,
+			errRegex:    `^$`,
+			want: test.TrimYAML(`
+				image: test/app
+			`),
+		},
+		{
 			name:   "ecr -> ghcr",
 			format: "json",
 			data: test.TrimJSON(`{

@@ -8,7 +8,10 @@ import {
 	deployedVersionLookupTypeOptions,
 } from '@/utils/api/types/config/service/deployed-version';
 import { headersSchema } from '@/utils/api/types/config-edit/shared/header/preprocess';
-import { nullString } from '@/utils/api/types/config-edit/shared/null-string';
+import {
+	nullString,
+	type WithDefaultType,
+} from '@/utils/api/types/config-edit/shared/null-string';
 import { stringDefault } from '@/utils/api/types/config-edit/shared/preprocess';
 
 /* Type: file */
@@ -77,7 +80,7 @@ export const isDeployedVersionURLMethod = (
 		value as DeployedVersionLookupURLMethod,
 	);
 
-const deployedVersionURLSchemaDefault = deployedVersionURLSchema.extend({
+export const deployedVersionURLSchemaDefault = deployedVersionURLSchema.extend({
 	method: DeployedVersionURLMethodEnum.nullable().default(null),
 	url: stringDefault,
 });
@@ -89,8 +92,8 @@ export const deployedVersionLookupSchema = z.discriminatedUnion('type', [
 	deployedVersionURLSchema,
 ]);
 
-export type DeployedVersionLookupSchema = z.infer<
-	typeof deployedVersionLookupSchema
+export type DeployedVersionLookupSchema = WithDefaultType<
+	z.infer<typeof deployedVersionLookupSchema>
 >;
 
 export const isDeployedVersionType = (

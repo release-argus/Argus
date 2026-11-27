@@ -19,7 +19,7 @@ import (
 	"github.com/release-argus/Argus/command"
 	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/service/dashboard"
-	deployedver_base "github.com/release-argus/Argus/service/deployed_version/types/base"
+	deployedver "github.com/release-argus/Argus/service/deployed_version"
 	latestver "github.com/release-argus/Argus/service/latest_version"
 	opt "github.com/release-argus/Argus/service/option"
 	"github.com/release-argus/Argus/service/status"
@@ -28,13 +28,13 @@ import (
 
 // Defaults are the default values for a Service.
 type Defaults struct {
-	Options               opt.Defaults              `json:"options,omitzero" yaml:"options,omitzero"`                   // Options to give the Service.
-	LatestVersion         latestver.Defaults        `json:"latest_version,omitzero" yaml:"latest_version,omitzero"`     // Vars to scrape the latest version of the Service.
-	DeployedVersionLookup deployedver_base.Defaults `json:"deployed_version,omitzero" yaml:"deployed_version,omitzero"` // Vars to scrape the Service's current deployed version.
-	Notify                map[string]struct{}       `json:"notify,omitempty" yaml:"notify,omitempty"`                   // Default Notifiers to give a Service.
-	Command               command.Commands          `json:"command,omitempty" yaml:"command,omitempty"`                 // Default Commands to give a Service.
-	Webhook               map[string]struct{}       `json:"webhook,omitempty" yaml:"webhook,omitempty"`                 // Default Webhooks to give a Service.
-	Dashboard             dashboard.Defaults        `json:"dashboard,omitzero" yaml:"dashboard,omitzero"`               // Dashboard defaults.
+	Options               opt.Defaults         `json:"options,omitzero" yaml:"options,omitzero"`                   // Options to give the Service.
+	LatestVersion         latestver.Defaults   `json:"latest_version,omitzero" yaml:"latest_version,omitzero"`     // Vars to scrape the latest version of the Service.
+	DeployedVersionLookup deployedver.Defaults `json:"deployed_version,omitzero" yaml:"deployed_version,omitzero"` // Vars to scrape the Service's current deployed version.
+	Notify                map[string]struct{}  `json:"notify,omitempty" yaml:"notify,omitempty"`                   // Default Notifiers to give a Service.
+	Command               command.Commands     `json:"command,omitempty" yaml:"command,omitempty"`                 // Default Commands to give a Service.
+	Webhook               map[string]struct{}  `json:"webhook,omitempty" yaml:"webhook,omitempty"`                 // Default Webhooks to give a Service.
+	Dashboard             dashboard.Defaults   `json:"dashboard,omitzero" yaml:"dashboard,omitzero"`               // Dashboard defaults.
 
 	Status status.Defaults `json:"-" yaml:"-"` // Track the Status of this source (version and regex misses).
 }
@@ -52,12 +52,12 @@ func (d Defaults) IsZero() bool {
 
 // DefaultsDecode is an unmarshal-only helper for [Defaults].
 type DefaultsDecode struct {
-	Options               opt.Defaults              `json:"options,omitzero" yaml:"options,omitzero"`
-	DeployedVersionLookup deployedver_base.Defaults `json:"deployed_version,omitzero" yaml:"deployed_version,omitzero"`
-	Notify                map[string]struct{}       `json:"notify,omitempty" yaml:"notify,omitempty"`
-	Command               command.Commands          `json:"command,omitempty" yaml:"command,omitempty"`
-	Webhook               map[string]struct{}       `json:"webhook,omitempty" yaml:"webhook,omitempty"`
-	Dashboard             dashboard.Defaults        `json:"dashboard,omitzero" yaml:"dashboard,omitzero"`
+	Options               opt.Defaults         `json:"options,omitzero" yaml:"options,omitzero"`
+	DeployedVersionLookup deployedver.Defaults `json:"deployed_version,omitzero" yaml:"deployed_version,omitzero"`
+	Notify                map[string]struct{}  `json:"notify,omitempty" yaml:"notify,omitempty"`
+	Command               command.Commands     `json:"command,omitempty" yaml:"command,omitempty"`
+	Webhook               map[string]struct{}  `json:"webhook,omitempty" yaml:"webhook,omitempty"`
+	Dashboard             dashboard.Defaults   `json:"dashboard,omitzero" yaml:"dashboard,omitzero"`
 }
 
 // UnmarshalJSON implements the json.Unmarshaler interface.
@@ -135,28 +135,15 @@ func (d *Defaults) Default() {
 
 	// Service.Dashboard
 	d.Dashboard.Default()
-
-	d.Init()
 }
 
 // MigrateDeprecated renames deprecated fields to their new locations.
 func (d *Defaults) MigrateDeprecated() {
 	d.LatestVersion.MigrateDeprecated()
+	d.DeployedVersionLookup.MigrateDeprecated()
 }
 
 // SetDefaults assigns defaults to the receiver.
 func (d *Defaults) SetDefaults(dflts *Defaults) {
 	d.LatestVersion.SetDefaults(&dflts.LatestVersion)
-
-	// Options.
-	d.LatestVersion.Common.Options = &d.Options
-	d.DeployedVersionLookup.Options = &d.Options
-	dflts.LatestVersion.Common.Options = &dflts.Options
-	dflts.DeployedVersionLookup.Options = &dflts.Options
-}
-
-// Init wires the appropriate Defaults pointers between structs.
-func (d *Defaults) Init() {
-	d.LatestVersion.Common.Options = &d.Options
-	d.DeployedVersionLookup.Options = &d.Options
 }

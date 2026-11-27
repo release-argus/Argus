@@ -20,7 +20,6 @@ import (
 	"fmt"
 
 	"github.com/release-argus/Argus/internal/logx"
-	"github.com/release-argus/Argus/service/deployed_version/types/base"
 	dvmanual "github.com/release-argus/Argus/service/deployed_version/types/manual"
 	"github.com/release-argus/Argus/service/shared"
 )
@@ -32,6 +31,7 @@ func Refresh(
 	overrides []byte,
 	semanticVersioning *string, // nil, "true", "false", "null" (unchanged, true, false, default).
 	secretRefs *shared.VSecretRef,
+	cfg DefaultsConfig,
 ) (string, error) {
 	if lookup == nil {
 		return "", errors.New("lookup is nil")
@@ -51,6 +51,7 @@ func Refresh(
 		overrides,
 		semanticVerDiff,
 		semanticVersioning,
+		cfg,
 	)
 	if err != nil {
 		return "", err
@@ -102,16 +103,14 @@ func applyOverridesJSON(
 	overrides []byte,
 	semanticVerDiff bool,
 	semanticVersioning *string, // nil, "true", "false", "null" (unchanged, true, false, default).
+	cfg DefaultsConfig,
 ) (Lookup, error) {
 	newLookup, err := ApplyOverrides(
 		"yaml", overrides,
 		lookup,
 		lookup.GetOptions().Copy(),
 		lookup.GetStatus(),
-		base.DefaultsConfig{
-			Soft: lookup.GetDefaults(),
-			Hard: lookup.GetHardDefaults(),
-		},
+		cfg,
 	)
 	if err != nil {
 		return nil, err

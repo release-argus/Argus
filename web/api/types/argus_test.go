@@ -2141,7 +2141,7 @@ func TestServiceDefaults_IsZero(t *testing.T) {
 			name: "non-empty/DeployedVersionLookup",
 			defaults: ServiceDefaults{
 				DeployedVersionLookup: DeployedVersionLookupDefaults{
-					Method: "GET",
+					URL: DeployedVersionLookupURLDefaults{Method: "GET"},
 				},
 			},
 			want: false,
@@ -2173,7 +2173,7 @@ func TestServiceDefaults_IsZero(t *testing.T) {
 				},
 				Webhook: []string{"a"},
 				DeployedVersionLookup: DeployedVersionLookupDefaults{
-					Method: "GET",
+					URL: DeployedVersionLookupURLDefaults{Method: "GET"},
 				},
 				Dashboard: DashboardOptions{
 					Icon: "a",
@@ -3112,24 +3112,45 @@ func TestDeployedVersionLookupDefaults_IsZero(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "non-empty/Type",
+			d: DeployedVersionLookupDefaults{
+				Type: "url",
+			},
+			want: false,
+		},
+		{
 			name: "non-empty/AllowInvalidCerts",
 			d: DeployedVersionLookupDefaults{
-				AllowInvalidCerts: new(true),
+				URL: DeployedVersionLookupURLDefaults{AllowInvalidCerts: new(true)},
 			},
 			want: false,
 		},
 		{
 			name: "non-empty/Method",
 			d: DeployedVersionLookupDefaults{
-				Method: "m",
+				URL: DeployedVersionLookupURLDefaults{Method: "m"},
+			},
+			want: false,
+		},
+		{
+			name: "non-empty/Regex",
+			d: DeployedVersionLookupDefaults{
+				File: DeployedVersionLookupFileDefaults{Regex: "r"},
 			},
 			want: false,
 		},
 		{
 			name: "non-empty/all",
 			d: DeployedVersionLookupDefaults{
-				AllowInvalidCerts: new(true),
-				Method:            "m",
+				Type: "url",
+				URL: DeployedVersionLookupURLDefaults{
+					AllowInvalidCerts: new(true),
+					Method:            "m",
+				},
+				File: DeployedVersionLookupFileDefaults{
+					Regex:         "r",
+					RegexTemplate: "t",
+				},
 			},
 			want: false,
 		},
@@ -3140,6 +3161,78 @@ func TestDeployedVersionLookupDefaults_IsZero(t *testing.T) {
 			t.Parallel()
 
 			got := tc.d.IsZero()
+
+			if got != tc.want {
+				t.Errorf("mismatch\ngot:  %t\nwant: %t", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDeployedVersionLookupURLDefaults_IsZero(t *testing.T) {
+	tests := []struct {
+		name     string
+		defaults DeployedVersionLookupURLDefaults
+		want     bool
+	}{
+		{
+			name:     "empty",
+			defaults: DeployedVersionLookupURLDefaults{},
+			want:     true,
+		},
+		{
+			name:     "non-empty/AllowInvalidCerts",
+			defaults: DeployedVersionLookupURLDefaults{AllowInvalidCerts: new(false)},
+			want:     false,
+		},
+		{
+			name:     "non-empty/Method",
+			defaults: DeployedVersionLookupURLDefaults{Method: "GET"},
+			want:     false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := tc.defaults.IsZero()
+
+			if got != tc.want {
+				t.Errorf("mismatch\ngot:  %t\nwant: %t", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDeployedVersionLookupFileDefaults_IsZero(t *testing.T) {
+	tests := []struct {
+		name     string
+		defaults DeployedVersionLookupFileDefaults
+		want     bool
+	}{
+		{
+			name:     "empty",
+			defaults: DeployedVersionLookupFileDefaults{},
+			want:     true,
+		},
+		{
+			name:     "non-empty/Regex",
+			defaults: DeployedVersionLookupFileDefaults{Regex: "a"},
+			want:     false,
+		},
+		{
+			name:     "non-empty/RegexTemplate",
+			defaults: DeployedVersionLookupFileDefaults{RegexTemplate: "$1"},
+			want:     false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := tc.defaults.IsZero()
 
 			if got != tc.want {
 				t.Errorf("mismatch\ngot:  %t\nwant: %t", got, tc.want)

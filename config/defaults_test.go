@@ -24,7 +24,9 @@ import (
 	"github.com/release-argus/Argus/notify/shoutrrr"
 	"github.com/release-argus/Argus/service"
 	"github.com/release-argus/Argus/service/dashboard"
-	dvbase "github.com/release-argus/Argus/service/deployed_version/types/base"
+	deployedver "github.com/release-argus/Argus/service/deployed_version"
+	dvfile "github.com/release-argus/Argus/service/deployed_version/types/file"
+	dvweb "github.com/release-argus/Argus/service/deployed_version/types/web"
 	latestver "github.com/release-argus/Argus/service/latest_version"
 	"github.com/release-argus/Argus/service/latest_version/filter"
 	"github.com/release-argus/Argus/service/latest_version/filter/docker"
@@ -515,9 +517,6 @@ func TestDefaults_String(t *testing.T) {
 							AllowInvalidCerts: new(true),
 						},
 						Common: lvbase.Defaults{
-							Options: test.Must(t, func() (*opt.Defaults, error) {
-								return opt.DecodeDefaults("yaml", []byte("interval: 1m"))
-							}),
 							Require: filter.RequireDefaults{
 								Docker: *test.Must(t, func() (*docker.Defaults, error) {
 									return docker.DecodeDefaults(
@@ -563,8 +562,8 @@ func TestDefaults_String(t *testing.T) {
 							},
 						},
 					},
-					DeployedVersionLookup: dvbase.Defaults{
-						AllowInvalidCerts: new(false),
+					DeployedVersionLookup: deployedver.Defaults{
+						URL: dvweb.Defaults{AllowInvalidCerts: new(false)},
 					},
 					Dashboard: *test.Must(t, func() (*dashboard.Defaults, error) {
 						return dashboard.DecodeDefaults("yaml", []byte("auto_approve: true"))
@@ -630,7 +629,8 @@ func TestDefaults_String(t *testing.T) {
 						url:
 							allow_invalid_certs: true
 					deployed_version:
-						allow_invalid_certs: false
+						url:
+							allow_invalid_certs: false
 					dashboard:
 						auto_approve: true
 				notify:
@@ -1067,12 +1067,22 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 		{
 			name: "service.deployed_version/valid",
 			env: map[string]string{
-				"ARGUS_SERVICE_DEPLOYED_VERSION_ALLOW_INVALID_CERTS": "true",
+				"ARGUS_SERVICE_DEPLOYED_VERSION_URL_ALLOW_INVALID_CERTS": "true",
+				"ARGUS_SERVICE_DEPLOYED_VERSION_URL_METHOD":              "POST",
+				"ARGUS_SERVICE_DEPLOYED_VERSION_FILE_REGEX":              "v([0-9.]+)",
+				"ARGUS_SERVICE_DEPLOYED_VERSION_FILE_REGEX_TEMPLATE":     "$1",
 			},
 			want: &Defaults{
 				Service: service.Defaults{
-					DeployedVersionLookup: dvbase.Defaults{
-						AllowInvalidCerts: new(true),
+					DeployedVersionLookup: deployedver.Defaults{
+						URL: dvweb.Defaults{
+							AllowInvalidCerts: new(true),
+							Method:            "POST",
+						},
+						File: dvfile.Defaults{
+							Regex:         "v([0-9.]+)",
+							RegexTemplate: "$1",
+						},
 					},
 				},
 			},
@@ -1081,9 +1091,23 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 		{
 			name: "service.deployed_version/invalid bool/allow_invalid_certs",
 			env: map[string]string{
-				"ARGUS_SERVICE_DEPLOYED_VERSION_ALLOW_INVALID_CERTS": "bang",
+				"ARGUS_SERVICE_DEPLOYED_VERSION_URL_ALLOW_INVALID_CERTS": "bang",
 			},
-			errRegex: `^ARGUS_SERVICE_DEPLOYED_VERSION_ALLOW_INVALID_CERTS: "bang" <invalid> \(expected 'true' or 'false'\)$`,
+			errRegex: `^ARGUS_SERVICE_DEPLOYED_VERSION_URL_ALLOW_INVALID_CERTS: "bang" <invalid> \(expected 'true' or 'false'\)$`,
+		},
+		{
+			name: "service.deployed_version/invalid method",
+			env: map[string]string{
+				"ARGUS_SERVICE_DEPLOYED_VERSION_URL_METHOD": "FOO",
+			},
+			errRegex: `^ARGUS_SERVICE_DEPLOYED_VERSION_URL_METHOD: "FOO" <invalid> \(supported values = .+\)$`,
+		},
+		{
+			name: "service.deployed_version/invalid regex",
+			env: map[string]string{
+				"ARGUS_SERVICE_DEPLOYED_VERSION_FILE_REGEX": "v(",
+			},
+			errRegex: `^ARGUS_SERVICE_DEPLOYED_VERSION_FILE_REGEX: "v\(" <invalid> \(missing closing \)\)$`,
 		},
 		{
 			name: "service.dashboard/valid",
@@ -1861,7 +1885,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 							},
 						},
 					},
-					DeployedVersionLookup: dvbase.Defaults{},
+					DeployedVersionLookup: deployedver.Defaults{},
 				},
 			}
 			if tc.want == nil {
@@ -2191,8 +2215,9 @@ var hardDefaultsStr = test.TrimYAML(`
 					allow_invalid_certs: false
 			deployed_version:
 				type: url
-				allow_invalid_certs: false
-				method: GET
+				url:
+					allow_invalid_certs: false
+					method: GET
 			dashboard:
 				auto_approve: false
 		notify:

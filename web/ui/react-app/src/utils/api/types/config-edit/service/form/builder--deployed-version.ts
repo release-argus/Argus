@@ -2,19 +2,23 @@ import { type RefinementCtx, z } from 'zod';
 import {
 	DEPLOYED_VERSION_LOOKUP_TYPE,
 	type DeployedVersionLookup,
+	type DeployedVersionLookupDefaults,
 	type DeployedVersionLookupURL,
 } from '@/utils/api/types/config/service/deployed-version';
 import {
 	deployedVersionFileSchema,
-	type deployedVersionLookupSchema,
-	deployedVersionLookupSchemaDefault,
 	deployedVersionManualSchema,
 	deployedVersionURLSchema,
+	deployedVersionURLSchemaDefault,
 	isDeployedVersionType,
 } from '@/utils/api/types/config-edit/service/types/deployed-version';
 import { buildHeadersSchemaWithFallbacks } from '@/utils/api/types/config-edit/shared/header/builder';
+import {
+	literalOrDefault,
+	nullString,
+	resolveNullString,
+} from '@/utils/api/types/config-edit/shared/null-string';
 import { safeParse } from '@/utils/api/types/config-edit/shared/safeparse';
-import type { BuilderResponse } from '@/utils/api/types/config-edit/shared/types';
 import { applyDefaultsRecursive } from '@/utils/api/types/config-edit/util';
 import {
 	absoluteFilePathValidator,
@@ -52,30 +56,57 @@ const requireRegexForTemplate = (
  */
 export const buildDeployedVersionLookupSchemaWithFallbacks = (
 	data?: DeployedVersionLookup,
-	defaults?: DeployedVersionLookup,
-	hardDefaults?: DeployedVersionLookup,
-): BuilderResponse<
-	typeof deployedVersionLookupSchema,
-	typeof deployedVersionLookupSchemaDefault
-> => {
+	defaults?: DeployedVersionLookupDefaults,
+	hardDefaults?: DeployedVersionLookupDefaults,
+) => {
 	const path = 'deployed_version';
-	const combinedDefaults = applyDefaultsRecursive<DeployedVersionLookup>(
-		defaults ?? null,
-		hardDefaults,
-	);
+	const combinedDefaults =
+		applyDefaultsRecursive<DeployedVersionLookupDefaults>(
+			defaults ?? null,
+			hardDefaults,
+		);
+	// The 'web' alias is a URL lookup.
 	const defaultType = isDeployedVersionType(combinedDefaults.type)
 		? combinedDefaults.type
-		: undefined;
+		: DEPLOYED_VERSION_LOOKUP_TYPE.URL.value;
+
+	const typeSchemas = {
+		file: {
+			type: literalOrDefault(
+				DEPLOYED_VERSION_LOOKUP_TYPE.FILE.value,
+				defaultType,
+			),
+		},
+		manual: {
+			type: literalOrDefault(
+				DEPLOYED_VERSION_LOOKUP_TYPE.MANUAL.value,
+				defaultType,
+			),
+		},
+		url: {
+			type: literalOrDefault(
+				DEPLOYED_VERSION_LOOKUP_TYPE.URL.value,
+				defaultType,
+			),
+		},
+	};
 
 	// File schema.
 	const dvFileSchema = deployedVersionFileSchema
 		.extend({
+			...typeSchemas.file,
 			path: stringWithFallback(absoluteFilePathValidator, false),
 		})
-		.superRefine(requireRegexForTemplate);
+		.superRefine((arg, ctx) => {
+			// A default `regex` satisfies the template, and a default template needs none.
+			const templateFromDefault =
+				!!combinedDefaults.file?.regex_template && !arg.regex_template;
+			if (!combinedDefaults.file?.regex && !templateFromDefault)
+				requireRegexForTemplate(arg, ctx);
+		});
 
 	// Manual schema.
-	const dvManualSchema = deployedVersionManualSchema;
+	const dvManualSchema = deployedVersionManualSchema.extend(typeSchemas.manual);
 
 	// URL schema.
 	const {
@@ -84,16 +115,13 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 		schemaDataDefaults: headersSchemaDataDefaults,
 	} = buildHeadersSchemaWithFallbacks(
 		data && 'headers' in data ? data.headers : [],
-		'headers' in combinedDefaults ? combinedDefaults.headers : [],
+		[],
 	);
 	const dvURLSchema = deployedVersionURLSchema
 		.extend({
+			...typeSchemas.url,
 			headers: headersSchema,
-			url: stringWithFallback(
-				urlPrefixValidator,
-				false,
-				'url' in combinedDefaults ? combinedDefaults.url : undefined,
-			),
+			url: stringWithFallback(urlPrefixValidator, false),
 		})
 		.superRefine(requireRegexForTemplate);
 
@@ -108,9 +136,19 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 	});
 	// Deployed version schema.
 	const schemaRaw = z.discriminatedUnion('type', [
-		deployedVersionFileSchema.transform(withTemplateToggle),
-		deployedVersionManualSchema,
-		deployedVersionURLSchema.transform(withTemplateToggle),
+		deployedVersionFileSchema
+			.extend(typeSchemas.file)
+			.transform(withTemplateToggle)
+			// A default template always applies.
+			.transform((data) => ({
+				...data,
+				template_toggle:
+					data.template_toggle || !!combinedDefaults.file?.regex_template,
+			})),
+		dvManualSchema,
+		deployedVersionURLSchema
+			.extend(typeSchemas.url)
+			.transform(withTemplateToggle),
 	]);
 	const schema = z.discriminatedUnion('type', [
 		dvFileSchema,
@@ -118,16 +156,19 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 		dvURLSchema,
 	]);
 
-	// Initial type.
+	// Initial type - nullString when unset, so it follows the default.
 	const schemaDataType = isDeployedVersionType(data?.type)
 		? data.type
-		: defaultType;
+		: nullString;
 	// Initial schema data.
 	const fallbackData: Partial<z.infer<typeof schemaRaw>> = {
 		type: schemaDataType,
 	};
 	// Type-specific schema data.
-	if (schemaDataType === DEPLOYED_VERSION_LOOKUP_TYPE.URL.value) {
+	if (
+		resolveNullString(schemaDataType, defaultType) ===
+		DEPLOYED_VERSION_LOOKUP_TYPE.URL.value
+	) {
 		(fallbackData as DeployedVersionLookupURL).headers = headersSchemaData;
 	}
 	const schemaData = safeParse({
@@ -142,25 +183,39 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 		schema: schemaRaw,
 	});
 
-	// Defaults for the schema.
-	const schemaDataDefaults = safeParse({
-		data: {
-			...combinedDefaults,
-			headers: headersSchemaDataDefaults,
-			type: DEPLOYED_VERSION_LOOKUP_TYPE.URL.value,
-		},
-		fallback: {
-			headers: headersSchemaDataDefaults,
-			method: null,
-			type: DEPLOYED_VERSION_LOOKUP_TYPE.URL.value,
-		},
-		path: `${path} (defaults)`,
-		schema: deployedVersionLookupSchemaDefault,
-	});
+	// Type-specific defaults, each parsed as its own type so no type's fields are dropped.
+	const schemaDataTypeDefaults = {
+		[DEPLOYED_VERSION_LOOKUP_TYPE.FILE.value]: safeParse({
+			data: {
+				...combinedDefaults.file,
+				type: DEPLOYED_VERSION_LOOKUP_TYPE.FILE.value,
+			},
+			fallback: { type: DEPLOYED_VERSION_LOOKUP_TYPE.FILE.value },
+			path: `${path} (defaults-file)`,
+			schema: deployedVersionFileSchema,
+		}),
+		[DEPLOYED_VERSION_LOOKUP_TYPE.URL.value]: safeParse({
+			data: {
+				...combinedDefaults.url,
+				headers: headersSchemaDataDefaults,
+				type: DEPLOYED_VERSION_LOOKUP_TYPE.URL.value,
+			},
+			fallback: {
+				headers: headersSchemaDataDefaults,
+				method: null,
+				type: DEPLOYED_VERSION_LOOKUP_TYPE.URL.value,
+			},
+			path: `${path} (defaults-url)`,
+			schema: deployedVersionURLSchemaDefault,
+		}),
+	};
 
 	return {
 		schema: schema,
 		schemaData: schemaData,
-		schemaDataDefaults: schemaDataDefaults,
+		schemaDataDefaults: {
+			type: defaultType,
+		},
+		schemaDataTypeDefaults: schemaDataTypeDefaults,
 	};
 };

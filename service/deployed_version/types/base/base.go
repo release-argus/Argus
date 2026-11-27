@@ -34,9 +34,6 @@ type Lookup struct {
 
 	Options *opt.Options   `json:"-" yaml:"-"` // Options.
 	Status  *status.Status `json:"-" yaml:"-"` // Service Status.
-
-	Defaults     *Defaults `json:"-" yaml:"-"` // Defaults.
-	HardDefaults *Defaults `json:"-" yaml:"-"` // Hard Defaults.
 }
 
 // ########
@@ -47,10 +44,7 @@ type Lookup struct {
 func (l *Lookup) Init(
 	options *opt.Options,
 	status *status.Status,
-	cfg DefaultsConfig,
 ) {
-	l.HardDefaults = cfg.Hard
-	l.Defaults = cfg.Soft
 	l.Status = status
 	l.Options = options
 }
@@ -77,16 +71,6 @@ func (l *Lookup) GetStatus() *status.Status {
 // SetStatus sets the receiver's status.
 func (l *Lookup) SetStatus(status *status.Status) {
 	l.Status = status
-}
-
-// GetDefaults returns the receiver's defaults.
-func (l *Lookup) GetDefaults() *Defaults {
-	return l.Defaults
-}
-
-// GetHardDefaults returns the receiver's hard defaults.
-func (l *Lookup) GetHardDefaults() *Defaults {
-	return l.HardDefaults
 }
 
 // #############

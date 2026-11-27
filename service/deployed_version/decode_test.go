@@ -21,6 +21,9 @@ import (
 	"testing"
 
 	"github.com/release-argus/Argus/internal/test"
+	"github.com/release-argus/Argus/service/deployed_version/types/base"
+	"github.com/release-argus/Argus/service/deployed_version/types/file"
+	"github.com/release-argus/Argus/service/deployed_version/types/manual"
 	"github.com/release-argus/Argus/service/deployed_version/types/web"
 	opttest "github.com/release-argus/Argus/service/option/test"
 	statustest "github.com/release-argus/Argus/service/status/test"
@@ -68,6 +71,19 @@ func TestDecode(t *testing.T) {
 			want: test.TrimYAML(`
 				type: url
 				url: https://example.com
+			`),
+			errRegex: `^$`,
+		},
+		{
+			name: "YAML/file/minimal",
+			data: test.TrimYAML(`
+				type: file
+				path: /VERSION
+			`),
+			format: "yaml",
+			want: test.TrimYAML(`
+				type: file
+				path: /VERSION
 			`),
 			errRegex: `^$`,
 		},
@@ -255,10 +271,34 @@ func TestDecode(t *testing.T) {
 			fieldTests := []test.FieldAssertion{
 				{Name: "Options", Got: lookup.GetOptions(), Want: options, Mode: test.CompareSamePointer},
 				{Name: "Status", Got: lookup.GetStatus(), Want: svcStatus, Mode: test.CompareSamePointer},
-				{Name: "Defaults", Got: lookup.GetDefaults(), Want: dvCfg.Soft, Mode: test.CompareSamePointer},
-				{Name: "HardDefaults", Got: lookup.GetHardDefaults(), Want: dvCfg.Hard, Mode: test.CompareSamePointer},
 			}
 			if testErr := test.AssertFields(t, fieldTests, "Lookup"); testErr != nil {
+				t.Fatal(testErr)
+			}
+
+			var typeFieldTests []test.FieldAssertion
+			switch v := lookup.(type) {
+			case *file.Lookup:
+				gotSoft, gotHard := v.GetTypeDefaults()
+				typeFieldTests = []test.FieldAssertion{
+					{Name: "GetTypeDefaults() defaults", Got: gotSoft, Want: &dvCfg.Soft.File, Mode: test.CompareSamePointer},
+					{Name: "GetTypeDefaults() hardDefaults", Got: gotHard, Want: &dvCfg.Hard.File, Mode: test.CompareSamePointer},
+				}
+			case *manual.Lookup:
+			case *web.Lookup:
+				gotSoft, gotHard := v.GetTypeDefaults()
+				typeFieldTests = []test.FieldAssertion{
+					{Name: "GetTypeDefaults() defaults", Got: gotSoft, Want: &dvCfg.Soft.URL, Mode: test.CompareSamePointer},
+					{Name: "GetTypeDefaults() hardDefaults", Got: gotHard, Want: &dvCfg.Hard.URL, Mode: test.CompareSamePointer},
+				}
+			default:
+				t.Fatalf(
+					"Lookup type mismatch\ngot:  %T\n"+
+						"want: *file.Lookup, *manual.Lookup or *web.Lookup",
+					v,
+				)
+			}
+			if testErr := test.AssertFields(t, typeFieldTests, "Lookup"); testErr != nil {
 				t.Fatal(testErr)
 			}
 		})
@@ -415,6 +455,38 @@ func TestApplyOverrides(t *testing.T) {
 				version: 1.2.3
 			`),
 		},
+		{
+			name: "valid payload/edit/empty type switches to the default type",
+			args: Args{
+				format: "json",
+				data: test.TrimJSON(`{
+					"type": "",
+					"url": "http://example.com"
+				}`),
+				target: &manual.Lookup{
+					Version: "1.2.3",
+				},
+			},
+			errRegex: `^$`,
+			want: test.TrimYAML(`
+				url: http://example.com
+			`),
+		},
+		{
+			name: "valid payload/edit/empty type keeps a lookup of the default type",
+			args: Args{
+				format: "json",
+				data:   `{"type": ""}`,
+				target: &web.Lookup{
+					Lookup: base.Lookup{Type: "url"},
+					Method: "PUT",
+				},
+			},
+			errRegex: `^$`,
+			want: test.TrimYAML(`
+				method: PUT
+			`),
+		},
 	}
 
 	for _, tc := range tests {
@@ -443,6 +515,78 @@ func TestApplyOverrides(t *testing.T) {
 				tc.sameAddress,
 				"ApplyOverrides",
 			); testErr != nil {
+				t.Error(testErr)
+			}
+		})
+	}
+}
+
+func TestApplyOverrides__typeDefaultsAfterTypeChange(t *testing.T) {
+	cfg := plainDefaultsConfig()
+
+	tests := []struct {
+		name   string
+		target Lookup
+		data   string
+		want   string
+	}{
+		{
+			name:   "manual/to url",
+			target: &manual.Lookup{Version: "1.2.3"},
+			data:   `{"type": "url", "url": "https://example.com"}`,
+			want:   "url",
+		},
+		{
+			name:   "manual/to file",
+			target: &manual.Lookup{Version: "1.2.3"},
+			data:   `{"type": "file", "path": "/VERSION"}`,
+			want:   "file",
+		},
+		{
+			name:   "file/to url",
+			target: &file.Lookup{Path: "/VERSION"},
+			data:   `{"type": "url", "url": "https://example.com"}`,
+			want:   "url",
+		},
+		{
+			name:   "url/to file",
+			target: &web.Lookup{URL: "https://example.com"},
+			data:   `{"type": "file", "path": "/VERSION"}`,
+			want:   "file",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			svcStatus, _ := statustest.New("yaml", nil)
+			got, err := ApplyOverrides(
+				"json", []byte(tc.data),
+				tc.target,
+				nil, svcStatus,
+				cfg,
+			)
+			if err != nil {
+				t.Fatalf("ApplyOverrides() failed: %v", err)
+			}
+
+			if got.GetType() != tc.want {
+				t.Fatalf("Lookup.GetType() mismatch\ngot:  %q\nwant: %q", got.GetType(), tc.want)
+			}
+			var gotSoft, gotHard, wantSoft, wantHard any
+			switch v := got.(type) {
+			case *web.Lookup:
+				gotSoft, gotHard = v.GetTypeDefaults()
+				wantSoft, wantHard = &cfg.Soft.URL, &cfg.Hard.URL
+			case *file.Lookup:
+				gotSoft, gotHard = v.GetTypeDefaults()
+				wantSoft, wantHard = &cfg.Soft.File, &cfg.Hard.File
+			}
+			if testErr := test.AssertFields(t, []test.FieldAssertion{
+				{Name: "GetTypeDefaults() defaults", Got: gotSoft, Want: wantSoft, Mode: test.CompareSamePointer},
+				{Name: "GetTypeDefaults() hardDefaults", Got: gotHard, Want: wantHard, Mode: test.CompareSamePointer},
+			}, "Lookup"); testErr != nil {
 				t.Error(testErr)
 			}
 		})

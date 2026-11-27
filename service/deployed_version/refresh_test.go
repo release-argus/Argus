@@ -189,6 +189,7 @@ func TestRefresh__manual(t *testing.T) {
 				tc.args.overrides,
 				nil,
 				nil,
+				plainDefaultsConfig(),
 			)
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {
@@ -301,6 +302,7 @@ func TestRefresh__semanticVersioningOnlyIsPreview(t *testing.T) {
 				nil,
 				&tc.semanticVersioning,
 				nil,
+				plainDefaultsConfig(),
 			)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
@@ -337,6 +339,7 @@ func TestRefresh__typeChangeIsPreview(t *testing.T) {
 		[]byte(`{"type": "url", "url": "`+srv.URL+`"}`),
 		new("false"),
 		nil,
+		plainDefaultsConfig(),
 	)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -378,6 +381,7 @@ func TestRefresh__overridesRemovingTheLookup(t *testing.T) {
 				[]byte("null"),
 				tc.semanticVersioning,
 				nil,
+				plainDefaultsConfig(),
 			)
 			// An error, not a panic on the removed Lookup.
 			e := errfmt.FormatError(err)
@@ -408,6 +412,7 @@ func TestRefresh__emptyOverridesIsNotPreview(t *testing.T) {
 		web.Type,
 		[]byte{},
 		nil, nil,
+		plainDefaultsConfig(),
 	)
 	if err != nil {
 		t.Fatalf("Refresh() failed: %v", err)
@@ -525,6 +530,7 @@ func TestApplyOverridesJSON(t *testing.T) {
 				tc.args.overrides,
 				tc.args.semanticVerDiff,
 				tc.args.semanticVersioning,
+				plainDefaultsConfig(),
 			)
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {

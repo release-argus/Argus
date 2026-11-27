@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { beautifyGoErrors } from '@/utils';
 import { mapRequest } from '@/utils/api/types/api-request-handler';
 import { DEPLOYED_VERSION_LOOKUP_TYPE } from '@/utils/api/types/config/service/deployed-version';
+import { resolveNullString } from '@/utils/api/types/config-edit/shared/null-string';
 import { applyDeployedVersionUpdate } from '@/utils/api/types/requests/service-edit';
 
 /* The throttle time for saving the version. */
@@ -28,7 +29,7 @@ const SAVE_THROTTLE_MS = 1000;
  */
 const DeployedVersionManual = () => {
 	const name = 'deployed_version.version';
-	const { serviceID, schemaData } = useSchemaContext();
+	const { serviceID, schemaData, schemaDataDefaults } = useSchemaContext();
 	const queryClient = useQueryClient();
 	const { control } = useFormContext();
 	const { data: serviceData } = useServiceSummary(serviceID);
@@ -40,11 +41,16 @@ const DeployedVersionManual = () => {
 		useValuesRefetch<boolean>('options.semantic_versioning');
 
 	const original = schemaData?.deployed_version;
+	const originalIsManual =
+		resolveNullString(
+			original?.type,
+			schemaDataDefaults?.deployed_version?.type,
+		) === DEPLOYED_VERSION_LOOKUP_TYPE.MANUAL.value;
 	const originalOptions = schemaData?.options;
 
 	const canSave =
 		serviceID &&
-		original?.type === DEPLOYED_VERSION_LOOKUP_TYPE.MANUAL.value &&
+		originalIsManual &&
 		versionField !== serviceData?.status?.deployed_version;
 
 	const handleSave = async () => {
@@ -82,14 +88,13 @@ const DeployedVersionManual = () => {
 				},
 				dataSemanticVersioning: semanticVersioning ?? null,
 				dataTarget: 'deployed_version',
-				original:
-					original?.type === DEPLOYED_VERSION_LOOKUP_TYPE.MANUAL.value
-						? // Use live deployed version.
-							{
-								type: DEPLOYED_VERSION_LOOKUP_TYPE.MANUAL.value,
-								version: serviceData?.status?.deployed_version ?? '',
-							}
-						: original,
+				original: originalIsManual
+					? // Use live deployed version.
+						{
+							type: DEPLOYED_VERSION_LOOKUP_TYPE.MANUAL.value,
+							version: serviceData?.status?.deployed_version ?? '',
+						}
+					: original,
 				originalSemanticVersioning:
 					originalOptions?.semantic_versioning ?? null,
 				serviceID: serviceID,

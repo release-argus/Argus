@@ -148,6 +148,39 @@ func TestResolveType(t *testing.T) {
 			errRegex: `^$`,
 		},
 		{
+			name: "JSON/type null, use previous",
+			args: Args{
+				format:      "json",
+				data:        []byte(`{"type":null}`),
+				previous:    &dummyType{},
+				defaultType: "something",
+			},
+			want:     "test",
+			errRegex: `^$`,
+		},
+		{
+			name: "JSON/type empty, use defaultType over previous",
+			args: Args{
+				format:      "json",
+				data:        []byte(`{"type":""}`),
+				previous:    &dummyType{},
+				defaultType: "something",
+			},
+			want:     "something",
+			errRegex: `^$`,
+		},
+		{
+			name: "YAML/type empty, use defaultType over previous",
+			args: Args{
+				format:      "yaml",
+				data:        []byte(`type: ""`),
+				previous:    &dummyType{},
+				defaultType: "something",
+			},
+			want:     "something",
+			errRegex: `^$`,
+		},
+		{
 			name: "JSON/type present",
 			args: Args{
 				format: "json",

@@ -473,7 +473,7 @@ type LatestVersion struct {
 	AllowInvalidCerts *bool                 `json:"allow_invalid_certs,omitzero" yaml:"allow_invalid_certs,omitzero"` // Default - false = Disallows invalid HTTPS certificates.
 	UsePreRelease     *bool                 `json:"use_prerelease,omitzero" yaml:"use_prerelease,omitzero"`           // Whether to use prereleases.
 	URLCommands       URLCommands           `json:"url_commands,omitempty" yaml:"url_commands,omitempty"`             // Commands to filter the release from the URL request.
-	Headers           []Header              `json:"headers,omitempty" yaml:"headers,omitempty"`                       // Request Headers.
+	Headers           []Header              `json:"headers,omitempty" yaml:"headers,omitempty"`                       // Request headers.
 	Require           *LatestVersionRequire `json:"require,omitzero" yaml:"require,omitzero"`                         // Requirements before treating a release as valid.
 }
 
@@ -694,16 +694,42 @@ type RequireDocker struct {
 	Token    string `json:"token,omitzero" yaml:"token,omitzero"`       // Token to get the token for the queries.
 }
 
+// DeployedVersionLookupDefaults are the default values for a deployed_version lookup.
 type DeployedVersionLookupDefaults struct {
-	Type              string `json:"type,omitzero" yaml:"type,omitzero"`                               // "file" | "manual" | "url".
-	AllowInvalidCerts *bool  `json:"allow_invalid_certs,omitzero" yaml:"allow_invalid_certs,omitzero"` // Disallows invalid HTTPS certificates.
-	Method            string `json:"method,omitzero" yaml:"method,omitzero"`                           // HTTP method.
+	Type string                            `json:"type,omitzero" yaml:"type,omitzero"` // "file" | "manual" | "url".
+	URL  DeployedVersionLookupURLDefaults  `json:"url,omitzero" yaml:"url,omitzero"`
+	File DeployedVersionLookupFileDefaults `json:"file,omitzero" yaml:"file,omitzero"`
 }
 
 // IsZero implements the yaml.IsZeroer interface.
 func (d DeployedVersionLookupDefaults) IsZero() bool {
+	return d.Type == "" &&
+		d.URL.IsZero() &&
+		d.File.IsZero()
+}
+
+// DeployedVersionLookupURLDefaults are the default values for a 'url' deployed_version lookup.
+type DeployedVersionLookupURLDefaults struct {
+	AllowInvalidCerts *bool  `json:"allow_invalid_certs,omitzero" yaml:"allow_invalid_certs,omitzero"` // Default - false = Disallows invalid HTTPS certificates.
+	Method            string `json:"method,omitzero" yaml:"method,omitzero"`                           // HTTP method.
+}
+
+// IsZero implements the yaml.IsZeroer interface.
+func (d DeployedVersionLookupURLDefaults) IsZero() bool {
 	return d.AllowInvalidCerts == nil &&
 		d.Method == ""
+}
+
+// DeployedVersionLookupFileDefaults are the default values for a 'file' deployed_version lookup.
+type DeployedVersionLookupFileDefaults struct {
+	Regex         string `json:"regex,omitzero" yaml:"regex,omitzero"`                   // Regex to extract the version.
+	RegexTemplate string `json:"regex_template,omitzero" yaml:"regex_template,omitzero"` // Template to apply to the RegEx match.
+}
+
+// IsZero implements the yaml.IsZeroer interface.
+func (d DeployedVersionLookupFileDefaults) IsZero() bool {
+	return d.Regex == "" &&
+		d.RegexTemplate == ""
 }
 
 // DeployedVersionLookup of the service.
@@ -722,7 +748,7 @@ type DeployedVersionLookup struct {
 	AllowInvalidCerts *bool                  `json:"allow_invalid_certs,omitzero" yaml:"allow_invalid_certs,omitzero"` // Default - false = Disallows invalid HTTPS certificates.
 	TargetHeader      string                 `json:"target_header,omitzero" yaml:"target_header,omitzero"`             // Header to target for the version.
 	BasicAuth         *BasicAuth             `json:"basic_auth,omitzero" yaml:"basic_auth,omitzero"`                   // Basic Auth credentials.
-	Headers           []Header               `json:"headers,omitempty" yaml:"headers,omitempty"`                       // Request Headers.
+	Headers           []Header               `json:"headers,omitempty" yaml:"headers,omitempty"`                       // Request headers.
 	Body              string                 `json:"body,omitzero" yaml:"body,omitzero"`                               // Request Body.
 	JSON              string                 `json:"json,omitzero" yaml:"json,omitzero"`                               // JSON key to use e.g. version_current.
 	Regex             string                 `json:"regex,omitzero" yaml:"regex,omitzero"`                             // Regex for the version.

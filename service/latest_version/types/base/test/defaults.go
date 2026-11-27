@@ -19,18 +19,13 @@ package test
 
 import (
 	"github.com/release-argus/Argus/service/latest_version/types/base"
-	opttest "github.com/release-argus/Argus/service/option/test"
 )
 
 // PlainDefaultsConfig returns plain defaults and hardDefaults for testing.
 func PlainDefaultsConfig() base.DefaultsConfig {
-	optCfg := opttest.PlainDefaultsConfig()
-
 	defaults, _ := base.DecodeDefaults("yaml", nil)
-	defaults.Options = optCfg.Soft
 	hardDefaults, _ := base.DecodeDefaults("yaml", nil)
 	hardDefaults.Default()
-	hardDefaults.Options = optCfg.Hard
 
 	defaults.Require.SetDefaults(&hardDefaults.Require)
 

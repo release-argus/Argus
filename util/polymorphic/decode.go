@@ -41,11 +41,12 @@ func ToInheritableMap[T Inheritable](constructors map[string]func() T) map[strin
 }
 
 type typeProbe struct {
-	Type string `json:"type" yaml:"type"`
+	Type *string `json:"type" yaml:"type"`
 }
 
 // ResolveType determines the effective type for format-encoded data using an explicit type field,
 // the previous value, or defaultType when neither is present.
+// An empty type field (`"type": ""`) explicitly selects defaultType, ignoring the previous value.
 func ResolveType(
 	format string,
 	data []byte,
@@ -63,9 +64,9 @@ func ResolveType(
 	// Determine 'type' to use.
 	var typ string
 	switch {
-	case probe.Type != "":
-		typ = probe.Type
-	case previous != nil:
+	case probe.Type != nil && *probe.Type != "":
+		typ = *probe.Type
+	case probe.Type == nil && previous != nil:
 		typ = previous.GetType()
 	default:
 		typ = defaultType

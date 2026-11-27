@@ -256,6 +256,7 @@ func TestLookup_Refresh(t *testing.T) {
 				previousType, tc.args.overrides,
 				tc.args.semanticVersioning,
 				&secretRefs,
+				plainDefaultsConfig(),
 			)
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {

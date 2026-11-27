@@ -53,8 +53,6 @@ func (f *MockLookup) Track()                                      {}
 func Lookup(t test.TB, typ string, fail bool, version string) (dv deployedver.Lookup) {
 	t.Helper()
 
-	dvCfg := PlainDefaultsConfig()
-
 	switch typ {
 	case "manual":
 		dv = testManual(t, version)
@@ -64,11 +62,7 @@ func Lookup(t test.TB, typ string, fail bool, version string) (dv deployedver.Lo
 		t.Fatalf("unsupported lookup type %q", typ)
 	}
 
-	dv.Init(
-		dv.GetOptions(),
-		dv.GetStatus(),
-		dvCfg,
-	)
+	dv.Init(dv.GetOptions(), dv.GetStatus())
 	dv.GetStatus().ServiceInfo.ID = "TEST_DV"
 
 	if err := dv.CheckValues(); err != nil {

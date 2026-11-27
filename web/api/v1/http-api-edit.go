@@ -31,7 +31,6 @@ import (
 	"github.com/release-argus/Argus/service"
 	"github.com/release-argus/Argus/service/dashboard"
 	deployedver "github.com/release-argus/Argus/service/deployed_version"
-	dvbase "github.com/release-argus/Argus/service/deployed_version/types/base"
 	latestver "github.com/release-argus/Argus/service/latest_version"
 	"github.com/release-argus/Argus/service/latest_version/types/forge"
 	opt "github.com/release-argus/Argus/service/option"
@@ -161,8 +160,8 @@ func (api *API) httpLatestVersionRefreshUncreated(w http.ResponseWriter, r *http
 	options, _ := opt.Decode(
 		"json", []byte("{}"),
 		opt.DefaultsConfig{
-			Soft: api.Config.Defaults.Service.LatestVersion.Common.Options,
-			Hard: api.Config.HardDefaults.Service.LatestVersion.Common.Options,
+			Soft: &api.Config.Defaults.Service.Options,
+			Hard: &api.Config.HardDefaults.Service.Options,
 		},
 	)
 	options.SemanticVersioning = util.StringToBoolPtr(queryParams.Get("semantic_versioning"))
@@ -245,21 +244,23 @@ func (api *API) httpDeployedVersionRefreshUncreated(w http.ResponseWriter, r *ht
 	options, _ := opt.Decode(
 		"json", []byte("{}"),
 		opt.DefaultsConfig{
-			Soft: api.Config.Defaults.Service.LatestVersion.Common.Options,
-			Hard: api.Config.HardDefaults.Service.LatestVersion.Common.Options,
+			Soft: &api.Config.Defaults.Service.Options,
+			Hard: &api.Config.HardDefaults.Service.Options,
 		},
 	)
 	options.SemanticVersioning = util.StringToBoolPtr(queryParams.Get("semantic_versioning"))
+
+	dvCfg := deployedver.DefaultsConfig{
+		Soft: &api.Config.Defaults.Service.DeployedVersionLookup,
+		Hard: &api.Config.HardDefaults.Service.DeployedVersionLookup,
+	}
 
 	// Create the DeployedVersionLookup.
 	dvl, err := deployedver.Decode(
 		"json", []byte(overrides),
 		options,
 		&svcStatus,
-		dvbase.DefaultsConfig{
-			Soft: &api.Config.Defaults.Service.DeployedVersionLookup,
-			Hard: &api.Config.HardDefaults.Service.DeployedVersionLookup,
-		},
+		dvCfg,
 	)
 	if err == nil {
 		err = dvl.CheckValues()
@@ -470,6 +471,11 @@ func (api *API) httpDeployedVersionRefresh(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
+	dvCfg := deployedver.DefaultsConfig{
+		Soft: &api.Config.Defaults.Service.DeployedVersionLookup,
+		Hard: &api.Config.HardDefaults.Service.DeployedVersionLookup,
+	}
+
 	// Existing DeployedVersionLookup?
 	var previousType string
 	dvl := svc.DeployedVersionLookup
@@ -495,10 +501,7 @@ func (api *API) httpDeployedVersionRefresh(w http.ResponseWriter, r *http.Reques
 			"json", overrideBytes,
 			&svc.Options,
 			&svcStatus,
-			dvbase.DefaultsConfig{
-				Soft: &api.Config.Defaults.Service.DeployedVersionLookup,
-				Hard: &api.Config.HardDefaults.Service.DeployedVersionLookup,
-			},
+			dvCfg,
 		)
 	} else {
 		previousType = dvl.GetType()
@@ -511,6 +514,7 @@ func (api *API) httpDeployedVersionRefresh(w http.ResponseWriter, r *http.Reques
 		overrideBytes,
 		semanticVersioning,
 		secretRefs,
+		dvCfg,
 	)
 	if err != nil {
 		failRequest(&w, err, http.StatusBadRequest)

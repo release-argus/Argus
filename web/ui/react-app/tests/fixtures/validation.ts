@@ -138,15 +138,18 @@ export const selectInputFor = (section: Locator, label: string) =>
  * @param dialog - The modal dialog, which holds the select and its options.
  * @param field - The lookup whose type to select.
  * @param type - The type to select.
+ * @param options.isDefault - Select the '(default)' option for `type`.
  */
 export const selectLookupType = async (
 	dialog: Locator,
 	field: 'deployed_version' | 'latest_version',
 	type: string,
+	{ isDefault = false }: { isDefault?: boolean } = {},
 ) => {
+	const suffix = isDefault ? String.raw` \(default\)` : '';
 	await dialog.locator(`#${field}\\.type`).click();
 	await dialog
-		.getByRole('option', { name: new RegExp(`^${type}$`, 'i') })
+		.getByRole('option', { name: new RegExp(`^${type}${suffix}$`, 'i') })
 		.click();
 };
 

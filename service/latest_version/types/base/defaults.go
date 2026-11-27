@@ -18,7 +18,6 @@ package base
 import (
 	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/service/latest_version/filter"
-	opt "github.com/release-argus/Argus/service/option"
 )
 
 // DefaultsConfig pairs soft and hard latest version defaults.
@@ -29,7 +28,6 @@ type DefaultsConfig struct {
 
 // Defaults are the default values common to Lookup types.
 type Defaults struct {
-	Options *opt.Defaults          `json:"-" yaml:"-"`                               // Options for the Lookup.
 	Require filter.RequireDefaults `json:"require,omitzero" yaml:"require,omitzero"` // Requirements before release considered valid.
 }
 

@@ -41,8 +41,6 @@ import (
 )
 
 func TestLookup_Track(t *testing.T) {
-	dvCfg := plainDefaultsConfig()
-
 	plainStableVersion := "1.2.1"
 	plainNonSemanticVersionAsSemantic := "1.2.2"
 	plainNonSemanticVersion := "ver" + plainNonSemanticVersionAsSemantic
@@ -283,8 +281,7 @@ func TestLookup_Track(t *testing.T) {
 
 				tc.lookup.AllowInvalidCerts = &tc.allowInvalidCerts
 				tc.lookup.BasicAuth = tc.basicAuth
-				tc.lookup.Defaults = dvCfg.Soft
-				tc.lookup.HardDefaults = dvCfg.Hard
+				tc.lookup.SetTypeDefaults(plainTypeDefaults())
 				optCfg := opttest.PlainDefaultsConfig()
 				tc.lookup.Options, err = opt.Decode(
 					"yaml", []byte("interval: 2s"),

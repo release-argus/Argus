@@ -19,7 +19,6 @@ package test
 
 import (
 	latestver "github.com/release-argus/Argus/service/latest_version"
-	opttest "github.com/release-argus/Argus/service/option/test"
 )
 
 // dummyGitHubToken stands in for a real token where no request is made.
@@ -27,14 +26,10 @@ const dummyGitHubToken = "dummy-github-token"
 
 // PlainDefaultsConfig returns plain defaults and hardDefaults with a dummy GitHub token.
 func PlainDefaultsConfig() latestver.DefaultsConfig {
-	optCfg := opttest.PlainDefaultsConfig()
-
 	defaults, _ := latestver.DecodeDefaults("yaml", nil)
-	defaults.Common.Options = optCfg.Soft
 	hardDefaults, _ := latestver.DecodeDefaults("yaml", nil)
 	hardDefaults.Default()
 	hardDefaults.GitHub.AccessToken = dummyGitHubToken
-	hardDefaults.Common.Options = optCfg.Hard
 
 	defaults.Common.Require.SetDefaults(&hardDefaults.Common.Require)
 

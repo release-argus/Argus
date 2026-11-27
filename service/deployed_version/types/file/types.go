@@ -31,6 +31,9 @@ type Lookup struct {
 	Path          string `json:"path,omitzero" yaml:"path,omitzero"`                     // REQUIRED: absolute path to a file allowed by settings.data.file_read_paths.
 	Regex         string `json:"regex,omitzero" yaml:"regex,omitzero"`                   // OPTIONAL: regex to extract the version.
 	RegexTemplate string `json:"regex_template,omitzero" yaml:"regex_template,omitzero"` // OPTIONAL: template to apply to the RegEx match.
+
+	typeDefaults     *Defaults // File-specific Defaults.
+	typeHardDefaults *Defaults // File-specific Hard Defaults.
 }
 
 // Copy returns a deep copy of the receiver.
@@ -44,7 +47,21 @@ func (l *Lookup) Copy(svcStatus *status.Status) base.Interface {
 		Path:          l.Path,
 		Regex:         l.Regex,
 		RegexTemplate: l.RegexTemplate,
+
+		typeDefaults:     l.typeDefaults,
+		typeHardDefaults: l.typeHardDefaults,
 	}
+}
+
+// SetTypeDefaults assigns the file-specific Defaults/HardDefaults to the receiver.
+func (l *Lookup) SetTypeDefaults(defaults, hardDefaults *Defaults) {
+	l.typeDefaults = defaults
+	l.typeHardDefaults = hardDefaults
+}
+
+// GetTypeDefaults returns the receiver's file-specific Defaults/HardDefaults.
+func (l *Lookup) GetTypeDefaults() (defaults, hardDefaults *Defaults) {
+	return l.typeDefaults, l.typeHardDefaults
 }
 
 // String returns a string representation of the receiver.

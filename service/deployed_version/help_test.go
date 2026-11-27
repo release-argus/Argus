@@ -30,7 +30,6 @@ import (
 	"github.com/release-argus/Argus/service/deployed_version/types/base"
 	"github.com/release-argus/Argus/service/deployed_version/types/manual"
 	"github.com/release-argus/Argus/service/deployed_version/types/web"
-	opt "github.com/release-argus/Argus/service/option"
 	opttest "github.com/release-argus/Argus/service/option/test"
 	"github.com/release-argus/Argus/service/status"
 	statustest "github.com/release-argus/Argus/service/status/test"
@@ -78,14 +77,7 @@ func testLookup(t *testing.T, typ string, fail bool, version string) (dv Lookup)
 		t.Fatalf("testLookup(type=%q): unsupported type", typ)
 	}
 
-	dv.Init(
-		dv.GetOptions(),
-		dv.GetStatus(),
-		base.DefaultsConfig{
-			Soft: dv.GetDefaults(),
-			Hard: dv.GetHardDefaults(),
-		},
-	)
+	dv.Init(dv.GetOptions(), dv.GetStatus())
 	dv.GetStatus().ServiceInfo.ID = "TEST_DV"
 
 	if err := dv.CheckValues(); err != nil {
@@ -142,13 +134,12 @@ func testWeb(t *testing.T, fail bool, version string) Lookup {
 }
 
 // plainDefaultsConfig returns plain defaults and hardDefaults for testing.
-func plainDefaultsConfig() base.DefaultsConfig {
-	hardDefaults := &base.Defaults{Options: &opt.Defaults{}}
+func plainDefaultsConfig() DefaultsConfig {
+	hardDefaults := &Defaults{}
 	hardDefaults.Default()
-	hardDefaults.Options.Default()
 
-	return base.DefaultsConfig{
-		Soft: &base.Defaults{Options: &opt.Defaults{}},
+	return DefaultsConfig{
+		Soft: &Defaults{},
 		Hard: hardDefaults,
 	}
 }

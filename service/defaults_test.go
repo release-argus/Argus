@@ -17,13 +17,15 @@
 package service
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/release-argus/Argus/command"
 	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/internal/test"
 	"github.com/release-argus/Argus/service/dashboard"
-	dvbase "github.com/release-argus/Argus/service/deployed_version/types/base"
+	deployedver "github.com/release-argus/Argus/service/deployed_version"
+	dvweb "github.com/release-argus/Argus/service/deployed_version/types/web"
 	latestver "github.com/release-argus/Argus/service/latest_version"
 	"github.com/release-argus/Argus/service/latest_version/filter"
 	"github.com/release-argus/Argus/service/latest_version/filter/docker"
@@ -65,7 +67,7 @@ func TestDefaults_IsZero(t *testing.T) {
 		{
 			name: "non-empty/DeployedVersionLookup",
 			opt: &Defaults{
-				DeployedVersionLookup: dvbase.Defaults{
+				DeployedVersionLookup: deployedver.Defaults{
 					Type: "url",
 				},
 			},
@@ -116,7 +118,7 @@ func TestDefaults_IsZero(t *testing.T) {
 				LatestVersion: latestver.Defaults{
 					Type: "url",
 				},
-				DeployedVersionLookup: dvbase.Defaults{
+				DeployedVersionLookup: deployedver.Defaults{
 					Type: "url",
 				},
 				Notify: map[string]struct{}{
@@ -527,9 +529,6 @@ func TestDefaults_String(t *testing.T) {
 						AllowInvalidCerts: new(true),
 					},
 					Common: lvbase.Defaults{
-						Options: &opt.Defaults{
-							Interval: "1m",
-						},
 						Require: filter.RequireDefaults{
 							Docker: *test.Must(t, func() (*docker.Defaults, error) {
 								return docker.DecodeDefaults(
@@ -575,8 +574,8 @@ func TestDefaults_String(t *testing.T) {
 						},
 					},
 				},
-				DeployedVersionLookup: dvbase.Defaults{
-					AllowInvalidCerts: new(false),
+				DeployedVersionLookup: deployedver.Defaults{
+					URL: dvweb.Defaults{AllowInvalidCerts: new(false)},
 				},
 				Dashboard: *test.Must(t, func() (*dashboard.Defaults, error) {
 					return dashboard.DecodeDefaults("yaml", []byte("auto_approve: true"))
@@ -608,7 +607,8 @@ func TestDefaults_String(t *testing.T) {
 					url:
 						allow_invalid_certs: true
 				deployed_version:
-					allow_invalid_certs: false
+					url:
+						allow_invalid_certs: false
 				dashboard:
 					auto_approve: true
 				`,
@@ -641,16 +641,24 @@ func TestDefaults_Default(t *testing.T) {
 	if d.Dashboard.AutoApprove == nil {
 		t.Error("Defaults.Dashboard.AutoApprove mismatch\ngot:  nil\nwant: non-nil")
 	}
+}
 
-	if testErr := test.AssertFields(
-		t,
-		[]test.FieldAssertion{
-			{Name: "LatestVersion.Options -> Options", Got: d.LatestVersion.Common.Options, Want: &d.Options, Mode: test.CompareSamePointer},
-			{Name: "DeployedVersionLookup.Options -> Options", Got: d.DeployedVersionLookup.Options, Want: &d.Options, Mode: test.CompareSamePointer},
-		},
-		"Defaults",
-	); testErr != nil {
-		t.Fatal(testErr)
+func TestDefaults_MigrateDeprecated(t *testing.T) {
+	defaults := Defaults{
+		LatestVersion:         latestver.Defaults{AccessTokenDeprecated: "token"},
+		DeployedVersionLookup: deployedver.Defaults{MethodDeprecated: http.MethodPost},
+	}
+
+	defaults.MigrateDeprecated()
+
+	if got := defaults.LatestVersion.GitHub.AccessToken; got != "token" {
+		t.Errorf("LatestVersion.GitHub.AccessToken mismatch\ngot:  %q\nwant: %q", got, "token")
+	}
+	if got := defaults.DeployedVersionLookup.URL.Method; got != http.MethodPost {
+		t.Errorf(
+			"DeployedVersionLookup.URL.Method mismatch\ngot:  %q\nwant: %q",
+			got, http.MethodPost,
+		)
 	}
 }
 
@@ -667,10 +675,6 @@ func TestDefaults_SetDefaults(t *testing.T) {
 		{Name: "LatestVersion.Require.Docker.Registry.GHCR.Auth.Defaults -> HardDefaults...Registry.GHCR.Auth", Got: d.LatestVersion.Common.Require.Docker.Registry.GHCR.GetAuth().Defaults(), Want: hd.LatestVersion.Common.Require.Docker.Registry.GHCR.GetAuth(), Mode: test.CompareSamePointer},
 		{Name: "LatestVersion.Require.Docker.Registry.Hub.Auth.Defaults -> HardDefaults...Registry.Hub.Auth", Got: d.LatestVersion.Common.Require.Docker.Registry.Hub.GetAuth().Defaults(), Want: hd.LatestVersion.Common.Require.Docker.Registry.Hub.GetAuth(), Mode: test.CompareSamePointer},
 		{Name: "LatestVersion.Require.Docker.Registry.Quay.Auth.Defaults -> HardDefaults...Registry.Quay.Auth", Got: d.LatestVersion.Common.Require.Docker.Registry.Quay.GetAuth().Defaults(), Want: hd.LatestVersion.Common.Require.Docker.Registry.Quay.GetAuth(), Mode: test.CompareSamePointer},
-		{Name: "LatestVersion.Options -> Options", Got: d.LatestVersion.Common.Options, Want: &d.Options, Mode: test.CompareSamePointer},
-		{Name: "DeployedVersionLookup.Options -> Options", Got: d.DeployedVersionLookup.Options, Want: &d.Options, Mode: test.CompareSamePointer},
-		{Name: "HardDefaults.LatestVersion.Options -> HardDefaults.Options", Got: hd.LatestVersion.Common.Options, Want: &hd.Options, Mode: test.CompareSamePointer},
-		{Name: "HardDefaults.DeployedVersionLookup.Options -> HardDefaults.Options", Got: hd.DeployedVersionLookup.Options, Want: &hd.Options, Mode: test.CompareSamePointer},
 	}
 	if testErr := test.AssertFields(t, fieldTests, "Defaults"); testErr != nil {
 		t.Fatal(testErr)

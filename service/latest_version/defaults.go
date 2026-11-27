@@ -25,6 +25,7 @@ import (
 	"github.com/release-argus/Argus/service/latest_version/types/forgejo"
 	"github.com/release-argus/Argus/service/latest_version/types/github"
 	"github.com/release-argus/Argus/service/latest_version/types/web"
+	"github.com/release-argus/Argus/util/polymorphic"
 )
 
 // DefaultsConfig pairs soft and hard latest version defaults.
@@ -131,6 +132,15 @@ func (d *Defaults) MigrateDeprecated() {
 func (d *Defaults) CheckValues() error {
 	var errs []error
 
+	// Type.
+	if _, ok := ServiceMap[d.Type]; d.Type != "" && !ok {
+		errs = append(errs,
+			polymorphic.ErrInvalidValue{
+				Key:     "type",
+				Value:   d.Type,
+				Allowed: PossibleTypes,
+			})
+	}
 	if err := d.Common.CheckValues(); err != nil {
 		errs = append(errs,
 			&decode.ErrKeyField{

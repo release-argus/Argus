@@ -9,6 +9,7 @@ import {
 } from '@/utils/api/types/config-edit/notify/schemas';
 import { serviceDashboardOptionsSchema } from '@/utils/api/types/config-edit/service/types/dashboard';
 import {
+	type DeployedVersionLookupSchema,
 	deployedVersionLookupSchema,
 	deployedVersionLookupSchemaDefault,
 } from '@/utils/api/types/config-edit/service/types/deployed-version';
@@ -41,7 +42,12 @@ export const serviceSchema = z.object({
 	options: serviceOptionsSchema,
 	webhook: webhooksSchema,
 });
-export type ServiceSchema = z.infer<typeof serviceSchema>;
+export type ServiceSchema = Omit<
+	z.infer<typeof serviceSchema>,
+	'deployed_version'
+> & {
+	deployed_version: DeployedVersionLookupSchema;
+};
 
 export const serviceSchemaDefault = serviceSchema.extend({
 	dashboard: serviceDashboardOptionsSchema,

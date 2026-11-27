@@ -27,10 +27,11 @@ import (
 
 func TestLookup_CheckValues(t *testing.T) {
 	tests := []struct {
-		name     string
-		data     string
-		env      map[string]string
-		errRegex string
+		name         string
+		data         string
+		env          map[string]string
+		softDefaults Defaults
+		errRegex     string
 	}{
 		{
 			name: "valid lookup",
@@ -124,6 +125,23 @@ func TestLookup_CheckValues(t *testing.T) {
 			errRegex: `^regex: <required> \(regex_template needs a regex\)$`,
 		},
 		{
+			name: "regex_template/without regex, with a default regex",
+			data: test.TrimYAML(`
+				path: {ALLOWED}/VERSION
+				regex_template: "$1.$2.$3"
+			`),
+			softDefaults: Defaults{Regex: `v([0-9]+)-([0-9]+)-([0-9]+)`},
+			errRegex:     `^$`,
+		},
+		{
+			name: "regex_template/default without any regex",
+			data: test.TrimYAML(`
+				path: {ALLOWED}/VERSION
+			`),
+			softDefaults: Defaults{RegexTemplate: "$1.$2.$3"},
+			errRegex:     `^$`,
+		},
+		{
 			name: "path/env var expands to absolute",
 			data: test.TrimYAML(`
 				path: ${ARGUS_TEST_DV_FILE_DIR}/VERSION
@@ -185,11 +203,11 @@ func TestLookup_CheckValues(t *testing.T) {
 				"yaml", []byte(data),
 				opttest.PlainOptions(opttest.PlainDefaultsConfig()),
 				&status.Status{},
-				plainDefaultsConfig(),
 			)
 			if err != nil {
 				t.Fatalf("Decode() failed: %v", err)
 			}
+			input.SetTypeDefaults(&tc.softDefaults, &Defaults{})
 
 			_ = test.AssertCheckValuesWithError(
 				t,
