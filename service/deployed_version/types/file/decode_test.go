@@ -26,7 +26,6 @@ import (
 )
 
 func TestLookup_DecodeSelf(t *testing.T) {
-	dvCfg := plainDefaultsConfig()
 	optCfg := opttest.PlainDefaultsConfig()
 
 	tests := []struct {
@@ -121,7 +120,6 @@ func TestLookup_DecodeSelf(t *testing.T) {
 			lookup.Init(
 				options,
 				svcStatus,
-				dvCfg,
 			)
 
 			lookup, err, testErr := test.AssertDecode(
@@ -146,8 +144,6 @@ func TestLookup_DecodeSelf(t *testing.T) {
 			fieldTests := []test.FieldAssertion{
 				{Name: "Options", Got: lookup.Options, Want: options, Mode: test.CompareSamePointer},
 				{Name: "Status", Got: lookup.Status, Want: svcStatus, Mode: test.CompareSamePointer},
-				{Name: "Defaults", Got: lookup.Defaults, Want: dvCfg.Soft, Mode: test.CompareSamePointer},
-				{Name: "HardDefaults", Got: lookup.HardDefaults, Want: dvCfg.Hard, Mode: test.CompareSamePointer},
 			}
 			if testErr := test.AssertFields(t, fieldTests, "Lookup"); testErr != nil {
 				t.Fatal(testErr)
@@ -157,7 +153,6 @@ func TestLookup_DecodeSelf(t *testing.T) {
 }
 
 func TestLookup_ApplyOverrides(t *testing.T) {
-	dvCfg := plainDefaultsConfig()
 	optCfg := opttest.PlainDefaultsConfig()
 
 	type Args struct {
@@ -266,7 +261,7 @@ func TestLookup_ApplyOverrides(t *testing.T) {
 
 			options := opttest.PlainOptions(optCfg)
 			svcStatus := &status.Status{}
-			tc.args.target.Init(options, svcStatus, dvCfg)
+			tc.args.target.Init(options, svcStatus)
 
 			lookup, err, testErr := test.AssertApplyOverrides(
 				t,
@@ -292,8 +287,6 @@ func TestLookup_ApplyOverrides(t *testing.T) {
 			fieldTests := []test.FieldAssertion{
 				{Name: "Options", Got: lookup.Options, Want: options, Mode: test.CompareSamePointer},
 				{Name: "Status", Got: lookup.Status, Want: svcStatus, Mode: test.CompareSamePointer},
-				{Name: "Defaults", Got: lookup.Defaults, Want: dvCfg.Soft, Mode: test.CompareSamePointer},
-				{Name: "HardDefaults", Got: lookup.HardDefaults, Want: dvCfg.Hard, Mode: test.CompareSamePointer},
 			}
 			if testErr := test.AssertFields(t, fieldTests, "Lookup"); testErr != nil {
 				t.Fatal(testErr)

@@ -25,7 +25,6 @@ import (
 	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/internal/logx"
 	logtest "github.com/release-argus/Argus/internal/test/log"
-	opt "github.com/release-argus/Argus/service/option"
 	"github.com/release-argus/Argus/service/status"
 )
 
@@ -44,18 +43,6 @@ func TestMain(m *testing.M) {
 	}
 
 	os.Exit(exitCode)
-}
-
-// plainDefaultsConfig returns plain defaults and hardDefaults for testing.
-func plainDefaultsConfig() DefaultsConfig {
-	hardDefaults := &Defaults{Options: &opt.Defaults{}}
-	hardDefaults.Default()
-	hardDefaults.Options.Default()
-
-	return DefaultsConfig{
-		Soft: &Defaults{Options: &opt.Defaults{}},
-		Hard: hardDefaults,
-	}
 }
 
 type lookupImpl struct {

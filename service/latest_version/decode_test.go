@@ -22,6 +22,7 @@ import (
 
 	"github.com/release-argus/Argus/internal/test"
 	"github.com/release-argus/Argus/service/latest_version/filter"
+	"github.com/release-argus/Argus/service/latest_version/types/base"
 	"github.com/release-argus/Argus/service/latest_version/types/forgejo"
 	"github.com/release-argus/Argus/service/latest_version/types/github"
 	"github.com/release-argus/Argus/service/latest_version/types/web"
@@ -463,6 +464,38 @@ func TestApplyOverrides(t *testing.T) {
 			want: test.TrimYAML(`
 				type: url
 				url: https://example.com
+			`),
+		},
+		{
+			name: "have previous, empty type switches to the default type",
+			args: Args{
+				format: "json",
+				data: test.TrimJSON(`{
+					"type": "",
+					"url": "owner/repo"
+				}`),
+				target: &mockLookup{},
+			},
+			errRegex: `^$`,
+			want: test.TrimYAML(`
+				url: owner/repo
+			`),
+		},
+		{
+			name: "have previous of the default type, empty type keeps it",
+			args: Args{
+				format: "json",
+				data:   `{"type": ""}`,
+				target: &github.Lookup{
+					Lookup: base.Lookup{
+						Type: "github",
+						URL:  "owner/repo",
+					},
+				},
+			},
+			errRegex: `^$`,
+			want: test.TrimYAML(`
+				url: owner/repo
 			`),
 		},
 		{

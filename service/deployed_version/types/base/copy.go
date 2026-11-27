@@ -23,11 +23,9 @@ func (l *Lookup) Clone(svcStatus *status.Status) *Lookup {
 	}
 
 	return &Lookup{
-		Type:         l.Type,
-		Options:      l.Options.Copy(),
-		Status:       svcStatus,
-		Defaults:     l.Defaults,
-		HardDefaults: l.HardDefaults,
+		Type:    l.Type,
+		Options: l.Options.Copy(),
+		Status:  svcStatus,
 	}
 }
 

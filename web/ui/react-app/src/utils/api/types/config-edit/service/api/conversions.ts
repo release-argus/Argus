@@ -30,7 +30,12 @@ export const mapServiceToAPIRequest = (
 ): ServiceSchemaOutgoing => {
 	const dv = data.deployed_version;
 	// Have a deployed version lookup.
-	const deployedVersion = hasDeployedVersionSource(dv) ? dv : null;
+	const deployedVersion = hasDeployedVersionSource(
+		dv,
+		defaults?.deployed_version?.type,
+	)
+		? dv
+		: null;
 
 	return removeEmptyValues({
 		...data,

@@ -21,7 +21,6 @@ import (
 	"github.com/release-argus/Argus/notify/shoutrrr"
 	"github.com/release-argus/Argus/service/dashboard"
 	deployedver "github.com/release-argus/Argus/service/deployed_version"
-	dvbase "github.com/release-argus/Argus/service/deployed_version/types/base"
 	latestver "github.com/release-argus/Argus/service/latest_version"
 	opt "github.com/release-argus/Argus/service/option"
 	"github.com/release-argus/Argus/service/status"
@@ -238,7 +237,7 @@ func (s *Service) unmarshalDeployedVersion(format string, data []byte) error {
 		s.DeployedVersionLookup,
 		&s.Options,
 		&s.Status,
-		dvbase.DefaultsConfig{
+		deployedver.DefaultsConfig{
 			Soft: &s.Defaults.DeployedVersionLookup,
 			Hard: &s.HardDefaults.DeployedVersionLookup,
 		},

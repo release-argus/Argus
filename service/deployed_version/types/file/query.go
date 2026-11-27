@@ -51,8 +51,9 @@ func (l *Lookup) query(writeToDB bool, logFrom logx.LogFrom) error {
 		return err
 	}
 
+	regex, regexTemplate := l.effectiveRegex()
 	version := string(content)
-	if l.Regex == "" {
+	if regex == "" {
 		version = strings.TrimSpace(version)
 		if len(version) > base.MaxVersionLength {
 			err = fmt.Errorf(
@@ -63,7 +64,7 @@ func (l *Lookup) query(writeToDB bool, logFrom logx.LogFrom) error {
 			return err
 		}
 	}
-	version, err = l.ParseVersion(version, l.Path, l.Regex, l.RegexTemplate, logFrom)
+	version, err = l.ParseVersion(version, l.Path, regex, regexTemplate, logFrom)
 	if err != nil {
 		return err //nolint:wrapcheck
 	}

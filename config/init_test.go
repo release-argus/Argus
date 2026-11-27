@@ -328,11 +328,7 @@ func TestConfig_InitDefaults(t *testing.T) {
 
 	fieldTests := []test.FieldAssertion{
 		{Name: "Defaults.Service.LatestVersion.Common.Require.Docker.Defaults", Got: cfg.Defaults.Service.LatestVersion.Common.Require.Docker.Defaults, Want: &cfg.HardDefaults.Service.LatestVersion.Common.Require.Docker, Mode: test.CompareSamePointer},
-		{Name: "Defaults.Service.LatestVersion.Common.Options", Got: cfg.Defaults.Service.LatestVersion.Common.Options, Want: &cfg.Defaults.Service.Options, Mode: test.CompareSamePointer},
-		{Name: "Defaults.Service.DeployedVersionLookup.Options", Got: cfg.Defaults.Service.DeployedVersionLookup.Options, Want: &cfg.Defaults.Service.Options, Mode: test.CompareSamePointer},
 		{Name: "HardDefaults.Service.LatestVersion.Common.Require.Docker.Type", Got: cfg.HardDefaults.Service.LatestVersion.Common.Require.Docker.Type, Want: "", Mode: test.CompareNotEqual},
-		{Name: "HardDefaults.Service.LatestVersion.Common.Options", Got: cfg.HardDefaults.Service.LatestVersion.Common.Options, Want: &cfg.HardDefaults.Service.Options, Mode: test.CompareSamePointer},
-		{Name: "HardDefaults.Service.DeployedVersionLookup.Options", Got: cfg.HardDefaults.Service.DeployedVersionLookup.Options, Want: &cfg.HardDefaults.Service.Options, Mode: test.CompareSamePointer},
 		{Name: "HardDefaults.Service.Status.SaveChannel", Got: cfg.HardDefaults.Service.Status.SaveChannel, Want: cfg.SaveChannel, Mode: test.CompareSamePointer},
 	}
 	if testErr := test.AssertFields(t, fieldTests, "Config"); testErr != nil {

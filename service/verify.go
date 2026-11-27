@@ -71,6 +71,15 @@ func (d *Defaults) CheckValues() error {
 			},
 		)
 	}
+	if err := d.DeployedVersionLookup.CheckValues(); err != nil {
+		errs = append(
+			errs,
+			&decode.ErrKeyField{
+				Key: "deployed_version",
+				Err: err,
+			},
+		)
+	}
 
 	if len(errs) == 0 {
 		return nil

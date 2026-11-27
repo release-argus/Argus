@@ -137,7 +137,6 @@ func TestLookup_Unmarshal(t *testing.T) {
 // #########
 
 func TestLookup_Copy(t *testing.T) {
-	dvCfg := plainDefaultsConfig()
 	optCfg := opttest.PlainDefaultsConfig()
 
 	tests := []struct {
@@ -170,7 +169,6 @@ func TestLookup_Copy(t *testing.T) {
 						)
 					}),
 					svcStatus,
-					dvCfg,
 				)
 			}),
 			status: test.Must(t, func() (*status.Status, error) {
@@ -235,14 +233,6 @@ func TestLookup_Copy(t *testing.T) {
 			if testErr := test.AssertFields(t, fieldTests, "Lookup"); testErr != nil {
 				t.Fatal(testErr)
 			}
-
-			fieldTests = []test.FieldAssertion{
-				{Name: "Defaults", Got: got.Defaults, Want: tc.lookup.Defaults, Mode: test.CompareSamePointer},
-				{Name: "HardDefaults", Got: got.HardDefaults, Want: tc.lookup.HardDefaults, Mode: test.CompareSamePointer},
-			}
-			if testErr := test.AssertFields(t, fieldTests, "Lookup"); testErr != nil {
-				t.Fatal(testErr)
-			}
 		})
 	}
 }
@@ -252,7 +242,6 @@ func TestLookup_Copy(t *testing.T) {
 // #############
 
 func TestString(t *testing.T) {
-	dvCfg := plainDefaultsConfig()
 	optCfg := opttest.PlainDefaultsConfig()
 
 	lookup := testLookup(t, "")
@@ -293,7 +282,6 @@ func TestString(t *testing.T) {
 					`)),
 					options,
 					lookup.Status.Copy(true),
-					dvCfg,
 				)
 				if err != nil {
 					return nil, err
@@ -318,7 +306,6 @@ func TestString(t *testing.T) {
 					`)),
 					options,
 					lookup.Status.Copy(true),
-					dvCfg,
 				)
 			}),
 			want: test.TrimYAML(`

@@ -25,8 +25,8 @@ import (
 
 // BaseInterface provides methods for retrieving the deployed version of a service.
 type BaseInterface interface {
-	// Init initialises the receiver, assigning Defaults and initialising child structs.
-	Init(options *opt.Options, status *status.Status, cfg DefaultsConfig)
+	// Init wires the dependencies into the receiver as pointers.
+	Init(options *opt.Options, status *status.Status)
 	// InitMetrics initialises the parentLookup's metrics.
 	InitMetrics(parentLookup Interface)
 	// DeleteMetrics deletes the parentLookup's metrics.
@@ -54,10 +54,6 @@ type BaseInterface interface {
 	GetServiceID() string
 	// GetOptions returns the receiver's options.
 	GetOptions() *opt.Options
-	// GetDefaults returns the receiver's defaults.
-	GetDefaults() *Defaults
-	// GetHardDefaults returns the receiver's hard defaults.
-	GetHardDefaults() *Defaults
 }
 
 // Interface provides methods for retrieving the deployed version of a service.

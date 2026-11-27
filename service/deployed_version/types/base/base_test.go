@@ -36,16 +36,13 @@ import (
 func TestLookup_Init(t *testing.T) {
 	options := &opt.Options{}
 	svcStatus := &status.Status{}
-	dvCfg := plainDefaultsConfig()
 	l := &Lookup{}
 
-	l.Init(options, svcStatus, dvCfg)
+	l.Init(options, svcStatus)
 
 	fieldTests := []test.FieldAssertion{
 		{Name: "Options", Got: l.Options, Want: options, Mode: test.CompareSamePointer},
 		{Name: "Status", Got: l.Status, Want: svcStatus, Mode: test.CompareSamePointer},
-		{Name: "Defaults", Got: l.Defaults, Want: dvCfg.Soft, Mode: test.CompareSamePointer},
-		{Name: "HardDefaults", Got: l.HardDefaults, Want: dvCfg.Hard, Mode: test.CompareSamePointer},
 	}
 	if testErr := test.AssertFields(t, fieldTests, "Lookup"); testErr != nil {
 		t.Fatal(testErr)
@@ -120,32 +117,6 @@ func TestLookup_SetStatus(t *testing.T) {
 			"second SetStatus: Lookup.Status mismatch\ngot:  %p\nwant: %p",
 			l.Status, svcStatus,
 		)
-	}
-}
-
-func TestLookup_GetDefaults(t *testing.T) {
-	defaults := &Defaults{}
-	l := &testLookup{
-		Defaults: defaults,
-	}
-
-	got := l.GetDefaults()
-
-	if got != defaults {
-		t.Errorf("mismatch\ngot:  %p\nwant: %p", got, defaults)
-	}
-}
-
-func TestLookup_GetHardDefaults(t *testing.T) {
-	hardDefaults := &Defaults{}
-	l := &testLookup{
-		HardDefaults: hardDefaults,
-	}
-
-	got := l.GetHardDefaults()
-
-	if got != hardDefaults {
-		t.Errorf("mismatch\ngot:  %p\nwant: %p", got, hardDefaults)
 	}
 }
 

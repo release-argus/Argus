@@ -28,7 +28,6 @@ func (l *Lookup) DecodeSelf(format string, data []byte) error {
 		format, data,
 		l.Options,
 		l.Status,
-		base.DefaultsConfig{Soft: l.Defaults, Hard: l.HardDefaults},
 	)
 	if err != nil {
 		return err
@@ -48,14 +47,13 @@ func Decode(
 	data []byte,
 	options *opt.Options,
 	status *status.Status,
-	cfg base.DefaultsConfig,
 ) (*Lookup, error) {
 	if len(data) == 0 || decode.IsNull(data) {
 		return nil, nil
 	}
 
 	var field Lookup
-	baseLookup, err := base.Decode(format, data, options, status, cfg)
+	baseLookup, err := base.Decode(format, data, options, status)
 	if err != nil {
 		return nil, err //nolint:wrapcheck
 	}
@@ -79,7 +77,6 @@ func (l *Lookup) ApplyOverrides(format string, data []byte) error {
 		&l.Lookup,
 		l.Options,
 		l.Status,
-		base.DefaultsConfig{Soft: l.Defaults, Hard: l.HardDefaults},
 	)
 	if err != nil {
 		return err //nolint:wrapcheck

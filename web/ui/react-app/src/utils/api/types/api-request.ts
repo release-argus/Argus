@@ -195,7 +195,7 @@ export const RequestMap: RequestFns = {
 					('version' in (defaults as DeployedVersionLookupSchema) &&
 						!(defaults as DeployedVersionLookupManual).version))
 			) {
-				defaults = { ...defaults, type: '' };
+				defaults = { ...defaults, type: undefined };
 			}
 
 			props.queryParams.overrides = getChanges({

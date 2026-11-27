@@ -23,6 +23,7 @@ import (
 	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/internal/test"
 	"github.com/release-argus/Argus/notify/shoutrrr"
+	dvweb "github.com/release-argus/Argus/service/deployed_version/types/web"
 	"github.com/release-argus/Argus/util"
 	"github.com/release-argus/Argus/util/errfmt"
 	"github.com/release-argus/Argus/webhook"
@@ -466,6 +467,56 @@ func TestConfig_Decode(t *testing.T) {
 				t.Fatal(testErr)
 			}
 		})
+	}
+}
+
+func TestConfig_Decode__migratesDeprecatedDeployedVersionDefaults(t *testing.T) {
+	cfg := &Config{}
+
+	err := cfg.Decode([]byte(test.TrimYAML(`
+		defaults:
+			service:
+				deployed_version:
+					allow_invalid_certs: true
+					method: POST
+		service:
+			a:
+				latest_version:
+					type: github
+					url: ` + test.ArgusGitHubRepo + `
+				deployed_version:
+					type: url
+					url: https://example.com
+	`)))
+	if err != nil {
+		t.Fatalf("Config.Decode() failed: %v", err)
+	}
+
+	dvDefaults := cfg.Defaults.Service.DeployedVersionLookup
+	fieldTests := []test.FieldAssertion{
+		{Name: "Defaults.Service.DeployedVersionLookup.URL.AllowInvalidCerts", Got: test.StringifyPtr(dvDefaults.URL.AllowInvalidCerts), Want: "true", Mode: test.CompareEqual},
+		{Name: "Defaults.Service.DeployedVersionLookup.URL.Method", Got: dvDefaults.URL.Method, Want: "POST", Mode: test.CompareEqual},
+		{Name: "Defaults.Service.DeployedVersionLookup.MethodDeprecated", Got: dvDefaults.MethodDeprecated, Want: "", Mode: test.CompareEqual},
+		{Name: "Defaults.Service.DeployedVersionLookup.AllowInvalidCertsDeprecated", Got: dvDefaults.AllowInvalidCertsDeprecated == nil, Want: true, Mode: test.CompareEqual},
+	}
+	if testErr := test.AssertFields(t, fieldTests, "Config"); testErr != nil {
+		t.Fatal(testErr)
+	}
+
+	// The service's lookup resolves its defaults through the migrated values.
+	dvl, ok := cfg.Service["a"].DeployedVersionLookup.(*dvweb.Lookup)
+	if !ok {
+		t.Fatalf(
+			"Config.Service[\"a\"].DeployedVersionLookup type mismatch\ngot:  %T\nwant: *web.Lookup",
+			cfg.Service["a"].DeployedVersionLookup,
+		)
+	}
+	softDefaults, _ := dvl.GetTypeDefaults()
+	if softDefaults != &cfg.Defaults.Service.DeployedVersionLookup.URL {
+		t.Errorf(
+			"Lookup type defaults mismatch\ngot:  %p\nwant: %p",
+			softDefaults, &cfg.Defaults.Service.DeployedVersionLookup.URL,
+		)
 	}
 }
 

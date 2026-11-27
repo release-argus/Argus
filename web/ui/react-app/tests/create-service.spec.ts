@@ -12,6 +12,8 @@ import {
 	createServiceViaAPI,
 	deleteService,
 	LOOKUP_LATEST_VERSION_JSON,
+	mockServiceDefaults,
+	openEditModal,
 	openEditModalFromBackend,
 	saveEdit,
 	screenshot,
@@ -30,6 +32,7 @@ import {
 	expectValid,
 	MUST_BE_UNIQUE,
 	openSection,
+	selectLookupType,
 	valueInputFor,
 } from './fixtures/validation';
 
@@ -543,6 +546,159 @@ test.describe('Service update status', () => {
 			`service-update-status/${baseID}/03-after-skip`,
 			testInfo.project.name,
 		);
+	});
+});
+
+test.describe('Service edit - deployed_version switched to the default type', () => {
+	const createdIDs = trackCreatedServices();
+
+	/**
+	 * Creates a service with an explicit `manual` deployed_version, then opens
+	 * its edit modal and switches the type to the default ('URL (default)').
+	 *
+	 * @returns The open edit dialog and its Deployed Version section.
+	 */
+	const switchManualToDefault = async (page: Page, id: string) => {
+		await openDashboardInEditMode(page);
+		await createService(page, id, {
+			deployedVersion: { type: 'manual', version: '0.0.1' },
+			latestVersion: LOOKUP_LATEST_VERSION_JSON,
+		});
+
+		const dialog = await openEditModalFromBackend(page, id);
+		const section = await openSection(dialog, 'Deployed Version');
+		const typeSelect = section.locator('#deployed_version\\.type');
+		await expect(typeSelect).toContainText(/^manual$/i);
+		await selectLookupType(dialog, 'deployed_version', 'url', {
+			isDefault: true,
+		});
+		return { dialog, section };
+	};
+
+	test('refresh queries with the default type', async ({ page }, testInfo) => {
+		const shot = screenshotsUnder(
+			page,
+			testInfo.project.name,
+			'service-edit/deployed-version-default-type',
+		);
+		const baseID = 'DV=MANUAL->DEFAULT, REFRESH';
+		const id = withProject(baseID, testInfo.project.name);
+		createdIDs.push(id);
+
+		const { section } = await switchManualToDefault(page, id);
+		await section
+			.getByRole('textbox', { name: /^Value field for URL$/i })
+			.fill(bareEndpoint('4.5.6'));
+		await section.getByRole('button', { name: 'Refresh the version' }).click();
+
+		await expect(section).toContainText('Deployed version: 4.5.6');
+		await shot('01-refreshed', section);
+	});
+
+	test('saving with a source keeps following the default type', async ({
+		page,
+	}, testInfo) => {
+		const baseID = 'DV=MANUAL->DEFAULT, SAVE';
+		const id = withProject(baseID, testInfo.project.name);
+		createdIDs.push(id);
+		const url = bareEndpoint('4.5.6');
+
+		const { dialog, section } = await switchManualToDefault(page, id);
+		await section
+			.getByRole('textbox', { name: /^Value field for URL$/i })
+			.fill(url);
+		const saveRequest = page.waitForRequest(
+			(req) => req.method() === 'PUT' && req.url().includes('service/config'),
+		);
+		await saveEdit(dialog);
+		// An omitted type follows the default, rather than keeping 'manual'.
+		const sent = (await saveRequest).postDataJSON().deployed_version;
+		expect(sent).not.toHaveProperty('type');
+		expect(sent).toHaveProperty('url', url);
+
+		const response = await page.request.get(
+			`api/v1/service/config?service_id=${encodeURIComponent(id)}`,
+		);
+		expect(response.ok()).toBeTruthy();
+		const saved = (await response.json()).deployed_version;
+		expect(saved).not.toHaveProperty('type');
+		expect(saved).toHaveProperty('url', url);
+	});
+
+	test('saving without a source removes the lookup', async ({
+		page,
+	}, testInfo) => {
+		const baseID = 'DV=MANUAL->DEFAULT, REMOVE';
+		const id = withProject(baseID, testInfo.project.name);
+		createdIDs.push(id);
+
+		const { dialog } = await switchManualToDefault(page, id);
+		await saveEdit(dialog);
+
+		const response = await page.request.get(
+			`api/v1/service/config?service_id=${encodeURIComponent(id)}`,
+		);
+		expect(response.ok()).toBeTruthy();
+		expect(await response.json()).not.toHaveProperty('deployed_version');
+	});
+});
+
+test.describe('Service edit - deployed_version inheriting a manual default', () => {
+	const createdIDs = trackCreatedServices();
+
+	test('offers Save version', async ({ page }, testInfo) => {
+		const baseID = 'DV=DEFAULT MANUAL, SAVE VERSION';
+		const id = withProject(baseID, testInfo.project.name);
+		createdIDs.push(id);
+		await openDashboardInEditMode(page);
+		await createService(page, id, {
+			deployedVersion: { type: 'manual', version: '0.0.1' },
+			latestVersion: LOOKUP_LATEST_VERSION_JSON,
+		});
+
+		// Serve the lookup as inheriting its type from a 'manual' default.
+		await mockServiceDefaults(page, {
+			deployed_version: { type: 'manual' },
+		});
+		await page.route(
+			(url) =>
+				url.pathname.endsWith('/api/v1/service/config') &&
+				url.searchParams.has('service_id'),
+			async (route) => {
+				const response = await route.fetch();
+				const body = await response.json();
+				delete body.deployed_version.type;
+				await route.fulfill({ json: body, response });
+			},
+		);
+
+		const dialog = await openEditModalFromBackend(page, id);
+		const section = await openSection(dialog, 'Deployed Version');
+		await expect(section.locator('#deployed_version\\.type')).toContainText(
+			/^manual \(default\)$/i,
+		);
+		await section
+			.locator('input[name="deployed_version.version"]')
+			.fill('0.0.2');
+		const saveButton = section.getByRole('button', { name: 'Save version' });
+		await expect(saveButton).toBeEnabled();
+		// Manual updates are rate-limited server-side, so retry until one lands.
+		await expect(async () => {
+			const [response] = await Promise.all([
+				waitForVersionRefresh(page, 'deployed_version'),
+				saveButton.click(),
+			]);
+			expect(response.ok()).toBeTruthy();
+		}).toPass();
+		await page.keyboard.press('Escape');
+		await expect(dialog).not.toBeVisible();
+
+		// The cached detail, whose lookup has no type, takes the saved version.
+		const reopened = await openEditModal(page, id);
+		const reopenedSection = await openSection(reopened, 'Deployed Version');
+		await expect(
+			reopenedSection.locator('input[name="deployed_version.version"]'),
+		).toHaveValue('0.0.2');
 	});
 });
 

@@ -92,11 +92,14 @@ export const applyDeployedVersionUpdate = (
 			),
 	);
 
+	const isManual =
+		queryClient.getQueryData<ServiceSummary>(
+			QUERY_KEYS.SERVICE.SUMMARY_ITEM(serviceID),
+		)?.deployed_version_type === DEPLOYED_VERSION_LOOKUP_TYPE.MANUAL.value;
 	queryClient.setQueryData<ServiceEditDetailResponse>(
 		QUERY_KEYS.SERVICE.EDIT_ITEM(serviceID),
 		(oldData) =>
-			oldData?.deployed_version?.type ===
-			DEPLOYED_VERSION_LOOKUP_TYPE.MANUAL.value
+			isManual && oldData?.deployed_version
 				? {
 						...oldData,
 						deployed_version: { ...oldData.deployed_version, version: version },

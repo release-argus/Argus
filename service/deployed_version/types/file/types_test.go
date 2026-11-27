@@ -136,7 +136,6 @@ func TestLookup_Unmarshal(t *testing.T) {
 }
 
 func TestLookup_Copy(t *testing.T) {
-	dvCfg := plainDefaultsConfig()
 	optCfg := opttest.PlainDefaultsConfig()
 
 	tests := []struct {
@@ -171,7 +170,6 @@ func TestLookup_Copy(t *testing.T) {
 						)
 					}),
 					svcStatus,
-					dvCfg,
 				)
 			}),
 			status: test.Must(t, func() (*status.Status, error) {
@@ -185,6 +183,9 @@ func TestLookup_Copy(t *testing.T) {
 			t.Parallel()
 
 			wantStr := decode.ToYAMLString(tc.lookup, "")
+			if tc.lookup != nil {
+				tc.lookup.SetTypeDefaults(plainTypeDefaults())
+			}
 
 			gotInterface := tc.lookup.Copy(tc.status)
 
@@ -222,8 +223,43 @@ func TestLookup_Copy(t *testing.T) {
 				{Name: "Path", Got: got.Path, Want: tc.lookup.Path, Mode: test.CompareEqual},
 				{Name: "Regex", Got: got.Regex, Want: tc.lookup.Regex, Mode: test.CompareEqual},
 				{Name: "RegexTemplate", Got: got.RegexTemplate, Want: tc.lookup.RegexTemplate, Mode: test.CompareEqual},
-				{Name: "Defaults", Got: got.Defaults, Want: tc.lookup.Defaults, Mode: test.CompareSamePointer},
-				{Name: "HardDefaults", Got: got.HardDefaults, Want: tc.lookup.HardDefaults, Mode: test.CompareSamePointer},
+				{Name: "typeDefaults", Got: got.typeDefaults, Want: tc.lookup.typeDefaults, Mode: test.CompareSamePointer},
+				{Name: "typeHardDefaults", Got: got.typeHardDefaults, Want: tc.lookup.typeHardDefaults, Mode: test.CompareSamePointer},
+			}
+			if testErr := test.AssertFields(t, fieldTests, "Lookup"); testErr != nil {
+				t.Fatal(testErr)
+			}
+		})
+	}
+}
+
+func TestLookup_TypeDefaults(t *testing.T) {
+	tests := []struct {
+		name                   string
+		defaults, hardDefaults *Defaults
+	}{
+		{
+			name: "nil defaults",
+		},
+		{
+			name:         "both set",
+			defaults:     &Defaults{Regex: "a"},
+			hardDefaults: &Defaults{Regex: "b"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			lookup := &Lookup{}
+
+			lookup.SetTypeDefaults(tc.defaults, tc.hardDefaults)
+			gotDefaults, gotHardDefaults := lookup.GetTypeDefaults()
+
+			fieldTests := []test.FieldAssertion{
+				{Name: "defaults", Got: gotDefaults, Want: tc.defaults, Mode: test.CompareSamePointer},
+				{Name: "hardDefaults", Got: gotHardDefaults, Want: tc.hardDefaults, Mode: test.CompareSamePointer},
 			}
 			if testErr := test.AssertFields(t, fieldTests, "Lookup"); testErr != nil {
 				t.Fatal(testErr)
@@ -233,7 +269,6 @@ func TestLookup_Copy(t *testing.T) {
 }
 
 func TestLookup_String(t *testing.T) {
-	dvCfg := plainDefaultsConfig()
 	optCfg := opttest.PlainDefaultsConfig()
 
 	tests := []struct {
@@ -265,7 +300,6 @@ func TestLookup_String(t *testing.T) {
 					`)),
 					options,
 					svcStatus,
-					dvCfg,
 				)
 			}),
 			want: test.TrimYAML(`

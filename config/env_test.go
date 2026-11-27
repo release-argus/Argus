@@ -96,6 +96,27 @@ func TestMigrateDeprecatedEnvVars(t *testing.T) {
 			},
 		},
 		{
+			name: "deprecated service.deployed_version vars are renamed",
+			envVars: []string{
+				"ARGUS_SERVICE_DEPLOYED_VERSION_ALLOW_INVALID_CERTS=true",
+				"ARGUS_SERVICE_DEPLOYED_VERSION_METHOD=POST",
+			},
+			want: map[string]string{
+				"ARGUS_SERVICE_DEPLOYED_VERSION_URL_ALLOW_INVALID_CERTS": "true",
+				"ARGUS_SERVICE_DEPLOYED_VERSION_URL_METHOD":              "POST",
+			},
+		},
+		{
+			name: "deprecated service.deployed_version var and canonical both present - canonical wins",
+			envVars: []string{
+				"ARGUS_SERVICE_DEPLOYED_VERSION_METHOD=POST",
+				"ARGUS_SERVICE_DEPLOYED_VERSION_URL_METHOD=PUT",
+			},
+			want: map[string]string{
+				"ARGUS_SERVICE_DEPLOYED_VERSION_URL_METHOD": "PUT",
+			},
+		},
+		{
 			name: "deprecated 'require' prefix var is delegated to the prefix migration",
 			envVars: []string{
 				"ARGUS_SERVICE_LATEST_VERSION_REQUIRE_DOCKER_TYPE=hub",
@@ -1074,7 +1095,7 @@ func TestMapEnvToStruct(t *testing.T) {
 			errRegex: `^$`,
 		},
 		{
-			name: "deprecated and canonical service.latest_version env vars both set, canonical wins",
+			name: "deprecated and canonical service.latest_version env vars both present - canonical wins",
 			env: map[string]string{
 				"ARGUS_SERVICE_LATEST_VERSION_ACCESS_TOKEN":        "ghp_deprecated",
 				"ARGUS_SERVICE_LATEST_VERSION_GITHUB_ACCESS_TOKEN": "ghp_canonical",
@@ -1085,6 +1106,56 @@ func TestMapEnvToStruct(t *testing.T) {
 					latest_version:
 						github:
 							access_token: ghp_canonical
+			`),
+			errRegex: `^$`,
+		},
+		{
+			name: "deprecated service.deployed_version env vars are migrated before mapping",
+			env: map[string]string{
+				"ARGUS_SERVICE_DEPLOYED_VERSION_ALLOW_INVALID_CERTS": "true",
+				"ARGUS_SERVICE_DEPLOYED_VERSION_METHOD":              "POST",
+			},
+			customStruct: &Defaults{},
+			want: test.TrimYAML(`
+				service:
+					deployed_version:
+						url:
+							allow_invalid_certs: true
+							method: POST
+			`),
+			errRegex: `^$`,
+		},
+		{
+			name: "canonical service.deployed_version env vars need no migration",
+			env: map[string]string{
+				"ARGUS_SERVICE_DEPLOYED_VERSION_URL_METHOD":          "POST",
+				"ARGUS_SERVICE_DEPLOYED_VERSION_FILE_REGEX":          "v([0-9.]+)",
+				"ARGUS_SERVICE_DEPLOYED_VERSION_FILE_REGEX_TEMPLATE": "$1",
+			},
+			customStruct: &Defaults{},
+			want: test.TrimYAML(`
+				service:
+					deployed_version:
+						url:
+							method: POST
+						file:
+							regex: v([0-9.]+)
+							regex_template: $1
+			`),
+			errRegex: `^$`,
+		},
+		{
+			name: "deprecated and canonical service.deployed_version env vars both present - canonical wins",
+			env: map[string]string{
+				"ARGUS_SERVICE_DEPLOYED_VERSION_METHOD":     "POST",
+				"ARGUS_SERVICE_DEPLOYED_VERSION_URL_METHOD": "PUT",
+			},
+			customStruct: &Defaults{},
+			want: test.TrimYAML(`
+				service:
+					deployed_version:
+						url:
+							method: PUT
 			`),
 			errRegex: `^$`,
 		},

@@ -23,7 +23,6 @@ import (
 
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/internal/test"
-	"github.com/release-argus/Argus/service/deployed_version/types/base"
 )
 
 func TestLookup_CheckValues__warnsOnIgnoredRegexTemplate(t *testing.T) {
@@ -240,7 +239,7 @@ func TestLookup_CheckValues(t *testing.T) {
 
 			input := testLookup(t)
 			if tc.emptyHardDefaults {
-				input.HardDefaults = &base.Defaults{}
+				input.SetTypeDefaults(&Defaults{}, &Defaults{})
 			}
 			if err := input.UnmarshalYAML([]byte(tc.data)); err != nil {
 				t.Fatalf("Lookup.UnmarshalYAML() failed: %v", err)

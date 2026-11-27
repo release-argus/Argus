@@ -247,6 +247,7 @@ func TestLookup_Query(t *testing.T) {
 		content                     string
 		previousDeployedVersion     string
 		overrides, optionsOverrides string
+		softDefaults, hardDefaults  Defaults
 		errRegex                    string
 		wantVersion                 string
 	}{
@@ -350,6 +351,42 @@ func TestLookup_Query(t *testing.T) {
 			errRegex:    `^$`,
 		},
 		{
+			name:         "regex/default with template",
+			content:      `productversion="v1-2-3"` + "\n",
+			softDefaults: Defaults{Regex: `productversion="v([0-9]+)-([0-9]+)-([0-9]+)"`, RegexTemplate: "$1.$2.$3"},
+			wantVersion:  "1.2.3",
+			errRegex:     `^$`,
+		},
+		{
+			name:         "regex/default template without any regex is ignored",
+			content:      "1.2.3\n",
+			softDefaults: Defaults{RegexTemplate: "v$1"},
+			wantVersion:  "1.2.3",
+			errRegex:     `^$`,
+		},
+		{
+			name:         "regex/hard default used when soft default has no regex",
+			content:      `productversion="1.2.3"` + "\n",
+			hardDefaults: Defaults{Regex: `productversion="([^"]+)"`},
+			wantVersion:  "1.2.3",
+			errRegex:     `^$`,
+		},
+		{
+			name:         "regex/service regex overrides the default regex and uses the default template",
+			content:      "release 1-2-3\n",
+			overrides:    `regex: 'release ([0-9]+)-([0-9]+)-([0-9]+)'`,
+			softDefaults: Defaults{Regex: `v([0-9]+)`, RegexTemplate: "$1.$2.$3"},
+			wantVersion:  "1.2.3",
+			errRegex:     `^$`,
+		},
+		{
+			name:         "regex/default regex that does not match",
+			content:      "no version here\n",
+			softDefaults: Defaults{Regex: `productversion="([^"]+)"`},
+			wantVersion:  "",
+			errRegex:     `^regex .* didn't return any matches on .*$`,
+		},
+		{
 			name:        "regex/no match",
 			content:     "no version here\n",
 			overrides:   `regex: 'productversion="([^"]+)"'`,
@@ -390,6 +427,7 @@ func TestLookup_Query(t *testing.T) {
 
 			releaseStdout := test.CaptureLog(t, logx.Default())
 			lookup := testLookup(t, tc.content)
+			lookup.SetTypeDefaults(&tc.softDefaults, &tc.hardDefaults)
 			if err := lookup.ApplyOverrides("yaml", []byte(tc.overrides)); err != nil {
 				t.Fatalf("Lookup.ApplyOverrides() failed: %v", err)
 			}

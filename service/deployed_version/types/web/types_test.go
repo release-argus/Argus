@@ -17,11 +17,11 @@
 package web
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/internal/test"
-	"github.com/release-argus/Argus/service/deployed_version/types/base"
 	"github.com/release-argus/Argus/service/deployed_version/types/web/constants"
 	opt "github.com/release-argus/Argus/service/option"
 	opttest "github.com/release-argus/Argus/service/option/test"
@@ -205,7 +205,6 @@ func TestLookup_Unmarshal(t *testing.T) {
 // #############
 
 func TestString(t *testing.T) {
-	dvCfg := plainDefaultsConfig()
 	optCfg := opttest.PlainDefaultsConfig()
 
 	tests := []struct {
@@ -251,14 +250,6 @@ func TestString(t *testing.T) {
 					`)),
 					options,
 					nil,
-					base.DefaultsConfig{
-						Soft: &base.Defaults{
-							AllowInvalidCerts: new(false),
-						},
-						Hard: &base.Defaults{
-							AllowInvalidCerts: new(false),
-						},
-					},
 				)
 			}),
 			want: test.TrimYAML(`
@@ -292,7 +283,6 @@ func TestString(t *testing.T) {
 					`)),
 					nil,
 					nil,
-					dvCfg,
 				)
 			}),
 			want: test.TrimYAML(`
@@ -325,7 +315,6 @@ func TestString(t *testing.T) {
 // #########
 
 func TestLookup_Copy(t *testing.T) {
-	dvCfg := plainDefaultsConfig()
 	optCfg := opttest.PlainDefaultsConfig()
 
 	tests := []struct {
@@ -352,7 +341,6 @@ func TestLookup_Copy(t *testing.T) {
 						return opt.Decode("yaml", nil, optCfg)
 					}),
 					svcStatus,
-					dvCfg,
 				)
 			}),
 			status: nil,
@@ -371,7 +359,6 @@ func TestLookup_Copy(t *testing.T) {
 						return opt.Decode("yaml", nil, optCfg)
 					}),
 					svcStatus,
-					dvCfg,
 				)
 			}),
 			status: nil,
@@ -393,7 +380,6 @@ func TestLookup_Copy(t *testing.T) {
 						)
 					}),
 					svcStatus,
-					dvCfg,
 				)
 			}),
 			status: nil,
@@ -431,7 +417,6 @@ func TestLookup_Copy(t *testing.T) {
 						)
 					}),
 					svcStatus,
-					dvCfg,
 				)
 			}),
 			status: test.Must(t, func() (*status.Status, error) {
@@ -445,6 +430,9 @@ func TestLookup_Copy(t *testing.T) {
 			t.Parallel()
 
 			wantStr := decode.ToYAMLString(tc.lookup, "")
+			if tc.lookup != nil {
+				tc.lookup.SetTypeDefaults(plainTypeDefaults())
+			}
 
 			gotInterface := tc.lookup.Copy(tc.status)
 
@@ -513,8 +501,43 @@ func TestLookup_Copy(t *testing.T) {
 			}
 
 			fieldTests = []test.FieldAssertion{
-				{Name: "Defaults", Got: got.Defaults, Want: tc.lookup.Defaults, Mode: test.CompareSamePointer},
-				{Name: "HardDefaults", Got: got.HardDefaults, Want: tc.lookup.HardDefaults, Mode: test.CompareSamePointer},
+				{Name: "typeDefaults", Got: got.typeDefaults, Want: tc.lookup.typeDefaults, Mode: test.CompareSamePointer},
+				{Name: "typeHardDefaults", Got: got.typeHardDefaults, Want: tc.lookup.typeHardDefaults, Mode: test.CompareSamePointer},
+			}
+			if testErr := test.AssertFields(t, fieldTests, "Lookup"); testErr != nil {
+				t.Fatal(testErr)
+			}
+		})
+	}
+}
+
+func TestLookup_TypeDefaults(t *testing.T) {
+	tests := []struct {
+		name                   string
+		defaults, hardDefaults *Defaults
+	}{
+		{
+			name: "nil defaults",
+		},
+		{
+			name:         "both set",
+			defaults:     &Defaults{Method: http.MethodPost},
+			hardDefaults: &Defaults{Method: http.MethodGet},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			lookup := &Lookup{}
+
+			lookup.SetTypeDefaults(tc.defaults, tc.hardDefaults)
+			gotDefaults, gotHardDefaults := lookup.GetTypeDefaults()
+
+			fieldTests := []test.FieldAssertion{
+				{Name: "defaults", Got: gotDefaults, Want: tc.defaults, Mode: test.CompareSamePointer},
+				{Name: "hardDefaults", Got: gotHardDefaults, Want: tc.hardDefaults, Mode: test.CompareSamePointer},
 			}
 			if testErr := test.AssertFields(t, fieldTests, "Lookup"); testErr != nil {
 				t.Fatal(testErr)

@@ -59,9 +59,21 @@ func TestLookup_GetType(t *testing.T) {
 func TestLookup_AllowInvalidCerts(t *testing.T) {
 	tests := []struct {
 		name                                      string
+		nilTypeDefaults                           bool
 		rootValue, defaultValue, hardDefaultValue *bool
 		want                                      bool
 	}{
+		{
+			name:            "false/nil type defaults and no root value",
+			nilTypeDefaults: true,
+			want:            false,
+		},
+		{
+			name:            "true/nil type defaults with root value",
+			nilTypeDefaults: true,
+			rootValue:       new(true),
+			want:            true,
+		},
 		{
 			name:             "true/root overrides all",
 			want:             true,
@@ -106,8 +118,12 @@ func TestLookup_AllowInvalidCerts(t *testing.T) {
 
 			lookup := testLookup(t)
 			lookup.AllowInvalidCerts = tc.rootValue
-			lookup.Defaults.AllowInvalidCerts = tc.defaultValue
-			lookup.HardDefaults.AllowInvalidCerts = tc.hardDefaultValue
+			if tc.nilTypeDefaults {
+				lookup.SetTypeDefaults(nil, nil)
+			} else {
+				lookup.typeDefaults.AllowInvalidCerts = tc.defaultValue
+				lookup.typeHardDefaults.AllowInvalidCerts = tc.hardDefaultValue
+			}
 
 			got := lookup.allowInvalidCerts()
 
@@ -155,9 +171,21 @@ func TestLookup_Body(t *testing.T) {
 func TestLookup_Method(t *testing.T) {
 	tests := []struct {
 		name                                      string
+		nilTypeDefaults                           bool
 		rootValue, defaultValue, hardDefaultValue string
 		want                                      string
 	}{
+		{
+			name:            "nil type defaults/root value",
+			nilTypeDefaults: true,
+			rootValue:       http.MethodPost,
+			want:            http.MethodPost,
+		},
+		{
+			name:            "nil type defaults/no root value",
+			nilTypeDefaults: true,
+			want:            "",
+		},
 		{
 			name:             "root overrides all",
 			want:             http.MethodGet,
@@ -184,8 +212,12 @@ func TestLookup_Method(t *testing.T) {
 
 			lookup := testLookup(t)
 			lookup.Method = tc.rootValue
-			lookup.Defaults.Method = tc.defaultValue
-			lookup.HardDefaults.Method = tc.hardDefaultValue
+			if tc.nilTypeDefaults {
+				lookup.SetTypeDefaults(nil, nil)
+			} else {
+				lookup.typeDefaults.Method = tc.defaultValue
+				lookup.typeHardDefaults.Method = tc.hardDefaultValue
+			}
 
 			got := lookup.method()
 

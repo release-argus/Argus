@@ -26,7 +26,6 @@ import (
 	"github.com/release-argus/Argus/internal/logx"
 	logtest "github.com/release-argus/Argus/internal/test/log"
 	opt "github.com/release-argus/Argus/service/option"
-	opttest "github.com/release-argus/Argus/service/option/test"
 	"github.com/release-argus/Argus/service/status"
 )
 
@@ -84,13 +83,9 @@ func decodeTestLookup(
 
 // plainDefaultsConfig returns plain defaults and hardDefaults for testing.
 func plainDefaultsConfig() DefaultsConfig {
-	optCfg := opttest.PlainDefaultsConfig()
-
 	defaults, _ := DecodeDefaults("yaml", nil)
-	defaults.Options = optCfg.Soft
 	hardDefaults, _ := DecodeDefaults("yaml", nil)
 	hardDefaults.Default()
-	hardDefaults.Options = optCfg.Hard
 
 	defaults.Require.SetDefaults(&hardDefaults.Require)
 

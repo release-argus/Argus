@@ -1,4 +1,5 @@
 import type { Headers } from '@/utils/api/types/config/shared';
+import { resolveNullString } from '@/utils/api/types/config-edit/shared/null-string';
 
 export const DEPLOYED_VERSION_LOOKUP_TYPE = {
 	FILE: { label: 'File', value: 'file' },
@@ -15,6 +16,7 @@ export const deployedVersionLookupTypeOptions = Object.values(
  * Whether the deployed version lookup has the field its type reads the version from.
  *
  * @param dv - The deployed version lookup.
+ * @param defaultType - The type an empty `dv.type` uses.
  * @returns Whether the field the type reads (file=`path`, manual=`version` or url=`url`) is non-empty.
  */
 export const hasDeployedVersionSource = (
@@ -27,17 +29,33 @@ export const hasDeployedVersionSource = (
 		  }
 		| null
 		| undefined,
+	defaultType?: string | null,
 ): boolean => {
-	switch (dv?.type) {
+	switch (resolveNullString(dv?.type, defaultType)) {
 		case DEPLOYED_VERSION_LOOKUP_TYPE.FILE.value:
-			return !!dv.path;
+			return !!dv?.path;
 		case DEPLOYED_VERSION_LOOKUP_TYPE.MANUAL.value:
-			return !!dv.version;
+			return !!dv?.version;
 		case DEPLOYED_VERSION_LOOKUP_TYPE.URL.value:
-			return !!dv.url;
+			return !!dv?.url;
 		default:
 			return false;
 	}
+};
+
+/* Defaults */
+export type DeployedVersionLookupFileDefaults = {
+	regex?: string;
+	regex_template?: string;
+};
+export type DeployedVersionLookupURLDefaults = {
+	allow_invalid_certs?: boolean | null;
+	method?: DeployedVersionLookupURLMethod;
+};
+export type DeployedVersionLookupDefaults = {
+	type?: DeployedVersionLookupType | null;
+	file?: DeployedVersionLookupFileDefaults;
+	url?: DeployedVersionLookupURLDefaults;
 };
 
 export type DeployedVersionLookup =

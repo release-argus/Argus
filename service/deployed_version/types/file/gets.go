@@ -28,3 +28,11 @@ func (l *Lookup) GetType() string {
 func (l *Lookup) path() string {
 	return util.EvalEnvVars(l.Path)
 }
+
+// effectiveRegex resolves the regex and regex_template to apply, each falling back on its
+// own to the soft then hard default.
+func (l *Lookup) effectiveRegex() (regex, regexTemplate string) {
+	defaults, hardDefaults := util.DerefOrZero(l.typeDefaults), util.DerefOrZero(l.typeHardDefaults)
+	return util.FirstNonDefault(l.Regex, defaults.Regex, hardDefaults.Regex),
+		util.FirstNonDefault(l.RegexTemplate, defaults.RegexTemplate, hardDefaults.RegexTemplate)
+}

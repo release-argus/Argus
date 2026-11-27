@@ -49,6 +49,9 @@ type Lookup struct {
 	JSON          string         `json:"json,omitzero" yaml:"json,omitzero"`                     // OPTIONAL: JSON key to use e.g. version_current.
 	Regex         string         `json:"regex,omitzero" yaml:"regex,omitzero"`                   // OPTIONAL: regex for the version.
 	RegexTemplate string         `json:"regex_template,omitzero" yaml:"regex_template,omitzero"` // OPTIONAL: template to apply to the RegEx match.
+
+	typeDefaults     *Defaults // URL-specific Defaults.
+	typeHardDefaults *Defaults // URL-specific Hard Defaults.
 }
 
 // BasicAuth to use on the HTTP(s) request.
@@ -127,6 +130,8 @@ func (l *Lookup) Copy(svcStatus *status.Status) base.Interface {
 		JSON:              l.JSON,
 		Regex:             l.Regex,
 		RegexTemplate:     l.RegexTemplate,
+		typeDefaults:      l.typeDefaults,
+		typeHardDefaults:  l.typeHardDefaults,
 	}
 }
 
@@ -155,4 +160,19 @@ func (l *Lookup) InheritSecrets(otherLookup base.BaseInterface, secretRefs *shar
 			l.Headers.InheritSecrets(otherL.Headers, secretRefs.Headers)
 		}
 	}
+}
+
+// ############
+// # DEFAULTS #
+// ############
+
+// SetTypeDefaults assigns the URL-specific Defaults/HardDefaults to the receiver.
+func (l *Lookup) SetTypeDefaults(defaults, hardDefaults *Defaults) {
+	l.typeDefaults = defaults
+	l.typeHardDefaults = hardDefaults
+}
+
+// GetTypeDefaults returns the receiver's URL-specific Defaults/HardDefaults.
+func (l *Lookup) GetTypeDefaults() (defaults, hardDefaults *Defaults) {
+	return l.typeDefaults, l.typeHardDefaults
 }

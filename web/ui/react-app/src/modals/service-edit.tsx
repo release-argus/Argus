@@ -29,6 +29,7 @@ import { DeleteModal } from '@/modals/delete-confirm';
 import { extractErrors } from '@/utils';
 import { mapRequest } from '@/utils/api/types/api-request-handler';
 import { mapServiceToAPIRequest } from '@/utils/api/types/config-edit/service/api/conversions';
+import { resolveNullString } from '@/utils/api/types/config-edit/shared/null-string';
 import { getErrorMessage } from '@/utils/errors';
 
 /**
@@ -189,13 +190,20 @@ const ServiceEditModalWithData: FC<ServiceEditModalWithDataProps> = ({
 
 			await mutateAsync({ data: dataPayload, serviceID: serviceID ?? null })
 				.then(() => {
-					// Add service.
+					const defaultDeployedVersionType =
+						schemaDataDefaults?.deployed_version?.type;
+					// Add service, with the types in effect (an empty type uses the default).
 					queryClient.setQueryData(
 						QUERY_KEYS.SERVICE.SUMMARY_ITEM(dataPayload.id),
 						() => ({
 							active: dataPayload.options.active,
 							command: dataPayload.command?.length,
-							deployed_version_type: dataPayload.deployed_version?.type,
+							deployed_version_type: dataPayload.deployed_version
+								? resolveNullString(
+										dataPayload.deployed_version.type,
+										defaultDeployedVersionType,
+									)
+								: '',
 							icon: dataPayload.dashboard?.icon,
 							icon_link_to: dataPayload.dashboard?.icon_link_to,
 							id: dataPayload.id,

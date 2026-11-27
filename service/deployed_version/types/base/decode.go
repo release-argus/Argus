@@ -26,17 +26,14 @@ func Decode(
 	data []byte,
 	options *opt.Options,
 	status *status.Status,
-	cfg DefaultsConfig,
 ) (*Lookup, error) {
 	if len(data) == 0 || decode.IsNull(data) {
 		return nil, nil
 	}
 
 	field := Lookup{
-		Options:      options,
-		Status:       status,
-		Defaults:     cfg.Soft,
-		HardDefaults: cfg.Hard,
+		Options: options,
+		Status:  status,
 	}
 
 	// Static fields.
@@ -55,14 +52,12 @@ func ApplyOverrides(
 	target *Lookup,
 	options *opt.Options,
 	status *status.Status,
-	cfg DefaultsConfig,
 ) (*Lookup, error) {
 	// Decode new Lookup.
 	if target == nil {
 		return Decode(
 			format, data,
 			options, status,
-			cfg,
 		)
 	}
 	if len(data) == 0 {

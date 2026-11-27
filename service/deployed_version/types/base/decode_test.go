@@ -27,7 +27,6 @@ import (
 )
 
 func TestDecode(t *testing.T) {
-	dvCfg := plainDefaultsConfig()
 	optCfg := opttest.PlainDefaultsConfig()
 
 	type Args struct {
@@ -127,7 +126,6 @@ func TestDecode(t *testing.T) {
 						format, data,
 						options,
 						svcStatus,
-						dvCfg,
 					)
 				},
 				tc.args.format, tc.args.data,
@@ -146,8 +144,6 @@ func TestDecode(t *testing.T) {
 			fieldTests := []test.FieldAssertion{
 				{Name: "Options", Got: lookup.Options, Want: options, Mode: test.CompareSamePointer},
 				{Name: "Status", Got: lookup.Status, Want: svcStatus, Mode: test.CompareSamePointer},
-				{Name: "Defaults", Got: lookup.Defaults, Want: dvCfg.Soft, Mode: test.CompareSamePointer},
-				{Name: "HardDefaults", Got: lookup.HardDefaults, Want: dvCfg.Hard, Mode: test.CompareSamePointer},
 			}
 			if testErr := test.AssertFields(t, fieldTests, "Lookup"); testErr != nil {
 				t.Fatal(testErr)
@@ -157,7 +153,6 @@ func TestDecode(t *testing.T) {
 }
 
 func TestApplyOverrides(t *testing.T) {
-	dvCfg := plainDefaultsConfig()
 	optCfg := opttest.PlainDefaultsConfig()
 
 	type Args struct {
@@ -277,7 +272,7 @@ func TestApplyOverrides(t *testing.T) {
 				nil,
 			)
 			if tc.args.target != nil {
-				tc.args.target.Init(options, svcStatus, dvCfg)
+				tc.args.target.Init(options, svcStatus)
 			}
 
 			lookup, err, testErr := test.AssertApplyOverrides(
@@ -289,7 +284,6 @@ func TestApplyOverrides(t *testing.T) {
 						v,
 						options,
 						svcStatus,
-						dvCfg,
 					)
 				},
 				tc.args.format, tc.args.data,
@@ -309,8 +303,6 @@ func TestApplyOverrides(t *testing.T) {
 			fieldTests := []test.FieldAssertion{
 				{Name: "Options", Got: lookup.Options, Want: options, Mode: test.CompareSamePointer},
 				{Name: "Status", Got: lookup.Status, Want: svcStatus, Mode: test.CompareSamePointer},
-				{Name: "Defaults", Got: lookup.Defaults, Want: dvCfg.Soft, Mode: test.CompareSamePointer},
-				{Name: "HardDefaults", Got: lookup.HardDefaults, Want: dvCfg.Hard, Mode: test.CompareSamePointer},
 			}
 			if testErr := test.AssertFields(t, fieldTests, "Lookup"); testErr != nil {
 				t.Fatal(testErr)

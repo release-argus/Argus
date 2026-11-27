@@ -91,3 +91,94 @@ func TestLookup_GetType(t *testing.T) {
 		})
 	}
 }
+
+func TestLookup_effectiveRegex(t *testing.T) {
+	tests := []struct {
+		name                         string
+		regex, regexTemplate         string
+		defaults, hardDefaults       *Defaults
+		wantRegex, wantRegexTemplate string
+	}{
+		{
+			name:         "nothing set",
+			defaults:     &Defaults{},
+			hardDefaults: &Defaults{},
+		},
+		{
+			name:              "nil type defaults/hard defaults apply",
+			hardDefaults:      &Defaults{Regex: "hard", RegexTemplate: "hard-tmpl"},
+			wantRegex:         "hard",
+			wantRegexTemplate: "hard-tmpl",
+		},
+		{
+			name:              "nil type defaults/service values apply",
+			regex:             "svc",
+			regexTemplate:     "$1",
+			wantRegex:         "svc",
+			wantRegexTemplate: "$1",
+		},
+		{
+			name:              "service values win",
+			regex:             "svc",
+			regexTemplate:     "$1",
+			defaults:          &Defaults{Regex: "soft", RegexTemplate: "soft-tmpl"},
+			hardDefaults:      &Defaults{Regex: "hard", RegexTemplate: "hard-tmpl"},
+			wantRegex:         "svc",
+			wantRegexTemplate: "$1",
+		},
+		{
+			name:              "service regex with the default template",
+			regex:             "svc",
+			defaults:          &Defaults{Regex: "soft", RegexTemplate: "soft-tmpl"},
+			wantRegex:         "svc",
+			wantRegexTemplate: "soft-tmpl",
+		},
+		{
+			name:              "service template with the default regex",
+			regexTemplate:     "$1",
+			defaults:          &Defaults{Regex: "soft", RegexTemplate: "soft-tmpl"},
+			wantRegex:         "soft",
+			wantRegexTemplate: "$1",
+		},
+		{
+			name:              "soft defaults win over hard defaults",
+			defaults:          &Defaults{Regex: "soft", RegexTemplate: "soft-tmpl"},
+			hardDefaults:      &Defaults{Regex: "hard", RegexTemplate: "hard-tmpl"},
+			wantRegex:         "soft",
+			wantRegexTemplate: "soft-tmpl",
+		},
+		{
+			name:              "each falls back on its own",
+			defaults:          &Defaults{Regex: "soft"},
+			hardDefaults:      &Defaults{Regex: "hard", RegexTemplate: "hard-tmpl"},
+			wantRegex:         "soft",
+			wantRegexTemplate: "hard-tmpl",
+		},
+		{
+			name:              "template default alone",
+			defaults:          &Defaults{RegexTemplate: "soft-tmpl"},
+			wantRegexTemplate: "soft-tmpl",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			lookup := &Lookup{Regex: tc.regex, RegexTemplate: tc.regexTemplate}
+			lookup.SetTypeDefaults(tc.defaults, tc.hardDefaults)
+
+			gotRegex, gotRegexTemplate := lookup.effectiveRegex()
+
+			if gotRegex != tc.wantRegex {
+				t.Errorf("regex mismatch\ngot:  %q\nwant: %q", gotRegex, tc.wantRegex)
+			}
+			if gotRegexTemplate != tc.wantRegexTemplate {
+				t.Errorf(
+					"regexTemplate mismatch\ngot:  %q\nwant: %q",
+					gotRegexTemplate, tc.wantRegexTemplate,
+				)
+			}
+		})
+	}
+}

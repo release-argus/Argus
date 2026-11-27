@@ -1020,8 +1020,9 @@ var configStr = test.TrimYAML(`
 					allow_invalid_certs: false
 			deployed_version:
 				type: url
-				allow_invalid_certs: false
-				method: GET
+				url:
+					allow_invalid_certs: false
+					method: GET
 			dashboard:
 				auto_approve: false
 		notify:

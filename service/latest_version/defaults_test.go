@@ -512,6 +512,59 @@ func TestDefaults_MigrateDeprecated__PreservesDefaultsChainForSetDefaults(t *tes
 	}
 }
 
+func TestDefaults_CheckValues(t *testing.T) {
+	tests := []struct {
+		name     string
+		defaults Defaults
+		errRegex string
+	}{
+		{
+			name:     "empty",
+			defaults: Defaults{},
+			errRegex: `^$`,
+		},
+		{
+			name:     "valid type",
+			defaults: Defaults{Type: "github"},
+			errRegex: `^$`,
+		},
+		{
+			name:     "web alias type",
+			defaults: Defaults{Type: "web"},
+			errRegex: `^$`,
+		},
+		{
+			name:     "invalid type",
+			defaults: Defaults{Type: "foo"},
+			errRegex: `^type: "foo" <invalid> \(supported values = \['forgejo', 'github', 'url'\]\)$`,
+		},
+		{
+			name: "errors from every field",
+			defaults: Defaults{
+				Type:    "foo",
+				Forgejo: forgejo.Defaults{Host: map[string]forgejo.HostDefaults{" ": {}}},
+			},
+			errRegex: test.TrimYAML(`
+				^type: .*
+				forgejo:
+					host:
+						an instance must be named$`),
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			_ = test.AssertCheckValuesWithError(
+				t,
+				tc.errRegex,
+				tc.defaults.CheckValues,
+			)
+		})
+	}
+}
+
 func TestApplyTypeDefaults(t *testing.T) {
 	cfg := DefaultsConfig{
 		Soft: &Defaults{

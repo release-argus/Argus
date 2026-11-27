@@ -12,14 +12,12 @@ import { withDefaultOption } from '@/components/modals/service-edit/util';
 import VersionWithLink from '@/components/modals/service-edit/version-with-link';
 import VersionWithRefresh from '@/components/modals/service-edit/version-with-refresh';
 import { useSchemaContext } from '@/contexts/service-edit-zod-type';
+import { useWatchWithDefault } from '@/hooks/use-watch-with-default';
 import {
 	type DeployedVersionLookupURLMethod,
 	deployedVersionLookupURLMethodOptions,
 } from '@/utils/api/types/config/service/deployed-version';
-import type {
-	DeployedVersionURLMethod,
-	DeployedVersionURLSchema,
-} from '@/utils/api/types/config-edit/service/types/deployed-version';
+import type { DeployedVersionURLMethod } from '@/utils/api/types/config-edit/service/types/deployed-version';
 import { ensureValue } from '@/utils/form-utils';
 
 /**
@@ -27,14 +25,9 @@ import { ensureValue } from '@/utils/form-utils';
  */
 const DeployedVersionURL = () => {
 	const name = 'deployed_version';
-	const { schemaDataDefaults } = useSchemaContext();
+	const { typeDataDefaults } = useSchemaContext();
 	const { getValues, setValue, trigger } = useFormContext();
-	// biome-ignore lint/correctness/useExhaustiveDependencies: deployed_version static.
-	const defaults = useMemo(
-		() =>
-			schemaDataDefaults?.deployed_version as Partial<DeployedVersionURLSchema>,
-		[],
-	);
+	const defaults = typeDataDefaults?.deployed_version?.url;
 
 	const regexTemplateFormName = `${name}.regex_template`;
 	const methodFormName = `${name}.method`;
@@ -51,9 +44,10 @@ const DeployedVersionURL = () => {
 		});
 	}, []);
 
-	const selectedMethod = (useWatch({
-		name: methodFormName,
-	}) || defaults?.method) as DeployedVersionURLMethod;
+	const selectedMethod = useWatchWithDefault<DeployedVersionURLMethod>(
+		methodFormName,
+		defaults?.method,
+	);
 	const templateToggle = (useWatch({
 		name: templateToggleFormName,
 	}) ?? false) as boolean;

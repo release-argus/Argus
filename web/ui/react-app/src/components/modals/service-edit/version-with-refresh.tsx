@@ -7,11 +7,16 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSchemaContext } from '@/contexts/service-edit-zod-type';
 import { useErrors } from '@/hooks/use-error';
+import { useWatchWithDefault } from '@/hooks/use-watch-with-default';
 import useValuesRefetch from '@/hooks/values-refetch';
 import { QUERY_KEYS } from '@/lib/query-keys';
 import { beautifyGoErrors, removeEmptyValues } from '@/utils';
 import { mapRequest } from '@/utils/api/types/api-request-handler';
-import { hasDeployedVersionSource } from '@/utils/api/types/config/service/deployed-version';
+import {
+	type DeployedVersionLookupType,
+	hasDeployedVersionSource,
+} from '@/utils/api/types/config/service/deployed-version';
+import type { LatestVersionLookupType } from '@/utils/api/types/config/service/latest-version';
 import type { ServiceSummary } from '@/utils/api/types/config/summary';
 import {
 	type URLCommandsSchemaWithValidation,
@@ -39,6 +44,7 @@ const VersionWithRefresh: FC<VersionWithRefreshProps> = ({ vType }) => {
 		serviceID,
 		schema: schemaFull,
 		schemaData: originalData,
+		schemaDataDefaults,
 	} = useSchemaContext();
 
 	const [lastFetched, setLastFetched] = useState(0);
@@ -47,7 +53,9 @@ const VersionWithRefresh: FC<VersionWithRefreshProps> = ({ vType }) => {
 	const schema = schemaFull.shape[vType];
 
 	const url = useWatch({ name: `${vType}.url` }) as string;
-	const type = useWatch({ name: `${vType}.type` }) as string | undefined;
+	const type = useWatchWithDefault<
+		DeployedVersionLookupType | LatestVersionLookupType
+	>(`${vType}.type`, schemaDataDefaults?.[vType]?.type);
 	const path = useWatch({ name: `${vType}.path` }) as string | undefined;
 	const hasSource =
 		vType === 'deployed_version'

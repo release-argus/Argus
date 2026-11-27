@@ -26,7 +26,6 @@ import (
 	"github.com/release-argus/Argus/internal/test"
 	logtest "github.com/release-argus/Argus/internal/test/log"
 	"github.com/release-argus/Argus/service/dashboard"
-	"github.com/release-argus/Argus/service/deployed_version/types/base"
 	opt "github.com/release-argus/Argus/service/option"
 	opttest "github.com/release-argus/Argus/service/option/test"
 	"github.com/release-argus/Argus/service/status"
@@ -48,7 +47,6 @@ func TestMain(m *testing.M) {
 func testLookup(t *testing.T) *Lookup {
 	t.Helper()
 
-	dvCfg := plainDefaultsConfig()
 	optCfg := opttest.PlainDefaultsConfig()
 	options, err := opt.Decode("yaml", []byte("semantic_versioning: true"), optCfg)
 	if err != nil {
@@ -84,24 +82,20 @@ func testLookup(t *testing.T) *Lookup {
 		`)),
 		options,
 		svcStatus,
-		dvCfg,
 	)
 	if err != nil {
 		t.Fatalf("Decode() failed: %v", err)
 	}
+	lookup.SetTypeDefaults(plainTypeDefaults())
 	lookup.AllowInvalidCerts = new(true)
 
 	return lookup
 }
 
-// plainDefaultsConfig returns plain defaults and hardDefaults for testing.
-func plainDefaultsConfig() base.DefaultsConfig {
-	hardDefaults := &base.Defaults{Options: &opt.Defaults{}}
+// plainTypeDefaults returns plain URL-specific defaults and hardDefaults for testing.
+func plainTypeDefaults() (defaults, hardDefaults *Defaults) {
+	hardDefaults = &Defaults{}
 	hardDefaults.Default()
-	hardDefaults.Options.Default()
 
-	return base.DefaultsConfig{
-		Soft: &base.Defaults{Options: &opt.Defaults{}},
-		Hard: hardDefaults,
-	}
+	return &Defaults{}, hardDefaults
 }

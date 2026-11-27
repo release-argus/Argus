@@ -20,7 +20,6 @@ import (
 	"testing"
 
 	"github.com/release-argus/Argus/internal/test"
-	"github.com/release-argus/Argus/service/deployed_version/types/base"
 	"github.com/release-argus/Argus/service/deployed_version/types/web"
 	opt "github.com/release-argus/Argus/service/option"
 )
@@ -36,26 +35,6 @@ func TestIsEqual(t *testing.T) {
 		{
 			name: "empty",
 			a:    &web.Lookup{},
-			b:    &web.Lookup{},
-			want: true,
-		},
-		{
-			name: "defaults ignored",
-			a: &web.Lookup{
-				Defaults: &base.Defaults{
-					AllowInvalidCerts: new(false),
-				},
-			},
-			b:    &web.Lookup{},
-			want: true,
-		},
-		{
-			name: "hard_defaults ignored",
-			a: &web.Lookup{
-				HardDefaults: &base.Defaults{
-					AllowInvalidCerts: new(false),
-				},
-			},
 			b:    &web.Lookup{},
 			want: true,
 		},

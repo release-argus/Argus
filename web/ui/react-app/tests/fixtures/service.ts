@@ -567,6 +567,27 @@ const retryCreate = async (
 };
 
 /**
+ * Serves the service defaults with `service` merged over the server's.
+ *
+ * @param page - The page to route.
+ * @param service - The `defaults.service` keys to replace.
+ */
+export const mockServiceDefaults = async (
+	page: Page,
+	service: Record<string, unknown>,
+) => {
+	await page.route('**/api/v1/service/defaults', async (route) => {
+		const response = await route.fetch();
+		const body = await response.json();
+		body.defaults = {
+			...body.defaults,
+			service: { ...body.defaults?.service, ...service },
+		};
+		await route.fulfill({ json: body, response });
+	});
+};
+
+/**
  * Creates a service through the API with the `LOOKUP_LATEST_VERSION_JSON` lookup, merging `extra`
  * into the request body.
  *

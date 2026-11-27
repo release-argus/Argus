@@ -19,7 +19,6 @@ import (
 	"fmt"
 
 	"github.com/release-argus/Argus/config/decode"
-	"github.com/release-argus/Argus/service/deployed_version/types/base"
 	opt "github.com/release-argus/Argus/service/option"
 	"github.com/release-argus/Argus/service/status"
 	"github.com/release-argus/Argus/util"
@@ -32,7 +31,7 @@ func Decode(
 	data []byte,
 	options *opt.Options,
 	status *status.Status,
-	cfg base.DefaultsConfig,
+	cfg DefaultsConfig,
 ) (Lookup, error) {
 	if len(data) == 0 {
 		return nil, nil
@@ -69,7 +68,8 @@ func Decode(
 		}
 	}
 
-	field.Init(options, status, cfg)
+	field.Init(options, status)
+	applyTypeDefaults(field, cfg)
 	if err := field.DecodeSelf(format, data); err != nil {
 		return nil, &decode.ErrKeyField{
 			Key: "deployed_version",
@@ -88,7 +88,7 @@ func ApplyOverrides(
 	target Lookup,
 	options *opt.Options,
 	svcStatus *status.Status,
-	cfg base.DefaultsConfig,
+	cfg DefaultsConfig,
 ) (Lookup, error) {
 	// No overrides.
 	if len(data) == 0 {

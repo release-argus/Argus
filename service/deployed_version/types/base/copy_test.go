@@ -28,7 +28,6 @@ import (
 )
 
 func TestLookup_Copy(t *testing.T) {
-	dvCfg := plainDefaultsConfig()
 	optCfg := opttest.PlainDefaultsConfig()
 
 	tests := []struct {
@@ -58,7 +57,6 @@ func TestLookup_Copy(t *testing.T) {
 						)
 					}),
 					svcStatus,
-					dvCfg,
 				)
 			}),
 			status: nil,
@@ -71,7 +69,6 @@ func TestLookup_Copy(t *testing.T) {
 					"yaml", []byte(`type: test`),
 					nil,
 					svcStatus,
-					dvCfg,
 				)
 			}),
 			status: test.Must(t, func() (*status.Status, error) {
@@ -95,7 +92,6 @@ func TestLookup_Copy(t *testing.T) {
 						)
 					}),
 					svcStatus,
-					dvCfg,
 				)
 			}),
 			status: test.Must(t, func() (*status.Status, error) {
@@ -149,14 +145,6 @@ func TestLookup_Copy(t *testing.T) {
 			fieldTests = []test.FieldAssertion{
 				{Name: "Options", Got: got.Options, Want: tc.lookup.Options, Mode: test.CopiedPointerMode(tc.lookup.Options)},
 				{Name: "Status", Got: got.Status, Want: tc.status, Mode: test.CompareSamePointer},
-			}
-			if testErr := test.AssertFields(t, fieldTests, "Lookup"); testErr != nil {
-				t.Fatal(testErr)
-			}
-
-			fieldTests = []test.FieldAssertion{
-				{Name: "Defaults", Got: got.Defaults, Want: tc.lookup.Defaults, Mode: test.CompareSamePointer},
-				{Name: "HardDefaults", Got: got.HardDefaults, Want: tc.lookup.HardDefaults, Mode: test.CompareSamePointer},
 			}
 			if testErr := test.AssertFields(t, fieldTests, "Lookup"); testErr != nil {
 				t.Fatal(testErr)

@@ -52,12 +52,8 @@ func convertAndCensorDefaults(input *config.Defaults) apitype.Defaults {
 				Interval:           input.Service.Options.Interval,
 				SemanticVersioning: input.Service.Options.SemanticVersioning,
 			},
-			LatestVersion: convertAndCensorLatestVersionDefaults(&input.Service.LatestVersion),
-			DeployedVersionLookup: apitype.DeployedVersionLookupDefaults{
-				Type:              input.Service.DeployedVersionLookup.Type,
-				AllowInvalidCerts: input.Service.DeployedVersionLookup.AllowInvalidCerts,
-				Method:            input.Service.DeployedVersionLookup.Method,
-			},
+			LatestVersion:         convertAndCensorLatestVersionDefaults(&input.Service.LatestVersion),
+			DeployedVersionLookup: convertDeployedVersionDefaults(&input.Service.DeployedVersionLookup),
 			Dashboard: apitype.DashboardOptions{
 				AutoApprove: input.Service.Dashboard.AutoApprove,
 			},
@@ -135,6 +131,23 @@ func convertAndCensorLatestVersionForgejoHosts(
 	}
 
 	return hosts
+}
+
+// convertDeployedVersionDefaults converts deployed_version defaults to API Type.
+func convertDeployedVersionDefaults(
+	input *deployedver.Defaults,
+) apitype.DeployedVersionLookupDefaults {
+	return apitype.DeployedVersionLookupDefaults{
+		Type: input.Type,
+		URL: apitype.DeployedVersionLookupURLDefaults{
+			AllowInvalidCerts: input.URL.AllowInvalidCerts,
+			Method:            input.URL.Method,
+		},
+		File: apitype.DeployedVersionLookupFileDefaults{
+			Regex:         input.File.Regex,
+			RegexTemplate: input.File.RegexTemplate,
+		},
+	}
 }
 
 // convertAndCensorLatestVersionDefaults converts latest_version defaults to API Type,
@@ -347,14 +360,14 @@ func convertAndCensorDeployedVersionLookup(input deployedver.Lookup) *apitype.De
 	switch dvl := input.(type) {
 	case *dvfile.Lookup:
 		return &apitype.DeployedVersionLookup{
-			Type:          input.GetType(),
+			Type:          util.ValueUnlessZero(dvl.Type, input.GetType()),
 			Path:          dvl.Path,
 			Regex:         dvl.Regex,
 			RegexTemplate: dvl.RegexTemplate,
 		}
 	case *dvweb.Lookup:
 		apiDVL := apitype.DeployedVersionLookup{
-			Type:              input.GetType(),
+			Type:              util.ValueUnlessZero(dvl.Type, input.GetType()),
 			Method:            dvl.Method,
 			URL:               dvl.URL,
 			AllowInvalidCerts: dvl.AllowInvalidCerts,
@@ -386,7 +399,7 @@ func convertAndCensorDeployedVersionLookup(input deployedver.Lookup) *apitype.De
 		return &apiDVL
 	case *dvmanual.Lookup:
 		return &apitype.DeployedVersionLookup{
-			Type:    input.GetType(),
+			Type:    util.ValueUnlessZero(dvl.Type, input.GetType()),
 			Version: dvl.Status.DeployedVersion(),
 		}
 	}

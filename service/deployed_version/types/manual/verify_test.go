@@ -20,7 +20,6 @@ import (
 	"testing"
 
 	"github.com/release-argus/Argus/internal/test"
-	"github.com/release-argus/Argus/service/deployed_version/types/base"
 )
 
 func TestLookup_CheckValues(t *testing.T) {
@@ -58,10 +57,6 @@ func TestLookup_CheckValues(t *testing.T) {
 			input, err := Decode("yaml", []byte("version: ''"),
 				defaultLookup.Options,
 				defaultLookup.Status,
-				base.DefaultsConfig{
-					Soft: defaultLookup.Defaults,
-					Hard: defaultLookup.HardDefaults,
-				},
 			)
 			if err != nil {
 				t.Fatalf("Decode() failed: %v", err)

@@ -1,6 +1,9 @@
 import type { NotifyTypesValues } from '@/utils/api/types/config/notify';
 import type { ServiceDashboardOptions } from '@/utils/api/types/config/service/dashboard';
-import type { DeployedVersionLookup } from '@/utils/api/types/config/service/deployed-version';
+import type {
+	DeployedVersionLookup,
+	DeployedVersionLookupDefaults,
+} from '@/utils/api/types/config/service/deployed-version';
 import type {
 	LatestVersionLookup,
 	LatestVersionLookupDefaults,
@@ -14,7 +17,7 @@ export type Services = Record<string, Service>;
 export type ServiceDefault = {
 	options?: ServiceOptions;
 	latest_version?: LatestVersionLookupDefaults;
-	deployed_version?: DeployedVersionLookup;
+	deployed_version?: DeployedVersionLookupDefaults;
 	notify?: string[];
 	command?: Command[];
 	webhook?: string[];

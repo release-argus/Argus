@@ -30,6 +30,8 @@ type BaseProps = {
 };
 
 type FieldCheckProps = BaseProps & {
+	/* Whether the checkbox is disabled. */
+	disabled?: boolean;
 	/* The tooltip on the field label. */
 	tooltip?: TooltipWithAriaProps;
 };
@@ -43,6 +45,7 @@ type FieldCheckProps = BaseProps & {
  *
  * @param colSize - The column width on different screen sizes.
  *
+ * @param disabled - Whether the checkbox is disabled.
  * @param label - The form label to display.
  * @param labelSize - The size of the form label.
  * @param tooltip - The tooltip on the field label.
@@ -59,6 +62,7 @@ const FieldCheck: FC<FieldCheckProps> = ({
 
 	colSize,
 
+	disabled,
 	label,
 	labelSize,
 	tooltip,
@@ -86,6 +90,7 @@ const FieldCheck: FC<FieldCheckProps> = ({
 							aria-invalid={fieldState.invalid}
 							checked={field.value}
 							className={cn('min-h-9 w-full', checkboxClassName)}
+							disabled={disabled}
 							id={name}
 							name={field.name}
 							onCheckedChange={field.onChange}
