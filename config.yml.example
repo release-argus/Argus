@@ -1,14 +1,3 @@
-# Require a login, with users, groups and API tokens. Uncomment to enable, then
-# create the first administrator on the setup page, or up front with
-# `argus -auth.create-admin <username>`.
-#settings:
-#  auth:
-#    enabled: true
-#  data:
-#    # Directories (and anything beneath them) or individual files that file deployed-version lookups may read.
-#    # A directory given as a symlink (e.g. a `current` release link) is re-followed on every read.
-#    file_read_paths:
-#      - /path/to/allowed/files
 service:
   release-argus/Argus:
     latest_version:
