@@ -35,7 +35,13 @@ func (l *Lookup) Track() {
 
 // Query fetches the deployed version, sets Prometheus metrics if requested, and returns any error.
 func (l *Lookup) Query(metrics bool, logFrom logx.LogFrom) error {
-	return l.QueryWithMetrics(l, l.query, metrics, logFrom) //nolint:wrapcheck
+	err := l.query(metrics, logFrom)
+
+	if metrics {
+		l.QueryMetrics(l, err)
+	}
+
+	return err
 }
 
 // query fetches the deployed version URL and updates DeployedVersion if changed.
@@ -147,32 +153,14 @@ func (l *Lookup) getVersion(body []byte, logFrom logx.LogFrom) (string, error) {
 		version = string(body)
 	}
 
-	if version == "" {
+	if strings.TrimSpace(version) == "" {
 		err := fmt.Errorf(
 			"no version found in %q",
-			util.TruncateMessage(version, 100),
+			util.TruncateMessage(string(body), 100),
 		)
 		logx.Warn(err, logFrom, true)
 		return "", err
 	}
 
-	// If a regex is provided, use it to extract the version.
-	if l.Regex != "" {
-		var err error
-		version, err = base.ExtractVersion(version, l.Regex, l.RegexTemplate)
-		if err != nil {
-			logx.Warn(err, logFrom, true)
-			return "", err //nolint:wrapcheck
-		}
-	}
-
-	// If semantic versioning is enabled, check the version is in the correct format.
-	if l.Options.GetSemanticVersioning() {
-		if _, err := l.Options.VerifySemanticVersioning(version, logFrom); err != nil {
-			logx.Warn(err, logFrom, true)
-			return "", err //nolint:wrapcheck
-		}
-	}
-
-	return version, nil
+	return l.ParseVersion(version, l.Regex, l.RegexTemplate, logFrom) //nolint:wrapcheck
 }

@@ -162,6 +162,47 @@ func TestLookup_Track(t *testing.T) {
 	}
 }
 
+func TestLookup_Query__envVarPath(t *testing.T) {
+	tests := []struct {
+		name        string
+		file        string
+		wantVersion string
+		errRegex    string
+	}{
+		{
+			name:        "expanded to read the file",
+			file:        "VERSION",
+			wantVersion: "1.2.3",
+			errRegex:    `^$`,
+		},
+		{
+			name:     "error gives the path as configured",
+			file:     "missing",
+			errRegex: `^read deployed version from "\$\{ARGUS_TEST_DV_FILE_DIR\}/missing":`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: sets env vars.
+			dvl := testLookup(t, "1.2.3\n")
+			test.IsolateEnv(t, map[string]string{"ARGUS_TEST_DV_FILE_DIR": filepath.Dir(dvl.Path)})
+
+			dvl.Path = "${ARGUS_TEST_DV_FILE_DIR}/" + tc.file
+
+			err := dvl.Query(true, logx.LogFrom{})
+
+			e := errfmt.FormatError(err)
+			if !util.RegexCheck(tc.errRegex, e) {
+				t.Errorf("Query() error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+			}
+			if got := dvl.Status.DeployedVersion(); got != tc.wantVersion {
+				t.Errorf("Status.DeployedVersion() mismatch\ngot:  %q\nwant: %q", got, tc.wantVersion)
+			}
+		})
+	}
+}
+
 func TestLookup_Query(t *testing.T) {
 	outsidePath := filepath.Join(t.TempDir(), "VERSION")
 	if err := os.WriteFile(outsidePath, []byte("1.2.3"), 0o600); err != nil {
@@ -223,6 +264,15 @@ func TestLookup_Query(t *testing.T) {
 			announces:   1,
 		},
 		{
+			name:             "regex runs on the untrimmed contents",
+			content:          "1.2.3\r\n",
+			overrides:        `regex: '^(.+)'`,
+			optionsOverrides: `semantic_versioning: false`,
+			wantVersion:      "^1\\.2\\.3\r$",
+			errRegex:         `^$`,
+			announces:        1,
+		},
+		{
 			name:             "semantic versioning/fail on non-semantic version",
 			content:          "1_2_3",
 			optionsOverrides: `semantic_versioning: true`,
@@ -274,12 +324,21 @@ func TestLookup_Query(t *testing.T) {
 			announces:   0,
 		},
 		{
-			name:        "regex/produced an empty version",
+			name:        "regex/empty version",
 			content:     `productversion=""` + "\n",
 			overrides:   `regex: 'productversion="([^"]*)"'`,
 			wantVersion: `^$`,
-			errRegex:    `^regex .* produced an empty version$`,
+			errRegex:    `^regex .* returned an empty version on .*$`,
 			announces:   0,
+		},
+		{
+			name:             "regex/empty version without semantic versioning",
+			content:          `productversion=""` + "\n",
+			overrides:        `regex: 'productversion="([^"]*)"'`,
+			optionsOverrides: `semantic_versioning: false`,
+			wantVersion:      `^$`,
+			errRegex:         `^regex .* returned an empty version on .*$`,
+			announces:        0,
 		},
 		{
 			name:        "file/missing",

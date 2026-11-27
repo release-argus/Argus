@@ -17,17 +17,12 @@
 package base
 
 import (
-	"errors"
 	"testing"
 
-	"github.com/prometheus/client_golang/prometheus/testutil"
-
 	"github.com/release-argus/Argus/internal/logx"
-	"github.com/release-argus/Argus/service/status"
-	serviceinfo "github.com/release-argus/Argus/service/status/info"
+	opt "github.com/release-argus/Argus/service/option"
 	"github.com/release-argus/Argus/util"
 	"github.com/release-argus/Argus/util/errfmt"
-	"github.com/release-argus/Argus/web/metric"
 )
 
 func TestExtractVersion(t *testing.T) {
@@ -69,9 +64,22 @@ func TestExtractVersion(t *testing.T) {
 		},
 		{
 			name:     "empty result",
+			text:     "version=",
+			regex:    `version=(.*)`,
+			errRegex: `^regex "version=\(\.\*\)" returned an empty version on "version="$`,
+		},
+		{
+			name:     "whitespace result",
 			text:     "version= ",
 			regex:    `version=(.*)`,
-			errRegex: `^regex "version=\(\.\*\)" produced an empty version$`,
+			errRegex: `^regex "version=\(\.\*\)" returned an empty version on "version= "$`,
+		},
+		{
+			name:     "template giving whitespace",
+			text:     "v1",
+			regex:    `v([0-9])`,
+			template: " ",
+			errRegex: `^regex .* returned an empty version on "v1"$`,
 		},
 	}
 
@@ -79,7 +87,7 @@ func TestExtractVersion(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := ExtractVersion(tc.text, tc.regex, tc.template)
+			got, err := extractVersion(tc.text, tc.regex, tc.template)
 
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {
@@ -92,31 +100,61 @@ func TestExtractVersion(t *testing.T) {
 	}
 }
 
-func TestLookup_QueryWithMetrics(t *testing.T) {
-	errQuery := errors.New("query failed")
-
+func TestLookup_ParseVersion(t *testing.T) {
 	tests := []struct {
-		name        string
-		metrics     bool
-		queryErr    error
-		wantSuccess float64
-		wantFail    float64
+		name               string
+		text               string
+		regex, template    string
+		semanticVersioning bool
+		want               string
+		errRegex           string
 	}{
 		{
-			name:        "success with metrics",
-			metrics:     true,
-			wantSuccess: 1,
+			name:     "no regex returns the text",
+			text:     "1.2.3",
+			want:     "1.2.3",
+			errRegex: `^$`,
 		},
 		{
-			name:     "failure with metrics",
-			metrics:  true,
-			queryErr: errQuery,
-			wantFail: 1,
+			name:     "regex extracts the version",
+			text:     "version=1.2.3",
+			regex:    `version=([0-9.]+)`,
+			want:     "1.2.3",
+			errRegex: `^$`,
 		},
 		{
-			name:     "failure without metrics",
-			metrics:  false,
-			queryErr: errQuery,
+			name:     "regex with template",
+			text:     "v1-2-3",
+			regex:    `v([0-9]+)-([0-9]+)-([0-9]+)`,
+			template: "$1.$2.$3",
+			want:     "1.2.3",
+			errRegex: `^$`,
+		},
+		{
+			name:     "regex without a match",
+			text:     "nothing here",
+			regex:    `v([0-9]+)`,
+			errRegex: `^regex .* didn't return any matches on "nothing here"$`,
+		},
+		{
+			name:               "semantic version accepted",
+			text:               "version=1.2.3",
+			regex:              `version=([0-9.]+)`,
+			semanticVersioning: true,
+			want:               "1.2.3",
+			errRegex:           `^$`,
+		},
+		{
+			name:               "non-semantic version refused when required",
+			text:               "1_2_3",
+			semanticVersioning: true,
+			errRegex:           `^failed to convert "1_2_3" to a semantic version`,
+		},
+		{
+			name:     "non-semantic version allowed when not required",
+			text:     "1_2_3",
+			want:     "1_2_3",
+			errRegex: `^$`,
 		},
 	}
 
@@ -124,59 +162,19 @@ func TestLookup_QueryWithMetrics(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			lookup := lookupImpl{
-				Lookup: Lookup{
-					Status: &status.Status{
-						ServiceInfo: serviceinfo.ServiceInfo{
-							ID: "TestLookup_QueryWithMetrics__" + tc.name,
-						},
-					},
-				},
-			}
-			lookup.InitMetrics(&lookup)
-			var gotMetrics bool
-			query := func(metrics bool, _ logx.LogFrom) error {
-				gotMetrics = metrics
-				return tc.queryErr
-			}
+			options := &opt.Options{Base: opt.Base{SemanticVersioning: &tc.semanticVersioning}}
+			options.SetDefaults(&opt.Defaults{}, &opt.Defaults{})
+			l := &Lookup{Options: options}
 
-			err := lookup.QueryWithMetrics(&lookup, query, tc.metrics, logx.LogFrom{})
+			got, err := l.ParseVersion(tc.text, tc.regex, tc.template, logx.LogFrom{})
 
-			if !errors.Is(err, tc.queryErr) {
-				t.Errorf("error mismatch\ngot:  %v\nwant: %v", err, tc.queryErr)
+			e := errfmt.FormatError(err)
+			if !util.RegexCheck(tc.errRegex, e) {
+				t.Fatalf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
 			}
-			if gotMetrics != tc.metrics {
-				t.Errorf("metrics argument mismatch\ngot:  %t\nwant: %t", gotMetrics, tc.metrics)
+			if got != tc.want {
+				t.Errorf("version mismatch\ngot:  %q\nwant: %q", got, tc.want)
 			}
-			gotSuccess := testutil.ToFloat64(
-				metric.DeployedVersionQueryResultTotal.WithLabelValues(
-					lookup.GetServiceID(), lookup.GetType(), metric.ActionResultSuccess,
-				),
-			)
-			if gotSuccess != tc.wantSuccess {
-				t.Errorf("success count mismatch\ngot:  %v\nwant: %v", gotSuccess, tc.wantSuccess)
-			}
-			gotFail := testutil.ToFloat64(
-				metric.DeployedVersionQueryResultTotal.WithLabelValues(
-					lookup.GetServiceID(), lookup.GetType(), metric.ActionResultFail,
-				),
-			)
-			if gotFail != tc.wantFail {
-				t.Errorf("fail count mismatch\ngot:  %v\nwant: %v", gotFail, tc.wantFail)
-			}
-			lookup.DeleteMetrics(&lookup)
 		})
 	}
-}
-
-func TestTrack__deleting(t *testing.T) {
-	lookup := &lookupImpl{
-		Lookup: Lookup{
-			Status: &status.Status{},
-		},
-	}
-	lookup.Status.SetDeleting()
-
-	// Returns immediately, without querying or sleeping.
-	Track(lookup)
 }

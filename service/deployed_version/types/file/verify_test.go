@@ -17,6 +17,7 @@
 package file
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/release-argus/Argus/internal/test"
@@ -33,7 +34,7 @@ func TestLookup_CheckValues(t *testing.T) {
 		{
 			name: "valid lookup",
 			data: test.TrimYAML(`
-				path: /VERSION
+				path: {ALLOWED}/VERSION
 				regex: 'v([0-9.]+)'
 			`),
 			errRegex: `^$`,
@@ -50,12 +51,19 @@ func TestLookup_CheckValues(t *testing.T) {
 			data: test.TrimYAML(`
 				path: relative/VERSION
 			`),
-			errRegex: `^path: "relative/VERSION" <invalid>.*must be an absolute path`,
+			errRegex: `^path: "relative/VERSION" <invalid>.*file path must be absolute`,
+		},
+		{
+			name: "path/outside file_read_paths",
+			data: test.TrimYAML(`
+				path: /VERSION
+			`),
+			errRegex: `^path: "/VERSION" <invalid> \(file path is outside configured settings.data.file_read_paths\)$`,
 		},
 		{
 			name: "regex/invalid",
 			data: test.TrimYAML(`
-				path: /VERSION
+				path: {ALLOWED}/VERSION
 				regex: '[0-'
 			`),
 			errRegex: `^regex: .* <invalid>.*$`,
@@ -63,7 +71,7 @@ func TestLookup_CheckValues(t *testing.T) {
 		{
 			name: "regex_template/with regex",
 			data: test.TrimYAML(`
-				path: /VERSION
+				path: {ALLOWED}/VERSION
 				regex: 'v([0-9]+)-([0-9]+)'
 				regex_template: "$1.$2"
 			`),
@@ -73,7 +81,7 @@ func TestLookup_CheckValues(t *testing.T) {
 		{
 			name: "regex_template/without regex",
 			data: test.TrimYAML(`
-				path: /VERSION
+				path: {ALLOWED}/VERSION
 				regex_template: "$1.$2.$3"
 			`),
 			errRegex:          `^regex: <required> \(regex_template needs a regex match to work from\)$`,
@@ -84,15 +92,23 @@ func TestLookup_CheckValues(t *testing.T) {
 			data: test.TrimYAML(`
 				path: ${ARGUS_TEST_DV_FILE_DIR}/VERSION
 			`),
-			env:      map[string]string{"ARGUS_TEST_DV_FILE_DIR": "/data"},
+			env:      map[string]string{"ARGUS_TEST_DV_FILE_DIR": "{ALLOWED}"},
 			errRegex: `^$`,
+		},
+		{
+			name: "path/env var value is not echoed",
+			data: test.TrimYAML(`
+				path: ${ARGUS_TEST_DV_FILE_SECRET}
+			`),
+			env:      map[string]string{"ARGUS_TEST_DV_FILE_SECRET": "secret-value"},
+			errRegex: `^path: "\$\{ARGUS_TEST_DV_FILE_SECRET\}" <invalid> .*file path must be absolute\)$`,
 		},
 		{
 			name: "path/env var unset gives relative",
 			data: test.TrimYAML(`
 				path: ${ARGUS_TEST_DV_FILE_DIR_UNSET}/VERSION
 			`),
-			errRegex: `^path: ".*VERSION" <invalid> .*must be an absolute path\)$`,
+			errRegex: `^path: ".*VERSION" <invalid> .*file path must be absolute\)$`,
 		},
 		{
 			name: "path/env var empty gives empty path",
@@ -121,11 +137,16 @@ func TestLookup_CheckValues(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Serial: sets env vars.
+			// {ALLOWED} stands in for the directory file_read_paths allows.
+			for k, v := range tc.env {
+				tc.env[k] = strings.ReplaceAll(v, "{ALLOWED}", allowedDir)
+			}
 			test.IsolateEnv(t, tc.env)
+			data := strings.ReplaceAll(tc.data, "{ALLOWED}", allowedDir)
 
 			lookup := testLookup(t, "")
 			input, err := Decode(
-				"yaml", []byte(tc.data),
+				"yaml", []byte(data),
 				lookup.Options,
 				lookup.Status,
 				plainDefaultsConfig(),

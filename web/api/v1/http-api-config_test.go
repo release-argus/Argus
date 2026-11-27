@@ -258,6 +258,23 @@ func TestHTTP_Config(t *testing.T) {
 				}`,
 		},
 		{
+			name: "settings/empty file_read_paths omitted",
+			settings: &config.Settings{
+				Data: config.DataSettings{
+					DatabaseFile:  "somewhere.db",
+					FileReadPaths: []string{},
+				},
+			},
+			wantBody: `
+				{
+					"settings": {
+						"data": {
+							"database_file": "somewhere.db"
+						}
+					}
+				}`,
+		},
+		{
 			name:     "settings/and defaults/only",
 			settings: webSettings,
 			defaults: &config.Defaults{

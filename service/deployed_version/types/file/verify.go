@@ -16,10 +16,10 @@ package file
 
 import (
 	"errors"
-	"path/filepath"
 	"regexp"
 
 	"github.com/release-argus/Argus/config/decode"
+	"github.com/release-argus/Argus/internal/fileaccess"
 )
 
 // CheckValues validates the fields of the receiver.
@@ -31,11 +31,11 @@ func (l *Lookup) CheckValues() error {
 			Key:         "path",
 			Description: "absolute path to a file allowed by settings.data.file_read_paths",
 		})
-	} else if !filepath.IsAbs(path) {
+	} else if err := fileaccess.Allowed(path); err != nil {
 		errs = append(errs, &decode.ErrField{
 			Key:         "path",
-			Value:       path,
-			Description: "must be an absolute path",
+			Value:       l.Path,
+			Description: err.Error(),
 		})
 	}
 

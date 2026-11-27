@@ -22,6 +22,7 @@ import (
 
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/service/dashboard"
+	opt "github.com/release-argus/Argus/service/option"
 	opttest "github.com/release-argus/Argus/service/option/test"
 	"github.com/release-argus/Argus/service/status"
 )
@@ -143,5 +144,47 @@ func TestLookup_HandleNewVersion(t *testing.T) {
 				)
 			}
 		})
+	}
+}
+
+// queryCounter is a lookup that counts its queries, and has its service deleted after deleteAfter.
+type queryCounter struct {
+	lookupImpl
+	queries, deleteAfter int
+}
+
+func (l *queryCounter) Query(bool, logx.LogFrom) error {
+	l.queries++
+	if l.queries == l.deleteAfter {
+		l.Status.SetDeleting()
+	}
+	return nil
+}
+
+func TestTrack(t *testing.T) {
+	options, err := opt.Decode("yaml", []byte("interval: 1ms"), opttest.PlainDefaultsConfig())
+	if err != nil {
+		t.Fatalf("opt.Decode() failed: %v", err)
+	}
+	lookup := &queryCounter{
+		lookupImpl:  lookupImpl{Lookup: Lookup{Options: options, Status: &status.Status{}}},
+		deleteAfter: 3,
+	}
+
+	Track(lookup)
+
+	if got, want := lookup.queries, 3; got != want {
+		t.Errorf("query count mismatch\ngot:  %d\nwant: %d", got, want)
+	}
+}
+
+func TestTrack__deleting(t *testing.T) {
+	lookup := &queryCounter{lookupImpl: lookupImpl{Lookup: Lookup{Status: &status.Status{}}}}
+	lookup.Status.SetDeleting()
+
+	Track(lookup)
+
+	if got, want := lookup.queries, 0; got != want {
+		t.Errorf("query count mismatch\ngot:  %d\nwant: %d", got, want)
 	}
 }

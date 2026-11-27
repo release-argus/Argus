@@ -231,6 +231,46 @@ func TestLookup_Copy(t *testing.T) {
 	}
 }
 
+func TestLookup_Path(t *testing.T) {
+	tests := []struct {
+		name string
+		env  map[string]string
+		path string
+		want string
+	}{
+		{
+			name: "plain",
+			path: "/data/VERSION",
+			want: "/data/VERSION",
+		},
+		{
+			name: "from env",
+			env:  map[string]string{"TEST_LOOKUP__DV_FILE_PATH_ONE": "/data/VERSION"},
+			path: "${TEST_LOOKUP__DV_FILE_PATH_ONE}",
+			want: "/data/VERSION",
+		},
+		{
+			name: "with env partial",
+			env:  map[string]string{"TEST_LOOKUP__DV_FILE_PATH_TWO": "data"},
+			path: "/${TEST_LOOKUP__DV_FILE_PATH_TWO}/VERSION",
+			want: "/data/VERSION",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: sets env vars.
+			test.IsolateEnv(t, tc.env)
+
+			lookup := &Lookup{Path: tc.path}
+
+			if got := lookup.path(); got != tc.want {
+				t.Errorf("mismatch\ngot:  %q\nwant: %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestLookup_GetType(t *testing.T) {
 	tests := []struct {
 		name  string

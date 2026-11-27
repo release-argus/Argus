@@ -17,6 +17,7 @@ package base
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/release-argus/Argus/internal/logx"
 )
@@ -44,5 +45,20 @@ func (l *Lookup) HandleNewVersion(
 	// Announce the version change to WebSocket clients.
 	if announce {
 		l.Status.AnnounceUpdate()
+	}
+}
+
+// Track queries l at its configured interval until its service is being deleted.
+func Track(l Interface) {
+	logFrom := logx.LogFrom{Primary: l.GetServiceID()}
+
+	for {
+		if l.GetStatus().Deleting() {
+			return
+		}
+
+		_ = l.Query(true, logFrom) //nolint:errcheck
+
+		time.Sleep(l.GetOptions().GetIntervalDuration())
 	}
 }

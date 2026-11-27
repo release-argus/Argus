@@ -30,14 +30,21 @@ func (l *Lookup) Track() {
 
 // Query reads the file and updates the deployed version.
 func (l *Lookup) Query(metrics bool, logFrom logx.LogFrom) error {
-	return l.QueryWithMetrics(l, l.query, metrics, logFrom) //nolint:wrapcheck
+	err := l.query(metrics, logFrom)
+
+	if metrics {
+		l.QueryMetrics(l, err)
+	}
+
+	return err
 }
 
+// query reads the file and updates DeployedVersion if changed.
 func (l *Lookup) query(writeToDB bool, logFrom logx.LogFrom) error {
 	path := l.path()
 	content, err := fileaccess.Read(path)
 	if err != nil {
-		err = fmt.Errorf("read deployed version from %q: %w", path, err)
+		err = fmt.Errorf("read deployed version from %q: %w", l.Path, err)
 		logx.Error(err, logFrom, true)
 		return err
 	}
@@ -47,24 +54,14 @@ func (l *Lookup) query(writeToDB bool, logFrom logx.LogFrom) error {
 		version = strings.TrimSpace(version)
 	}
 	if version == "" {
-		err := fmt.Errorf("no version found in %q", path)
+		err := fmt.Errorf("no version found in %q", l.Path)
 		logx.Warn(err, logFrom, true)
 		return err
 	}
 
-	if l.Regex != "" {
-		version, err = base.ExtractVersion(version, l.Regex, l.RegexTemplate)
-		if err != nil {
-			logx.Warn(err, logFrom, true)
-			return err //nolint:wrapcheck
-		}
-	}
-
-	if l.Options.GetSemanticVersioning() {
-		if _, err := l.Options.VerifySemanticVersioning(version, logFrom); err != nil {
-			logx.Warn(err, logFrom, true)
-			return err //nolint:wrapcheck
-		}
+	version, err = l.ParseVersion(version, l.Regex, l.RegexTemplate, logFrom)
+	if err != nil {
+		return err //nolint:wrapcheck
 	}
 
 	l.HandleNewVersion(version, "", writeToDB, true, logFrom)

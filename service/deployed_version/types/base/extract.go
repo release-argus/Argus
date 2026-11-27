@@ -19,18 +19,39 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/util"
 )
 
-// ExtractVersion returns the version from text using regex and template.
+// ParseVersion returns the version from text, extracted with regex and template when regex
+// is set (see [extractVersion]), and checked as a semantic version when the receiver's
+// options require it. Each failure is logged before it is returned.
+func (l *Lookup) ParseVersion(text, regex, template string, logFrom logx.LogFrom) (string, error) {
+	version := text
+	if regex != "" {
+		var err error
+		if version, err = extractVersion(text, regex, template); err != nil {
+			logx.Warn(err, logFrom, true)
+			return "", err
+		}
+	}
+
+	if l.Options.GetSemanticVersioning() {
+		if _, err := l.Options.VerifySemanticVersioning(version, logFrom); err != nil {
+			logx.Warn(err, logFrom, true)
+			return "", err //nolint:wrapcheck
+		}
+	}
+
+	return version, nil
+}
+
+// extractVersion returns the version from text using regex and template.
 //
 // The first match of regex is formatted with template (see [util.RegexTemplate]).
-// An error is returned if regex doesn't match, or yields an empty version.
-// regex must already be valid, as CheckValues verifies it compiles.
-func ExtractVersion(text, regex, template string) (string, error) {
+// An error is returned if regex doesn't match, or gives a blank version.
+func extractVersion(text, regex, template string) (string, error) {
 	matches := regexp.MustCompile(regex).FindAllStringSubmatch(text, 1)
 	if len(matches) == 0 {
 		return "", fmt.Errorf(
@@ -41,38 +62,10 @@ func ExtractVersion(text, regex, template string) (string, error) {
 
 	version := util.RegexTemplate(matches[0], template)
 	if strings.TrimSpace(version) == "" {
-		return "", fmt.Errorf("regex %q produced an empty version", regex)
+		return "", fmt.Errorf(
+			"regex %q returned an empty version on %q",
+			regex, util.TruncateMessage(text, 100),
+		)
 	}
 	return version, nil
-}
-
-// QueryWithMetrics runs query, and records the metrics for the result when metrics is true.
-//
-// parent is the lookup embedding the receiver, used for its type label.
-func (l *Lookup) QueryWithMetrics(
-	parent Interface,
-	query func(metrics bool, logFrom logx.LogFrom) error,
-	metrics bool,
-	logFrom logx.LogFrom,
-) error {
-	err := query(metrics, logFrom)
-	if metrics {
-		l.QueryMetrics(parent, err)
-	}
-	return err
-}
-
-// Track queries l at its configured interval until its service is being deleted.
-func Track(l Interface) {
-	logFrom := logx.LogFrom{Primary: l.GetServiceID()}
-
-	for {
-		if l.GetStatus().Deleting() {
-			return
-		}
-
-		_ = l.Query(true, logFrom) //nolint:errcheck
-
-		time.Sleep(l.GetOptions().GetIntervalDuration())
-	}
 }
