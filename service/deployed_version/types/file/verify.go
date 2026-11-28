@@ -12,15 +12,20 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Package file provides a local-file deployed-version lookup.
 package file
 
 import (
 	"errors"
-	"regexp"
+	"fmt"
 
 	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/internal/fileaccess"
+	"github.com/release-argus/Argus/util"
 )
+
+// maxRegexSize is the most instructions (see [util.RegexSize]) a regex may compile to.
+const maxRegexSize = 128
 
 // CheckValues validates the fields of the receiver.
 func (l *Lookup) CheckValues() error {
@@ -40,17 +45,26 @@ func (l *Lookup) CheckValues() error {
 	}
 
 	if l.Regex != "" {
-		if _, err := regexp.Compile(l.Regex); err != nil {
+		if size, err := util.RegexSize(l.Regex); err != nil {
 			errs = append(errs, &decode.ErrField{
 				Key:         "regex",
-				Value:       l.Regex,
-				Description: "invalid regular expression",
+				Value:       util.TruncateMessage(l.Regex, util.MaxQuotedLength),
+				Description: "RegEx to extract the version from the file",
+			})
+		} else if size > maxRegexSize {
+			errs = append(errs, &decode.ErrField{
+				Key:   "regex",
+				Value: util.TruncateMessage(l.Regex, util.MaxQuotedLength),
+				Description: fmt.Sprintf(
+					"too complex: compiles to %d instructions, limit %d",
+					size, maxRegexSize,
+				),
 			})
 		}
 	} else if l.RegexTemplate != "" {
 		errs = append(errs, &decode.ErrField{
 			Key:         "regex",
-			Description: "regex_template needs a regex match to work from",
+			Description: "regex_template needs a regex",
 		})
 	}
 

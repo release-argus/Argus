@@ -20,6 +20,8 @@ import (
 	"errors"
 	"regexp"
 	"testing"
+
+	"github.com/release-argus/Argus/util/errfmt"
 )
 
 func TestRegexCheck(t *testing.T) {
@@ -236,6 +238,53 @@ func TestRegexTemplate(t *testing.T) {
 
 			if got != tc.want {
 				t.Fatalf("mismatch\ngot:  %q\nwant: %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRegexSize(t *testing.T) {
+	tests := []struct {
+		name     string
+		regex    string
+		want     int
+		errRegex string
+	}{
+		{
+			name:     "simple",
+			regex:    `v([0-9.]+)`,
+			want:     7,
+			errRegex: `^$`,
+		},
+		{
+			name:     "repeat expands",
+			regex:    `(.){1000}X`,
+			want:     3003,
+			errRegex: `^$`,
+		},
+		{
+			name:     "invalid",
+			regex:    `[0-`,
+			errRegex: `^error parsing regexp: missing closing \]: .*$`,
+		},
+		{
+			name:     "repeat too large",
+			regex:    `(?:a{1000}){20}`, // regexp rejects nested repeats that multiply past 1000.
+			errRegex: `^error parsing regexp: invalid repeat count: .*$`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := RegexSize(tc.regex)
+			e := errfmt.FormatError(err)
+			if !RegexCheck(tc.errRegex, e) {
+				t.Fatalf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+			}
+			if got != tc.want {
+				t.Errorf("size mismatch\ngot:  %d\nwant: %d", got, tc.want)
 			}
 		})
 	}

@@ -58,7 +58,7 @@ func TestLookup_CheckValues(t *testing.T) {
 			data: test.TrimYAML(`
 				path: /VERSION
 			`),
-			errRegex: `^path: "/VERSION" <invalid> \(file path is outside configured settings.data.file_read_paths\)$`,
+			errRegex: `^path: "/VERSION" <invalid> \(file path is outside configured settings\.data\.file_read_paths\)$`,
 		},
 		{
 			name: "regex/invalid",
@@ -67,6 +67,35 @@ func TestLookup_CheckValues(t *testing.T) {
 				regex: '[0-'
 			`),
 			errRegex: `^regex: .* <invalid>.*$`,
+		},
+		{
+			name: "regex/at the size limit",
+			data: test.TrimYAML(`
+				path: {ALLOWED}/VERSION
+				regex: '[a-z]{125}X'
+			`),
+			errRegex: `^$`,
+		},
+		{
+			name: "regex/one over the size limit",
+			data: test.TrimYAML(`
+				path: {ALLOWED}/VERSION
+				regex: '[a-z]{126}X'
+			`),
+			errRegex: `^regex: .* <invalid> \(too complex: compiles to 129 instructions, limit 128\)$`,
+		},
+		{
+			name: "regex/over the size limit",
+			data: test.TrimYAML(`
+				path: {ALLOWED}/VERSION
+				regex: '(.){1000}X'
+			`),
+			errRegex: `^regex: "\(\.\)\{1000\}X" <invalid> \(too complex: compiles to 3003 instructions, limit 128\)$`,
+		},
+		{
+			name:     "regex/long value is truncated",
+			data:     "path: {ALLOWED}/VERSION\nregex: '" + strings.Repeat("(.)", 100) + "'\n",
+			errRegex: `^regex: "(\(\.\)){33}\(\.\.\." <invalid> \(too complex: `,
 		},
 		{
 			name: "regex_template/with regex",
@@ -84,7 +113,7 @@ func TestLookup_CheckValues(t *testing.T) {
 				path: {ALLOWED}/VERSION
 				regex_template: "$1.$2.$3"
 			`),
-			errRegex:          `^regex: <required> \(regex_template needs a regex match to work from\)$`,
+			errRegex:          `^regex: <required> \(regex_template needs a regex\)$`,
 			wantRegexTemplate: "$1.$2.$3",
 		},
 		{
@@ -137,11 +166,13 @@ func TestLookup_CheckValues(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Serial: sets env vars.
+
 			// {ALLOWED} stands in for the directory file_read_paths allows.
+			env := make(map[string]string, len(tc.env))
 			for k, v := range tc.env {
-				tc.env[k] = strings.ReplaceAll(v, "{ALLOWED}", allowedDir)
+				env[k] = strings.ReplaceAll(v, "{ALLOWED}", allowedDir)
 			}
-			test.IsolateEnv(t, tc.env)
+			test.IsolateEnv(t, env)
 			data := strings.ReplaceAll(tc.data, "{ALLOWED}", allowedDir)
 
 			lookup := testLookup(t, "")

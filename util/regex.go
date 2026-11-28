@@ -18,6 +18,7 @@ package util
 import (
 	"errors"
 	"regexp"
+	"regexp/syntax"
 	"slices"
 	"strconv"
 	"strings"
@@ -79,4 +80,18 @@ func RegexTemplateWithLimit(regexMatches []string, template string, limit int) (
 	}
 
 	return result, nil
+}
+
+// RegexSize returns the number of instructions regex compiles to, as [regexp.Compile] would, or
+// an error if it is invalid. Match time scales with this, not with the length of regex.
+func RegexSize(regex string) (int, error) {
+	re, err := syntax.Parse(regex, syntax.Perl)
+	if err != nil {
+		return 0, err //nolint:wrapcheck
+	}
+	prog, err := syntax.Compile(re.Simplify())
+	if err != nil {
+		return 0, err //nolint:wrapcheck
+	}
+	return len(prog.Inst), nil
 }
