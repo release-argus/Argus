@@ -164,6 +164,37 @@ func TestConfig_Load(t *testing.T) {
 			exitCode: new(1),
 		},
 		{
+			// Reported once by MapEnvToStruct, without a second logx.Fatal blocking on the
+			// full exit channel.
+			name: "Invalid file_read_paths env var returns exit code",
+			env: map[string]string{
+				"ARGUS_DATA_FILE_READ_PATHS": filepath.Join(testTempDir, "missing-file-read-path"),
+			},
+			setupFile: func(t *testing.T, path string) {
+				// A file service fails its checks with no allow-list applied.
+				data := test.TrimYAML(`
+					service:
+						file-service:
+							latest_version:
+								type: url
+								url: https://example.com
+							deployed_version:
+								type: file
+								path: /argus/VERSION
+				`)
+				if err := os.WriteFile(path, []byte(data), 0_600); err != nil {
+					t.Fatalf("os.WriteFile() failed: %v", err)
+				}
+			},
+			validate: func(t *testing.T, config *Config, stdout string) {
+				if got := strings.Count(stdout, "FATAL"); got != 1 ||
+					!strings.Contains(stdout, "missing-file-read-path") {
+					t.Errorf("FATAL count mismatch\ngot:  %d\nwant: 1, naming the path\nstdout: %s", got, stdout)
+				}
+			},
+			exitCode: new(1),
+		},
+		{
 			name: "Config that is unreadable",
 			setupFile: func(t *testing.T, path string) {
 				testYAML_config_test(t, path)
@@ -196,7 +227,16 @@ func TestConfig_Load(t *testing.T) {
 			test.IsolateEnv(t, env)
 
 			var config Config
-			config.Load(t.Context(), g, file, &flags)
+			loaded := make(chan struct{})
+			go func() {
+				config.Load(t.Context(), g, file, &flags)
+				close(loaded)
+			}()
+			select {
+			case <-loaded:
+			case <-time.After(10 * time.Second):
+				t.Fatal("Config.Load() didn't return within 10s")
+			}
 
 			stdout := releaseStdout()
 			if tc.validate != nil {

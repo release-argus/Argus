@@ -17,6 +17,7 @@ package config
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -55,10 +56,13 @@ func (c *Config) Load(
 	}
 
 	if err := c.Decode(data); err != nil {
-		logx.Fatal(
-			fmt.Sprintf("failed to decode %q: %v", file, err),
-			logx.LogFrom{},
-		)
+		// Already reported.
+		if !errors.Is(err, errInvalidEnvVars) {
+			logx.Fatal(
+				fmt.Sprintf("failed to decode %q: %v", file, err),
+				logx.LogFrom{},
+			)
+		}
 		return false
 	}
 
@@ -76,12 +80,15 @@ func (c *Config) Load(
 // InitDefaults initialises configuration state by assigning hard defaults to the defaults.
 // It also propagates selected configuration into dependent subsystems such
 // as logging and service status channels.
-func (c *Config) InitDefaults() {
-	c.HardDefaults.Default()
+//
+// It reports whether the ARGUS_* environment variables were valid; any that were not have
+// already been reported with [logx.Fatal].
+func (c *Config) InitDefaults() bool {
+	defaultsOK := c.HardDefaults.Default()
 	c.Defaults.SetDefaults(&c.HardDefaults)
 
 	// Settings.
-	c.Settings.Default()
+	settingsOK := c.Settings.Default()
 
 	// Save Channel.
 	c.HardDefaults.Service.Status.SaveChannel = c.SaveChannel
@@ -89,4 +96,6 @@ func (c *Config) InitDefaults() {
 	// Log.
 	logx.SetTimestamps(*c.Settings.LogTimestamps())
 	logx.SetLevel(c.Settings.LogLevel())
+
+	return defaultsOK && settingsOK
 }

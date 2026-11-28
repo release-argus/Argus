@@ -16,6 +16,7 @@
 package config
 
 import (
+	"errors"
 	"sync"
 
 	"github.com/release-argus/Argus/config/decode"
@@ -30,6 +31,10 @@ import (
 // (overridable for tests).
 // see [polymorphic.Extract].
 var extractServiceSubtree = polymorphic.Extract
+
+// errInvalidEnvVars is returned by [Config.Decode] when ARGUS_* environment variables are invalid.
+// They have already been reported with [logx.Fatal].
+var errInvalidEnvVars = errors.New("invalid ARGUS_* environment variables")
 
 // Config for Argus.
 type Config struct {
@@ -117,7 +122,9 @@ func (c *Config) Decode(raw []byte) error {
 	c.Defaults.MigrateDeprecated()
 
 	// Set defaults/hardDefaults.
-	c.InitDefaults()
+	if !c.InitDefaults() {
+		return errInvalidEnvVars
+	}
 
 	// Extract "service" subtree.
 	serviceRaw, err := extractServiceSubtree("yaml", raw, "service")

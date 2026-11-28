@@ -321,6 +321,16 @@ func (s DataSettings) IsZero() bool {
 
 // CheckValues validates the fields of the receiver.
 func (s *DataSettings) CheckValues() error {
+	// An empty env var would silently widen an entry (e.g. "${APP_DIR}/" to "/").
+	for _, path := range s.FileReadPaths {
+		if empty := util.EmptyEnvVars(path); len(empty) > 0 {
+			return &decode.ErrField{
+				Key:         "file_read_paths",
+				Value:       fmt.Sprint(s.FileReadPaths),
+				Description: fmt.Sprintf("%q uses empty environment variables: %s", path, strings.Join(empty, ", ")),
+			}
+		}
+	}
 	if err := fileaccess.ValidateAllowedPaths(evalEnvVarsSlice(s.FileReadPaths)); err != nil {
 		return &decode.ErrField{
 			Key:         "file_read_paths",
@@ -568,23 +578,9 @@ func (s *Settings) CheckValues() error {
 	}
 
 	// Apply the file_read_paths in effect, even if other settings are invalid, so services
-	// that read files are checked against them.
-	paths := s.DataFileReadPaths()
-	// Configured paths were already reported by SettingsBase.CheckValues, so only report
-	// the hard-default (env var) paths here.
-	if err := fileaccess.SetAllowedPaths(paths); err != nil && len(s.Data.FileReadPaths) == 0 {
-		errs = append(
-			errs,
-			&decode.ErrKeyField{
-				Key: "data",
-				Err: &decode.ErrField{
-					Key:         "file_read_paths",
-					Value:       fmt.Sprint(paths),
-					Description: err.Error(),
-				},
-			},
-		)
-	}
+	// that read files are checked against them. Any error was already reported - configured
+	// paths by SettingsBase.CheckValues, env var paths by MapEnvToStruct.
+	_ = fileaccess.SetAllowedPaths(s.DataFileReadPaths())
 
 	// Empty credentials let any request through the login they appear to guard.
 	if s.Web.BasicAuth != nil ||

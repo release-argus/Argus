@@ -418,6 +418,13 @@ func TestDataSettings_CheckValues(t *testing.T) {
 			paths:    []string{""},
 			errRegex: `^file_read_paths: "[^"]+" <invalid> .*must not contain an empty path.*$`,
 		},
+		{
+			// Else "${...}/" would allow "/".
+			name:     "set but empty env var",
+			env:      map[string]string{"ARGUS_TEST_EMPTY_FILE_READ_PATH": ""},
+			paths:    []string{"${ARGUS_TEST_EMPTY_FILE_READ_PATH}/"},
+			errRegex: `^file_read_paths: "[^"]+" <invalid> .*uses empty environment variables: ARGUS_TEST_EMPTY_FILE_READ_PATH.*$`,
+		},
 	}
 
 	for _, tc := range tests {
@@ -1712,17 +1719,16 @@ func TestSettings_CheckValues__appliesFileReadPaths(t *testing.T) {
 			wantAllowed: true,
 		},
 		{
-			name: "apply error",
-			// Invalid hard defaults, which MapEnvToStruct (not called here) rejects.
+			// MapEnvToStruct (not called here) reports invalid hard defaults, so they are
+			// neither reported again nor applied.
+			name: "invalid hard defaults",
 			settings: Settings{HardDefaults: SettingsBase{
 				Data: DataSettings{FileReadPaths: []string{filepath.Join(allowedDir, "missing")}},
 			}},
-			errRegex: test.TrimYAML(`
-				^data:
-				  file_read_paths: "\[[^]]*missing\]" <invalid> \(resolve .*\)$`),
+			errRegex: `^$`,
 		},
 		{
-			name: "apply error, and another setting invalid",
+			name: "invalid hard defaults, and another setting invalid",
 			settings: Settings{
 				SettingsBase: SettingsBase{Web: WebSettings{CertFile: "does_not_exist.pem"}},
 				HardDefaults: SettingsBase{
@@ -1731,9 +1737,7 @@ func TestSettings_CheckValues__appliesFileReadPaths(t *testing.T) {
 			},
 			errRegex: test.TrimYAML(`
 				^web:
-				  cert_file: [^\n]*no such file[^\n]*
-				data:
-				  file_read_paths: "\[[^]]*missing\]" <invalid> \(resolve .*\)$`),
+				  cert_file: [^\n]*no such file[^\n]*$`),
 		},
 		{
 			name: "another setting invalid",
