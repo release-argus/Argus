@@ -113,6 +113,9 @@ func Indentation(line string, indentSize uint8) string {
 	return line[:prefix]
 }
 
+// MaxQuotedLength is the most bytes of a value that an error message quotes.
+const MaxQuotedLength = 100
+
 // TruncateMessage shortens a message to maxLength and appends "..." if it exceeds the limit.
 func TruncateMessage(msg string, maxLength int) string {
 	if len(msg) > maxLength {

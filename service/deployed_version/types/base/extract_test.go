@@ -86,14 +86,14 @@ func TestExtractVersion(t *testing.T) {
 			name:     "match over the limit",
 			text:     strings.Repeat("1", MaxVersionLength+1),
 			regex:    `(?s).+`,
-			errRegex: `^regex .* gave a version over the 1024-byte limit on .*$`,
+			errRegex: `^regex .* returned a version over the 1024-byte limit on .*$`,
 		},
 		{
 			name:     "template over the limit",
 			text:     strings.Repeat("1", 64),
 			regex:    `(?s).+`,
 			template: strings.Repeat("$0", 20),
-			errRegex: `^regex .* gave a version over the 1024-byte limit on .*$`,
+			errRegex: `^regex .* returned a version over the 1024-byte limit on .*$`,
 		},
 	}
 
@@ -102,7 +102,6 @@ func TestExtractVersion(t *testing.T) {
 			t.Parallel()
 
 			got, err := extractVersion(tc.text, tc.regex, tc.template)
-
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {
 				t.Fatalf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
@@ -186,7 +185,6 @@ func TestLookup_ParseVersion(t *testing.T) {
 			l := &Lookup{Options: options}
 
 			got, err := l.ParseVersion(tc.text, tc.regex, tc.template, logx.LogFrom{})
-
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {
 				t.Fatalf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)

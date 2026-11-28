@@ -17,6 +17,7 @@
 package option
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -800,6 +801,11 @@ func TestOptions_VerifySemanticVersioning(t *testing.T) {
 			name:     "non-numeric version",
 			version:  "major.minor.patch",
 			errRegex: `^failed to convert "major.minor.patch" to a semantic version.*$`,
+		},
+		{
+			name:     "long version truncated",
+			version:  strings.Repeat("x", 200),
+			errRegex: `^failed to convert "x{100}\.\.\." to a semantic version.*$`,
 		},
 	}
 	options := testOptions(t)

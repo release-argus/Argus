@@ -169,7 +169,7 @@ func (o *Options) VerifySemanticVersioning(version string, logFrom logx.LogFrom)
 			"failed to convert %q to a semantic version. "+
 				"If all versions follow this format, consider adding url_commands to transform the version into the 'MAJOR.MINOR.PATCH' format (https://semver.org/). "+
 				"Alternatively, you can disable semantic versioning either globally with defaults.service.semantic_versioning or for this specific service using the options.semantic_versioning variable",
-			version,
+			util.TruncateMessage(version, util.MaxQuotedLength),
 		)
 		logx.Error(err, logFrom, true)
 		return nil, err

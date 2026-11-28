@@ -47,7 +47,6 @@ func (l *Lookup) ParseVersion(text, regex, template string, logFrom logx.LogFrom
 
 	if l.Options.GetSemanticVersioning() {
 		if _, err := l.Options.VerifySemanticVersioning(version, logFrom); err != nil {
-			logx.Warn(err, logFrom, true)
 			return "", err //nolint:wrapcheck
 		}
 	}
@@ -65,21 +64,21 @@ func extractVersion(text, regex, template string) (string, error) {
 	if len(matches) == 0 {
 		return "", fmt.Errorf(
 			"regex %q didn't return any matches on %q",
-			regex, util.TruncateMessage(text, 100),
+			regex, util.TruncateMessage(text, util.MaxQuotedLength),
 		)
 	}
 
 	version, err := util.RegexTemplateWithLimit(matches[0], template, MaxVersionLength)
 	if err != nil {
 		return "", fmt.Errorf(
-			"regex %q gave a version over the %d-byte limit on %q",
-			regex, MaxVersionLength, util.TruncateMessage(text, 100),
+			"regex %q returned a version over the %d-byte limit on %q",
+			regex, MaxVersionLength, util.TruncateMessage(text, util.MaxQuotedLength),
 		)
 	}
 	if strings.TrimSpace(version) == "" {
 		return "", fmt.Errorf(
 			"regex %q returned an empty version on %q",
-			regex, util.TruncateMessage(text, 100),
+			regex, util.TruncateMessage(text, util.MaxQuotedLength),
 		)
 	}
 	return version, nil
