@@ -18,6 +18,7 @@ package config
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -99,6 +100,31 @@ func TestConfig_CheckValues(t *testing.T) {
 		filepath.Join(t.TempDir(), "path2"),
 		filepath.Join(t.TempDir(), "longer", "path3"),
 	}
+	// fileLookupConfig returns a Config with a file deployed_version reading path, and
+	// file_read_paths allowing only allowedDir.
+	allowedDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(allowedDir, "VERSION"), []byte("1.2.3"), 0o600); err != nil {
+		t.Fatalf("os.WriteFile() failed: %v", err)
+	}
+	fileLookupConfig := func(path string) *Config {
+		cfg := testVerify(t)
+		cfg.Settings.Data.FileReadPaths = []string{allowedDir}
+		cfg.Service["fileService"] = test.Must(t, func() (*service.Service, error) {
+			return service.DecodeService(
+				"yaml", []byte(test.TrimYAML(`
+					latest_version:
+						type: github
+						url: `+test.ArgusGitHubRepo+`
+					deployed_version:
+						type: file
+						path: `+path+`
+				`)),
+				"fileService",
+				svcCfg, notifyCfg, whCfg,
+			)
+		})
+		return cfg
+	}
 
 	tests := []struct {
 		name     string
@@ -141,6 +167,22 @@ func TestConfig_CheckValues(t *testing.T) {
 			errRegex: fmt.Sprintf(
 				"(?s)^settings:\n  data:\n    file_read_paths: %s <invalid> .*resolve .*path1.*$",
 				regexp.QuoteMeta(fmt.Sprintf("%q", fmt.Sprint(fileReadPaths))),
+			),
+		},
+		{
+			name:     "file deployed_version within file_read_paths",
+			cfg:      fileLookupConfig(filepath.Join(allowedDir, "VERSION")),
+			ok:       true,
+			errRegex: `^$`,
+		},
+		{
+			name: "file deployed_version outside file_read_paths",
+			cfg:  fileLookupConfig(filepath.Join(t.TempDir(), "VERSION")),
+			errRegex: test.TrimYAML(`
+				^service:
+					fileService:
+						deployed_version:
+							path: .* \(file path is outside configured settings\.data\.file_read_paths\)\s*$`,
 			),
 		},
 		{
