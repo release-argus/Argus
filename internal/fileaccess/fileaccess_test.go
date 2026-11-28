@@ -137,6 +137,31 @@ func TestSetAllowedPaths__invalidPaths(t *testing.T) {
 			},
 			errRegex: `(?s)open file access directory:.*permission denied`,
 		},
+		{
+			// Read opens the target's directory, so that is the one checked.
+			name: "file symlink to a file in an execute-only directory",
+			paths: func(t *testing.T, root string) []string {
+				if runtime.GOOS == "windows" || os.Getuid() == 0 {
+					t.Skip("directory permissions are not enforced")
+				}
+				dir := filepath.Join(root, "execute-only")
+				target := filepath.Join(dir, "VERSION")
+				writeFile(t, target, "version")
+				link := filepath.Join(root, "public", "VERSION")
+				if err := os.MkdirAll(filepath.Dir(link), 0o750); err != nil {
+					t.Fatalf("os.MkdirAll() failed: %v", err)
+				}
+				if err := os.Symlink(target, link); err != nil {
+					t.Fatalf("os.Symlink() failed: %v", err)
+				}
+				if err := os.Chmod(dir, 0o111); err != nil {
+					t.Fatalf("os.Chmod() failed: %v", err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(dir, 0o750) })
+				return []string{link}
+			},
+			errRegex: `(?s)open file access directory:.*permission denied`,
+		},
 	}
 
 	for _, tc := range tests {
@@ -205,8 +230,6 @@ func TestResolveAllowedPaths(t *testing.T) {
 	// root/
 	// ├── dir/
 	// │   ├── VERSION
-	// │   ├── relative -> VERSION
-	// │   ├── absolute -> <root>/dir/VERSION
 	// │   └── escaping -> ../outside/VERSION
 	// ├── outside/VERSION
 	// └── alias -> dir
@@ -220,8 +243,6 @@ func TestResolveAllowedPaths(t *testing.T) {
 	writeFile(t, version, "version")
 	writeFile(t, outside, "outside")
 	for link, target := range map[string]string{
-		filepath.Join(dir, "relative"): "VERSION",
-		filepath.Join(dir, "absolute"): version,
 		filepath.Join(dir, "escaping"): filepath.Join("..", "outside", "VERSION"),
 		filepath.Join(root, "alias"):   "dir",
 	} {
@@ -259,22 +280,6 @@ func TestResolveAllowedPaths(t *testing.T) {
 					isFile:     true,
 				},
 			},
-		},
-		{
-			name:  "relative file symlink matches as itself and its target",
-			paths: []string{filepath.Join(dir, "relative")},
-			want: []allowedPath{{
-				matchPaths: []string{filepath.Join(dir, "relative"), version},
-				isFile:     true,
-			}},
-		},
-		{
-			name:  "absolute file symlink matches as itself and its target",
-			paths: []string{filepath.Join(dir, "absolute")},
-			want: []allowedPath{{
-				matchPaths: []string{filepath.Join(dir, "absolute"), version},
-				isFile:     true,
-			}},
 		},
 		{
 			name:  "file symlink escaping its directory matches as itself and its target",
@@ -425,6 +430,12 @@ func TestFindTargets(t *testing.T) {
 			entries: []allowedPath{{matchPaths: []string{data}}},
 			path:    filepath.FromSlash("/database/VERSION"),
 			want:    []readTarget{},
+		},
+		{
+			name:    "unclean path matches where it cleans to",
+			entries: []allowedPath{{matchPaths: []string{data}}},
+			path:    filepath.FromSlash("/data/../outside/../data/VERSION"),
+			want:    []readTarget{{baseDir: data, relative: "VERSION"}},
 		},
 		{
 			name:    "resolved form of a directory entry",

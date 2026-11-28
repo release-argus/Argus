@@ -28,6 +28,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"syscall"
+
+	"github.com/release-argus/Argus/internal/readlimit"
 )
 
 // maxFileSize is the largest file, in bytes, that [Read] returns.
@@ -61,11 +63,16 @@ func (e allowedPath) fileTarget(path string) readTarget {
 		current, err := filepath.EvalSymlinks(configured)
 		if dirErr == nil && err == nil {
 			if relative, ok := relativeWithin(realDir, current); ok {
-				return readTarget{baseDir: dir, relative: relative, rank: math.MaxInt}
+				return readTarget{baseDir: dir, relative: relative, rank: math.MaxInt, fileEntry: true}
 			}
 		}
 	}
-	return readTarget{baseDir: filepath.Dir(path), relative: filepath.Base(path), rank: math.MaxInt}
+	return readTarget{
+		baseDir:   filepath.Dir(path),
+		relative:  filepath.Base(path),
+		rank:      math.MaxInt,
+		fileEntry: true,
+	}
 }
 
 // readTarget is a location that [Read] may read a path from.
@@ -73,6 +80,8 @@ type readTarget struct {
 	baseDir, relative string
 	// rank orders the targets of a path, most specific (highest) first.
 	rank int
+	// fileEntry is whether a configured file entry, which names the path exactly, gave this target.
+	fileEntry bool
 }
 
 // configuredPaths holds the active configuration, or nil until one is set.
@@ -263,7 +272,7 @@ func Read(path string) ([]byte, error) {
 // isFileEntry reports whether targets include a configured file entry, which names the path
 // exactly, so the caller can't vary it.
 func isFileEntry(targets []readTarget) bool {
-	return slices.ContainsFunc(targets, func(target readTarget) bool { return target.rank == math.MaxInt })
+	return slices.ContainsFunc(targets, func(target readTarget) bool { return target.fileEntry })
 }
 
 // resolvesWithinAllowed reports whether path, which does not fully resolve, lies within the
@@ -333,12 +342,12 @@ func readOpenedFile(file openedFile) ([]byte, error) {
 		return nil, err
 	}
 
-	data, err := io.ReadAll(io.LimitReader(file, maxFileSize+1))
+	data, err := readlimit.ReadAll(file, maxFileSize)
 	if err != nil {
+		if errors.Is(err, readlimit.ErrTooLarge) {
+			return nil, errTooLarge
+		}
 		return nil, fmt.Errorf("read file: %w", withoutPath(err))
-	}
-	if len(data) > maxFileSize {
-		return nil, errTooLarge
 	}
 	return data, nil
 }

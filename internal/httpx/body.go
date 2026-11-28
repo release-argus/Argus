@@ -16,12 +16,15 @@
 package httpx
 
 import (
+	"errors"
 	"fmt"
 	"io"
+
+	"github.com/release-argus/Argus/internal/readlimit"
 )
 
 // MaxBodyBytes bounds a response body read into memory.
-const MaxBodyBytes = 50 << 20
+const MaxBodyBytes = 50 << 20 // 50MiB.
 
 // ReadBody returns the bytes of body, up to [MaxBodyBytes].
 //
@@ -29,17 +32,13 @@ const MaxBodyBytes = 50 << 20
 // surface as a parse failure that says nothing about the size. Closing body is left
 // to the caller.
 func ReadBody(body io.Reader) ([]byte, error) {
-	read, err := io.ReadAll(io.LimitReader(body, MaxBodyBytes+1))
-	if err != nil {
-		return nil, err //nolint:wrapcheck
-	}
-
-	if len(read) > MaxBodyBytes {
+	read, err := readlimit.ReadAll(body, MaxBodyBytes)
+	if errors.Is(err, readlimit.ErrTooLarge) {
 		return nil, fmt.Errorf(
 			"response body is larger than the %d MiB limit",
 			MaxBodyBytes>>20,
 		)
 	}
 
-	return read, nil
+	return read, err //nolint:wrapcheck
 }
