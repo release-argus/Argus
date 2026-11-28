@@ -16,9 +16,11 @@
 package base
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/util"
@@ -37,6 +39,12 @@ func (l *Lookup) ParseVersion(text, regex, template string, logFrom logx.LogFrom
 		}
 	}
 
+	if !utf8.ValidString(version) {
+		err := errors.New("version is not valid UTF-8")
+		logx.Warn(err, logFrom, true)
+		return "", err
+	}
+
 	if l.Options.GetSemanticVersioning() {
 		if _, err := l.Options.VerifySemanticVersioning(version, logFrom); err != nil {
 			logx.Warn(err, logFrom, true)
@@ -50,7 +58,8 @@ func (l *Lookup) ParseVersion(text, regex, template string, logFrom logx.LogFrom
 // extractVersion returns the version from text using regex and template.
 //
 // The first match of regex is formatted with template (see [util.RegexTemplate]).
-// An error is returned if regex doesn't match, or gives a blank version.
+// An error is returned if regex doesn't match, or gives a blank version or one over
+// [MaxVersionLength].
 func extractVersion(text, regex, template string) (string, error) {
 	matches := regexp.MustCompile(regex).FindAllStringSubmatch(text, 1)
 	if len(matches) == 0 {
@@ -60,7 +69,13 @@ func extractVersion(text, regex, template string) (string, error) {
 		)
 	}
 
-	version := util.RegexTemplate(matches[0], template)
+	version, err := util.RegexTemplateWithLimit(matches[0], template, MaxVersionLength)
+	if err != nil {
+		return "", fmt.Errorf(
+			"regex %q gave a version over the %d-byte limit on %q",
+			regex, MaxVersionLength, util.TruncateMessage(text, 100),
+		)
+	}
 	if strings.TrimSpace(version) == "" {
 		return "", fmt.Errorf(
 			"regex %q returned an empty version on %q",

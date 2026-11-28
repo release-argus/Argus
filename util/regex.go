@@ -16,9 +16,10 @@
 package util
 
 import (
-	"fmt"
+	"errors"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	serviceinfo "github.com/release-argus/Argus/service/status/info"
@@ -37,18 +38,45 @@ func RegexCheckWithVersion(re, text, version string) bool {
 
 // RegexTemplate substitutes $N placeholders in template with regex capture groups.
 func RegexTemplate(regexMatches []string, template string) string {
+	result, _ := RegexTemplateWithLimit(regexMatches, template, 0)
+	return result
+}
+
+// errTemplateTooLong is returned by [RegexTemplateWithLimit] when the result would exceed its limit.
+var errTemplateTooLong = errors.New("templated result too long")
+
+// RegexTemplateWithLimit is [RegexTemplate], returning [errTemplateTooLong] when the result is
+// over limit bytes (0 for no limit).
+//
+// It may reject a result that would only fit after a later group's substitution.
+func RegexTemplateWithLimit(regexMatches []string, template string, limit int) (string, error) {
 	// No template, return the text at the last index.
 	if template == "" {
-		return regexMatches[len(regexMatches)-1]
+		result := regexMatches[len(regexMatches)-1]
+		if limit > 0 && len(result) > limit {
+			return "", errTemplateTooLong
+		}
+		return result, nil
 	}
 
 	// Replace placeholders with matched groups in reverse order
 	// (to prevent replacing '$10' with '$1').
 	result := template
 	for i, regexMatch := range slices.Backward(regexMatches) {
-		placeholder := fmt.Sprintf("$%d", i)
+		placeholder := "$" + strconv.Itoa(i)
+		if limit > 0 {
+			count := strings.Count(result, placeholder)
+			// Allow for potential shrinkage from outstanding placeholders.
+			if count > 0 &&
+				len(result)+count*(len(regexMatch)-len(placeholder)) > limit+len(template) {
+				return "", errTemplateTooLong
+			}
+		}
 		result = strings.ReplaceAll(result, placeholder, regexMatch)
 	}
+	if limit > 0 && len(result) > limit {
+		return "", errTemplateTooLong
+	}
 
-	return result
+	return result, nil
 }

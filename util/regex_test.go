@@ -17,6 +17,7 @@
 package util
 
 import (
+	"errors"
 	"regexp"
 	"testing"
 )
@@ -83,6 +84,100 @@ func TestRegexCheckWithVersion(t *testing.T) {
 
 			if got != tc.match {
 				t.Errorf("mismatch\ngot:  %t\nwant: %t", got, tc.match)
+			}
+		})
+	}
+}
+
+func TestRegexTemplateWithLimit(t *testing.T) {
+	tests := []struct {
+		name         string
+		regexMatches []string
+		template     string
+		limit        int
+		want         string
+		wantErr      error
+	}{
+		{
+			name:         "within the limit",
+			regexMatches: []string{"v1-2-3", "1", "2", "3"},
+			template:     "$1.$2.$3",
+			limit:        8,
+			want:         "1.2.3",
+		},
+		{
+			name:         "no limit",
+			regexMatches: []string{"abc", "abc"},
+			template:     "$1$1$1",
+			want:         "abcabcabc",
+		},
+		{
+			name:         "result over the limit",
+			regexMatches: []string{"abc", "abc"},
+			template:     "$1$1$1",
+			limit:        8,
+			wantErr:      errTemplateTooLong,
+		},
+		{
+			name:         "template over the limit",
+			regexMatches: []string{"a", "a"},
+			template:     "x$1xxxxxxxx",
+			limit:        8,
+			wantErr:      errTemplateTooLong,
+		},
+		{
+			name:         "result at the limit, built through a longer one",
+			regexMatches: []string{"abcdefgh", "", "abcdefgh"},
+			template:     "$1$2", // $2 first gives "$1abcdefgh", over the limit until $1 empties.
+			limit:        8,
+			want:         "abcdefgh",
+		},
+		{
+			name:         "template over the limit, its placeholders replaced by an empty group",
+			regexMatches: []string{"a", ""},
+			template:     "$1$1$1$1$1",
+			limit:        8,
+			want:         "",
+		},
+		{
+			name:         "no template, last group at the limit",
+			regexMatches: []string{"abcdefgh", "abcdefgh"},
+			limit:        8,
+			want:         "abcdefgh",
+		},
+		{
+			name:         "no template, last group over the limit",
+			regexMatches: []string{"abcdefgh", "abcdefghi"},
+			limit:        8,
+			wantErr:      errTemplateTooLong,
+		},
+		{
+			name:         "group of placeholders, expanding to exactly the limit plus the template",
+			regexMatches: []string{"", "", "$1$1$1$1$1"},
+			template:     "$2",
+			limit:        8,
+			want:         "",
+		},
+		{
+			name:         "group of placeholders, expanding past the limit plus the template",
+			regexMatches: []string{"", "", "$1$1$1$1$1"},
+			// $2$2 expands to 20 bytes of $1s before $1 empties them, over 8 plus the template's 4.
+			template: "$2$2",
+			limit:    8,
+			wantErr:  errTemplateTooLong,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := RegexTemplateWithLimit(tc.regexMatches, tc.template, tc.limit)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("error type mismatch\ngot:  %v\nwant: %v", err, tc.wantErr)
+			}
+			if got != tc.want {
+				t.Errorf("result mismatch\ngot:  %q\nwant: %q", got, tc.want)
 			}
 		})
 	}

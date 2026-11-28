@@ -17,6 +17,7 @@
 package base
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/release-argus/Argus/internal/logx"
@@ -80,6 +81,19 @@ func TestExtractVersion(t *testing.T) {
 			regex:    `v([0-9])`,
 			template: " ",
 			errRegex: `^regex .* returned an empty version on "v1"$`,
+		},
+		{
+			name:     "match over the limit",
+			text:     strings.Repeat("1", MaxVersionLength+1),
+			regex:    `(?s).+`,
+			errRegex: `^regex .* gave a version over the 1024-byte limit on .*$`,
+		},
+		{
+			name:     "template over the limit",
+			text:     strings.Repeat("1", 64),
+			regex:    `(?s).+`,
+			template: strings.Repeat("$0", 20),
+			errRegex: `^regex .* gave a version over the 1024-byte limit on .*$`,
 		},
 	}
 
@@ -155,6 +169,11 @@ func TestLookup_ParseVersion(t *testing.T) {
 			text:     "1_2_3",
 			want:     "1_2_3",
 			errRegex: `^$`,
+		},
+		{
+			name:     "invalid UTF-8",
+			text:     "1.2.\xff",
+			errRegex: `^version is not valid UTF-8$`,
 		},
 	}
 
