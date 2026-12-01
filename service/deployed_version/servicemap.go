@@ -24,17 +24,17 @@ import (
 
 // PossibleTypes for the deployed_version Lookup.
 var PossibleTypes = []string{
+	dvfile.Type,
 	dvmanual.Type,
 	dvweb.Type,
-	dvfile.Type,
 }
 
 // ServiceMap maps a service type to a Lookup constructor.
 var ServiceMap = map[string]func() Lookup{
 	dvfile.Type:   func() Lookup { return &dvfile.Lookup{} },
+	dvmanual.Type: func() Lookup { return &dvmanual.Lookup{} },
 	dvweb.Type:    func() Lookup { return &dvweb.Lookup{} },
 	"web":         func() Lookup { return &dvweb.Lookup{} },
-	dvmanual.Type: func() Lookup { return &dvmanual.Lookup{} },
 }
 
 // ServiceMapInheritable is [ServiceMap] wrapped for polymorphic inheritance decoding.

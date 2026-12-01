@@ -25,6 +25,7 @@ import (
 	dbtype "github.com/release-argus/Argus/db/types"
 	"github.com/release-argus/Argus/internal/fileaccess"
 	"github.com/release-argus/Argus/internal/logx"
+	"github.com/release-argus/Argus/internal/test"
 	logtest "github.com/release-argus/Argus/internal/test/log"
 	"github.com/release-argus/Argus/service/dashboard"
 	"github.com/release-argus/Argus/service/deployed_version/types/base"
@@ -33,9 +34,7 @@ import (
 	"github.com/release-argus/Argus/service/status"
 )
 
-// allowedDir is the single file_read_paths entry for the package's tests.
-// The allowed paths are process-wide, so every test writes beneath this
-// directory rather than setting its own, which lets tests run in parallel.
+// allowedDir is the package's only file_read_paths entry, shared so tests can run in parallel.
 var allowedDir string
 
 func TestMain(m *testing.M) {
@@ -61,22 +60,6 @@ func TestMain(m *testing.M) {
 	}
 
 	os.Exit(exitCode)
-}
-
-// writeVersionFile writes content to a file beneath [allowedDir], and returns its path.
-func writeVersionFile(t *testing.T, content string) string {
-	t.Helper()
-
-	dir, err := os.MkdirTemp(allowedDir, "")
-	if err != nil {
-		t.Fatalf("os.MkdirTemp() failed: %v", err)
-	}
-	path := filepath.Join(dir, "VERSION")
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatalf("os.WriteFile() failed: %v", err)
-	}
-
-	return path
 }
 
 func testLookup(t *testing.T, content string) *Lookup {
@@ -110,8 +93,15 @@ func testLookup(t *testing.T, content string) *Lookup {
 		svcDashboard,
 	)
 
+	dir, err := os.MkdirTemp(allowedDir, "")
+	if err != nil {
+		t.Fatalf("os.MkdirTemp() failed: %v", err)
+	}
+	path := filepath.Join(dir, "VERSION")
+	test.WriteFile(t, path, content)
+
 	lookup, err := Decode(
-		"yaml", []byte("path: "+writeVersionFile(t, content)),
+		"yaml", []byte("path: "+path),
 		options,
 		svcStatus,
 		dvCfg,

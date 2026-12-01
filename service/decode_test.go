@@ -868,7 +868,7 @@ func TestDecodeService(t *testing.T) {
 			errRegex: test.TrimYAML(`
 				^"__name__":
 					deployed_version:
-						type: "unsupported" <invalid> .*\['manual', 'url', 'file'\].*$`,
+						type: "unsupported" <invalid> .*\['file', 'manual', 'url'\].*$`,
 			),
 		},
 		{
@@ -883,7 +883,7 @@ func TestDecodeService(t *testing.T) {
 			errRegex: test.TrimYAML(`
 				^"__name__":
 					deployed_version:
-						type: <required> .*\['manual', 'url', 'file'\].*$`,
+						type: <required> .*\['file', 'manual', 'url'\].*$`,
 			),
 		},
 		{

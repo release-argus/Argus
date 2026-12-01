@@ -19,7 +19,6 @@ import (
 	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/service/deployed_version/types/base"
 	"github.com/release-argus/Argus/service/status"
-	"github.com/release-argus/Argus/util"
 )
 
 // Type is the lookup type identifier for file-based deployed version lookups.
@@ -29,7 +28,7 @@ var Type = "file"
 type Lookup struct {
 	base.Lookup `json:",embed" yaml:",inline"`
 
-	Path          string `json:"path,omitzero" yaml:"path,omitzero"`                     // Absolute path to a file allowed by settings.data.file_read_paths.
+	Path          string `json:"path,omitzero" yaml:"path,omitzero"`                     // REQUIRED: absolute path to a file allowed by settings.data.file_read_paths.
 	Regex         string `json:"regex,omitzero" yaml:"regex,omitzero"`                   // OPTIONAL: regex to extract the version.
 	RegexTemplate string `json:"regex_template,omitzero" yaml:"regex_template,omitzero"` // OPTIONAL: template to apply to the RegEx match.
 }
@@ -51,14 +50,4 @@ func (l *Lookup) Copy(svcStatus *status.Status) base.Interface {
 // String returns a string representation of the receiver.
 func (l *Lookup) String(prefix string) string {
 	return decode.ToYAMLString(l, prefix)
-}
-
-// GetType returns the type of the receiver.
-func (l *Lookup) GetType() string {
-	return Type
-}
-
-// path returns the file path to read, with any environment variables evaluated.
-func (l *Lookup) path() string {
-	return util.EvalEnvVars(l.Path)
 }

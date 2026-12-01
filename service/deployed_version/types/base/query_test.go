@@ -19,6 +19,7 @@ package base
 
 import (
 	"testing"
+	"time"
 
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/service/dashboard"
@@ -161,8 +162,28 @@ func (l *queryCounter) Query(bool, logx.LogFrom) error {
 	return nil
 }
 
+// trackWithin runs Track(l), failing if it doesn't return within 10s.
+func trackWithin(t *testing.T, l Interface) {
+	t.Helper()
+
+	done := make(chan struct{})
+	go func() {
+		Track(l)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Track() didn't return within 10s")
+	}
+}
+
 func TestTrack(t *testing.T) {
-	options, err := opt.Decode("yaml", []byte("interval: 1ms"), opttest.PlainDefaultsConfig())
+	interval := 10 * time.Millisecond
+	options, err := opt.Decode(
+		"yaml", []byte("interval: "+interval.String()),
+		opttest.PlainDefaultsConfig(),
+	)
 	if err != nil {
 		t.Fatalf("opt.Decode() failed: %v", err)
 	}
@@ -171,10 +192,15 @@ func TestTrack(t *testing.T) {
 		deleteAfter: 3,
 	}
 
-	Track(lookup)
+	start := time.Now()
+	trackWithin(t, lookup)
+	elapsed := time.Since(start)
 
 	if got, want := lookup.queries, 3; got != want {
-		t.Errorf("query count mismatch\ngot:  %d\nwant: %d", got, want)
+		t.Errorf("queryCounter.queries mismatch\ngot:  %d\nwant: %d", got, want)
+	}
+	if want := 3 * interval; elapsed < want {
+		t.Errorf("elapsed time mismatch\ngot:  %s\nwant: >= %s", elapsed, want)
 	}
 }
 
@@ -182,9 +208,9 @@ func TestTrack__deleting(t *testing.T) {
 	lookup := &queryCounter{lookupImpl: lookupImpl{Lookup: Lookup{Status: &status.Status{}}}}
 	lookup.Status.SetDeleting()
 
-	Track(lookup)
+	trackWithin(t, lookup)
 
 	if got, want := lookup.queries, 0; got != want {
-		t.Errorf("query count mismatch\ngot:  %d\nwant: %d", got, want)
+		t.Errorf("queryCounter.queries mismatch\ngot:  %d\nwant: %d", got, want)
 	}
 }
