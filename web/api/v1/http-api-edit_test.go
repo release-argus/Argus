@@ -1453,6 +1453,7 @@ func TestHTTP_ServiceEdit__create(t *testing.T) {
 	file := t.Name() + ".yml"
 	api := testAPI(t, file)
 	apiMu := sync.RWMutex{}
+	allowedFile, outsideFile := testFileReadPaths(t)
 
 	tests := []struct {
 		name      string
@@ -1673,6 +1674,53 @@ func TestHTTP_ServiceEdit__create(t *testing.T) {
 			},
 		},
 		{
+			name: "dv-file",
+			payload: test.TrimJSON(`{
+				"id": "__name__-new",
+				"options": {
+					"semantic_versioning": true
+				},
+				"deployed_version": {
+					"type": "file",
+					"path": "` + allowedFile + `",
+					"regex": "([0-9]+)\\.([0-9]+)\\.([0-9]+)",
+					"regex_template": "$3.$2.$1"
+				}
+			}`),
+			serviceID: "__name__-new",
+			wants: wants{
+				statusCode:           http.StatusOK,
+				bodyRegex:            `{"message":"created service[^}]+"}`,
+				latestVersionRegex:   `^$`,
+				deployedVersionRegex: `^3\.2\.1$`,
+				serviceYAML: test.TrimYAML(`
+					options:
+						semantic_versioning: true
+					deployed_version:
+						type: file
+						path: ` + allowedFile + `
+						regex: '([0-9]+)\.([0-9]+)\.([0-9]+)'
+						regex_template: $3.$2.$1
+				`),
+			},
+		},
+		{
+			name: "dv-file/outside file_read_paths",
+			payload: test.TrimJSON(`{
+				"id": "__name__-new",
+				"deployed_version": {
+					"type": "file",
+					"path": "` + outsideFile + `"
+				}
+			}`),
+			wants: wants{
+				statusCode: http.StatusBadRequest,
+				bodyRegex: `` +
+					`^{"message":"create .* failed:\\n` +
+					`.*file path is outside configured settings\.data\.file_read_paths.*"}$`,
+			},
+		},
+		{
 			name: "ID already taken",
 			payload: test.TrimJSON(`{
 					"id": "__name__",
@@ -1849,6 +1897,7 @@ func TestHTTP_ServiceEdit__edit(t *testing.T) {
 	file := t.Name() + ".yml"
 	api := testAPI(t, file)
 	apiMu := sync.RWMutex{}
+	allowedFile, outsideFile := testFileReadPaths(t)
 
 	tests := []struct {
 		name    string
@@ -2006,6 +2055,92 @@ func TestHTTP_ServiceEdit__edit(t *testing.T) {
 						allow_invalid_certs: true
 						regex: v?([0-9.]+)
 				`),
+			},
+		},
+		{
+			name: "dv type url to file",
+			svc:  testService(t, "dv type url to file", "url", "url", false),
+			payload: `
+				{
+					"id": "__name__",
+					"deployed_version": {
+						"type": "file",
+						"path": "` + allowedFile + `",
+						"url": null,
+						"method": null
+					}
+				}`,
+			wants: wants{
+				statusCode:           http.StatusOK,
+				bodyRegex:            `{"message":"edited service[^}]+"}`,
+				latestVersionRegex:   `^$`,
+				deployedVersionRegex: `^1\.2\.3$`,
+				serviceYAML: test.TrimYAML(`
+					deployed_version:
+						type: file
+						path: ` + allowedFile + `
+				`),
+			},
+		},
+		{
+			name: "dv type file to url",
+			svc: test.Must(t, func() (*service.Service, error) {
+				return service.DecodeService(
+					"yaml", []byte(test.TrimYAML(`
+						options:
+							active: false
+						latest_version:
+							type: github
+							url: "`+test.ArgusGitHubRepo+`"
+						deployed_version:
+							type: file
+							path: `+allowedFile+`
+					`)),
+					"dv type file to url",
+					svcCfg, notifyCfg, whCfg,
+				)
+			}),
+			payload: `
+				{
+					"id": "__name__",
+					"deployed_version": {
+						"type": "url",
+						"url":  "` + test.LookupBare.URLInvalid + `/v1.2.4",
+						"allow_invalid_certs": true,
+						"regex": "v?([0-9.]+)",
+						"path": null
+					}
+				}`,
+			wants: wants{
+				statusCode:           http.StatusOK,
+				bodyRegex:            `{"message":"edited service[^}]+"}`,
+				latestVersionRegex:   `^$`,
+				deployedVersionRegex: `^1\.2\.4$`,
+				serviceYAML: test.TrimYAML(`
+					deployed_version:
+						type: url
+						url: ` + test.LookupBare.URLInvalid + `/v1.2.4
+						allow_invalid_certs: true
+						regex: v?([0-9.]+)
+				`),
+			},
+		},
+		{
+			name: "dv file outside file_read_paths",
+			svc:  testService(t, "dv file outside file_read_paths", "url", "url", false),
+			payload: `
+				{
+					"id": "__name__",
+					"deployed_version": {
+						"type": "file",
+						"path": "` + outsideFile + `"
+					}
+				}`,
+			wants: wants{
+				statusCode: http.StatusBadRequest,
+				bodyRegex: `` +
+					`^{"message":"edit .* failed:\\n` +
+					`.*file path is outside configured settings\.data\.file_read_paths.*"}$`,
 			},
 		},
 		{
