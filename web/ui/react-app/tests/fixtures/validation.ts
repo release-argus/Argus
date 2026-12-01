@@ -112,10 +112,14 @@ export const addNotify = async (
  *
  * @param section - The accordion section to search within.
  * @param label - The field label, e.g. 'Host'.
+ * @param options.exact - Whether the name must match `label` exactly.
  * @returns The textbox locator.
  */
-export const valueInputFor = (section: Locator, label: string) =>
-	section.getByRole('textbox', { name: `Value field for ${label}` });
+export const valueInputFor = (
+	section: Locator,
+	label: string,
+	{ exact }: { exact?: boolean } = {},
+) => section.getByRole('textbox', { exact, name: `Value field for ${label}` });
 
 /**
  * The "Select option for <label>" combobox within `section` (the input of a
@@ -127,6 +131,24 @@ export const valueInputFor = (section: Locator, label: string) =>
  */
 export const selectInputFor = (section: Locator, label: string) =>
 	section.getByRole('combobox', { name: `Select option for ${label}` });
+
+/**
+ * Selects `type` in a lookup section's Type select.
+ *
+ * @param dialog - The modal dialog, which holds the select and its options.
+ * @param field - The lookup whose type to select.
+ * @param type - The type to select.
+ */
+export const selectLookupType = async (
+	dialog: Locator,
+	field: 'deployed_version' | 'latest_version',
+	type: string,
+) => {
+	await dialog.locator(`#${field}\\.type`).click();
+	await dialog
+		.getByRole('option', { name: new RegExp(`^${type}$`, 'i') })
+		.click();
+};
 
 /**
  * Enters `value` in a creatable select and selects the first value now filtered.

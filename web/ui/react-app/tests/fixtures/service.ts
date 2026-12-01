@@ -7,7 +7,13 @@ import {
 	waitForDeployedVersionRefresh,
 } from './dashboard';
 import { bareEndpoint } from './test-endpoints';
-import { openSection, selectInputFor, selectOrCreate } from './validation';
+import {
+	openSection,
+	selectInputFor,
+	selectLookupType,
+	selectOrCreate,
+	valueInputFor,
+} from './validation';
 
 export type KeyVal = { key: string; value: string };
 
@@ -263,10 +269,7 @@ const fillLatestVersion = async (
 		.locator('[data-slot="accordion-item"]', { hasText: 'Latest Version' })
 		.first();
 
-	await section.locator('#latest_version\\.type').click();
-	await dialog
-		.getByRole('option', { name: new RegExp(`^${type}$`, 'i') })
-		.click();
+	await selectLookupType(dialog, 'latest_version', type);
 
 	if (type === 'forgejo' || type === 'github') {
 		await section
@@ -335,8 +338,7 @@ const fillDeployedVersion = async (
 		.locator('[data-slot="accordion-item"]', { hasText: 'Deployed Version' })
 		.first();
 
-	await section.locator('#deployed_version\\.type').click();
-	await dialog.getByRole('option', { name: options.type }).click();
+	await selectLookupType(dialog, 'deployed_version', options.type);
 
 	if (options.type === 'manual') {
 		await section
@@ -346,17 +348,13 @@ const fillDeployedVersion = async (
 	}
 
 	if (options.type === 'file') {
-		await section
-			.locator('input[name="deployed_version.path"]')
-			.fill(options.path);
-		await section
-			.locator('input[name="deployed_version.regex"]')
-			.fill(options.regex);
+		await valueInputFor(section, 'Path', { exact: true }).fill(options.path);
+		await valueInputFor(section, 'RegEx', { exact: true }).fill(options.regex);
 		if (options.regexTemplate) {
 			await section.locator('#deployed_version\\.template_toggle').click();
-			await section
-				.locator('input[name="deployed_version.regex_template"]')
-				.fill(options.regexTemplate);
+			await valueInputFor(section, 'RegEx Template', { exact: true }).fill(
+				options.regexTemplate,
+			);
 		}
 		return;
 	}

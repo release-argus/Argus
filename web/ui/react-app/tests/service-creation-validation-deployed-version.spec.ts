@@ -7,6 +7,9 @@ import {
 	fieldOf,
 	openCreateServiceModal,
 	openSection,
+	runValidations,
+	selectLookupType,
+	valueInputFor,
 } from './fixtures/validation';
 
 test.describe('Service creation modal - field validation', () => {
@@ -25,8 +28,7 @@ test.describe('Service creation modal - field validation', () => {
 			const dialog = await openCreateServiceModal(page);
 			const section = await openSection(dialog, 'Deployed Version');
 
-			await section.locator('#deployed_version\\.type').click();
-			await dialog.getByRole('option', { name: /^url$/i }).click();
+			await selectLookupType(dialog, 'deployed_version', 'url');
 
 			const urlInput = section.getByRole('textbox', {
 				name: /^Value field for URL$/i,
@@ -52,7 +54,7 @@ test.describe('Service creation modal - field validation', () => {
 			);
 		});
 
-		test('type=file - path is optional but must be absolute if set, and optional regex is validated', async ({
+		test('type=file - path and regex are validated', async ({
 			page,
 		}, testInfo) => {
 			const shot = screenshotsUnder(
@@ -63,51 +65,37 @@ test.describe('Service creation modal - field validation', () => {
 			const dialog = await openCreateServiceModal(page);
 			const section = await openSection(dialog, 'Deployed Version');
 
-			await section.locator('#deployed_version\\.type').click();
-			await dialog.getByRole('option', { name: /^file$/i }).click();
+			await selectLookupType(dialog, 'deployed_version', 'file');
 
 			// Each valid value follows an error, so the check waits on its revalidation.
-			const pathInput = section.locator('input[name="deployed_version.path"]');
-			const pathMustBeAbsolute = (name: string) =>
-				expectError(
-					pathInput,
-					'relative/VERSION',
-					'Must be an absolute path.',
-					shot,
-					name,
-				);
-			await pathMustBeAbsolute('01-file-path-must-be-absolute');
-			await expectValid(pathInput, '', shot, '02-file-path-empty-ok');
-			await pathMustBeAbsolute('03-file-path-must-be-absolute');
-			await expectValid(
-				pathInput,
-				'/path/to/allowed/files/VERSION',
-				shot,
-				'04-file-path-valid',
-			);
-			await pathMustBeAbsolute('05-file-path-must-be-absolute');
-			await expectValid(
-				pathInput,
-				// biome-ignore lint/suspicious/noTemplateCurlyInString: literal env var reference.
-				'${APP_DIR}/VERSION',
-				shot,
-				'06-file-path-env-var-valid',
-			);
-
-			const regexInput = section.locator(
-				'input[name="deployed_version.regex"]',
-			);
-			const regexInvalid = (name: string) =>
-				expectError(regexInput, '(', 'Invalid regular expression.', shot, name);
-			await regexInvalid('07-file-regex-invalid');
-			await expectValid(regexInput, '', shot, '08-file-regex-optional');
-			await regexInvalid('09-file-regex-invalid');
-			await expectValid(
-				regexInput,
-				'.*',
-				shot,
-				'10-file-regex-without-capture',
-			);
+			const badPath = {
+				bad: 'relative/VERSION',
+				badSlug: 'file-path-must-be-absolute',
+				error: 'Must be an absolute path.',
+				input: valueInputFor(section, 'Path', { exact: true }),
+			};
+			const badRegex = {
+				bad: '(',
+				badSlug: 'file-regex-invalid',
+				error: 'Invalid regular expression.',
+				input: valueInputFor(section, 'RegEx', { exact: true }),
+			};
+			await runValidations(section, shot, [
+				{ ...badPath, good: '', goodSlug: 'file-path-empty-ok' },
+				{
+					...badPath,
+					good: '/path/to/allowed/files/VERSION',
+					goodSlug: 'file-path-valid',
+				},
+				{
+					...badPath,
+					// biome-ignore lint/suspicious/noTemplateCurlyInString: literal env var reference.
+					good: '${APP_DIR}/VERSION',
+					goodSlug: 'file-path-env-var-valid',
+				},
+				{ ...badRegex, good: '', goodSlug: 'file-regex-optional' },
+				{ ...badRegex, good: '.*', goodSlug: 'file-regex-without-capture' },
+			]);
 		});
 
 		test('type=file - refresh is disabled until a path is set', async ({
@@ -121,10 +109,9 @@ test.describe('Service creation modal - field validation', () => {
 			const dialog = await openCreateServiceModal(page);
 			const section = await openSection(dialog, 'Deployed Version');
 
-			await section.locator('#deployed_version\\.type').click();
-			await dialog.getByRole('option', { name: /^file$/i }).click();
+			await selectLookupType(dialog, 'deployed_version', 'file');
 
-			const pathInput = section.locator('input[name="deployed_version.path"]');
+			const pathInput = valueInputFor(section, 'Path', { exact: true });
 			const refreshButton = section.getByRole('button', {
 				name: 'Refresh the version',
 			});
@@ -150,15 +137,12 @@ test.describe('Service creation modal - field validation', () => {
 			const dialog = await openCreateServiceModal(page);
 			const section = await openSection(dialog, 'Deployed Version');
 
-			await section.locator('#deployed_version\\.type').click();
-			await dialog.getByRole('option', { name: /^file$/i }).click();
+			await selectLookupType(dialog, 'deployed_version', 'file');
 
-			await section
-				.locator('input[name="deployed_version.path"]')
-				.fill(VERSION_FILE);
-			await section
-				.locator('input[name="deployed_version.regex"]')
-				.fill('productversion="([^"]+)"');
+			await valueInputFor(section, 'Path', { exact: true }).fill(VERSION_FILE);
+			await valueInputFor(section, 'RegEx', { exact: true }).fill(
+				'productversion="([^"]+)"',
+			);
 
 			await section
 				.getByRole('button', { name: 'Refresh the version' })
@@ -173,120 +157,68 @@ test.describe('Service creation modal - field validation', () => {
 		}) => {
 			const dialog = await openCreateServiceModal(page);
 			const section = await openSection(dialog, 'Deployed Version');
-			const typeSelect = section.locator('#deployed_version\\.type');
 
-			await typeSelect.click();
-			await dialog.getByRole('option', { name: /^url$/i }).click();
-			const urlInput = section.getByRole('textbox', {
-				exact: true,
-				name: 'Value field for URL',
-			});
+			await selectLookupType(dialog, 'deployed_version', 'url');
+			const urlInput = valueInputFor(section, 'URL', { exact: true });
 			await urlInput.fill('file:///etc/passwd');
 			await urlInput.blur();
 			await expect(section.getByRole('alert')).not.toHaveCount(0);
 
-			await typeSelect.click();
-			await dialog.getByRole('option', { name: /^file$/i }).click();
+			await selectLookupType(dialog, 'deployed_version', 'file');
 			await expect(section.getByRole('alert')).toHaveCount(0);
 		});
 
-		test('type=url - regex becomes required when the template toggle is enabled', async ({
-			page,
-		}, testInfo) => {
-			const shot = screenshotsUnder(
+		for (const type of ['url', 'file'] as const) {
+			test(`type=${type} - regex becomes required when the template toggle is enabled`, async ({
 				page,
-				testInfo.project.name,
-				'service-creation-validation/deployed-version',
-			);
-			const dialog = await openCreateServiceModal(page);
-			const section = await openSection(dialog, 'Deployed Version');
+			}, testInfo) => {
+				const shot = screenshotsUnder(
+					page,
+					testInfo.project.name,
+					'service-creation-validation/deployed-version',
+				);
+				const dialog = await openCreateServiceModal(page);
+				const section = await openSection(dialog, 'Deployed Version');
 
-			await section.locator('#deployed_version\\.type').click();
-			await dialog.getByRole('option', { name: /^url$/i }).click();
+				await selectLookupType(dialog, 'deployed_version', type);
 
-			const regexInput = section.getByRole('textbox', {
-				exact: true,
-				name: 'Value field for RegEx',
+				const regexInput = valueInputFor(section, 'RegEx', { exact: true });
+
+				await expectValid(
+					regexInput,
+					undefined,
+					shot,
+					'01-regex-empty-toggle-off',
+				);
+
+				const templateToggle = section.locator(
+					'#deployed_version\\.template_toggle',
+				);
+				await templateToggle.click();
+
+				await expectError(
+					regexInput,
+					undefined,
+					'Required.',
+					shot,
+					'02-regex-required-toggle-on',
+				);
+
+				await templateToggle.click();
+				await expect(regexInput, 'after toggle off').toHaveAttribute(
+					'aria-invalid',
+					'false',
+				);
+				await templateToggle.click();
+
+				await expectValid(
+					regexInput,
+					'v([0-9.]+)',
+					shot,
+					'03-regex-valid-toggle-on',
+				);
 			});
-
-			await expectValid(
-				regexInput,
-				undefined,
-				shot,
-				'01-regex-empty-toggle-off',
-			);
-
-			const templateToggle = section.locator(
-				'#deployed_version\\.template_toggle',
-			);
-			await templateToggle.click();
-
-			await expectError(
-				regexInput,
-				undefined,
-				'Required.',
-				shot,
-				'02-regex-required-toggle-on',
-			);
-
-			await expectValid(
-				regexInput,
-				'v([0-9.]+)',
-				shot,
-				'03-regex-valid-toggle-on',
-			);
-		});
-
-		test('type=file - regex becomes required when the template toggle is enabled', async ({
-			page,
-		}, testInfo) => {
-			const shot = screenshotsUnder(
-				page,
-				testInfo.project.name,
-				'service-creation-validation/deployed-version',
-			);
-			const dialog = await openCreateServiceModal(page);
-			const section = await openSection(dialog, 'Deployed Version');
-
-			await section.locator('#deployed_version\\.type').click();
-			await dialog.getByRole('option', { name: /^file$/i }).click();
-
-			const regexInput = section.locator(
-				'input[name="deployed_version.regex"]',
-			);
-
-			await expectValid(
-				regexInput,
-				undefined,
-				shot,
-				'01-file-regex-empty-toggle-off',
-			);
-
-			const templateToggle = section.locator(
-				'#deployed_version\\.template_toggle',
-			);
-			await templateToggle.click();
-
-			await expectError(
-				regexInput,
-				undefined,
-				'Required.',
-				shot,
-				'02-file-regex-required-toggle-on',
-			);
-
-			// Turning the toggle off revalidates the RegEx.
-			await templateToggle.click();
-			await expect(regexInput).toHaveAttribute('aria-invalid', 'false');
-			await templateToggle.click();
-
-			await expectValid(
-				regexInput,
-				'v([0-9.]+)',
-				shot,
-				'03-file-regex-valid-toggle-on',
-			);
-		});
+		}
 
 		for (const [from, via] of [
 			['file', 'url'],
@@ -297,32 +229,25 @@ test.describe('Service creation modal - field validation', () => {
 			}) => {
 				const dialog = await openCreateServiceModal(page);
 				const section = await openSection(dialog, 'Deployed Version');
-				const selectType = async (type: string) => {
-					await section.locator('#deployed_version\\.type').click();
-					await dialog
-						.getByRole('option', { name: new RegExp(`^${type}$`, 'i') })
-						.click();
-				};
-				const regexInput = section.locator(
-					'input[name="deployed_version.regex"]',
-				);
-				const templateInput = section.locator(
-					'input[name="deployed_version.regex_template"]',
-				);
+				const regexInput = valueInputFor(section, 'RegEx', { exact: true });
+				const templateInput = valueInputFor(section, 'RegEx Template', {
+					exact: true,
+				});
 				const templateToggle = section.locator(
 					'#deployed_version\\.template_toggle',
 				);
 
-				await selectType(from);
+				await selectLookupType(dialog, 'deployed_version', from);
 				await regexInput.fill('v([0-9]+)-([0-9]+)');
 				await templateToggle.click();
 				await templateInput.fill('$1.$2');
 
 				for (const type of [via, from]) {
-					await selectType(type);
-					await expect(templateToggle).toBeChecked();
-					await expect(regexInput).toHaveValue('v([0-9]+)-([0-9]+)');
-					await expect(templateInput).toHaveValue('$1.$2');
+					await selectLookupType(dialog, 'deployed_version', type);
+					const step = `after switch to ${type}`;
+					await expect(templateToggle, step).toBeChecked();
+					await expect(regexInput, step).toHaveValue('v([0-9]+)-([0-9]+)');
+					await expect(templateInput, step).toHaveValue('$1.$2');
 				}
 			});
 		}
@@ -338,8 +263,7 @@ test.describe('Service creation modal - field validation', () => {
 			const dialog = await openCreateServiceModal(page);
 			const section = await openSection(dialog, 'Deployed Version');
 
-			await section.locator('#deployed_version\\.type').click();
-			await dialog.getByRole('option', { name: /^manual$/i }).click();
+			await selectLookupType(dialog, 'deployed_version', 'manual');
 
 			const versionInput = section.locator(
 				'input[name="deployed_version.version"]',
@@ -366,8 +290,7 @@ test.describe('Service creation modal - field validation', () => {
 			const dialog = await openCreateServiceModal(page);
 			const section = await openSection(dialog, 'Deployed Version');
 
-			await section.locator('#deployed_version\\.type').click();
-			await dialog.getByRole('option', { name: /^url$/i }).click();
+			await selectLookupType(dialog, 'deployed_version', 'url');
 			await clickViaKeyboard(
 				section.getByRole('button', { name: /add new headers/i }),
 			);

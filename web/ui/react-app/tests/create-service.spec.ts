@@ -28,6 +28,7 @@ import {
 	expectValid,
 	MUST_BE_UNIQUE,
 	openSection,
+	valueInputFor,
 } from './fixtures/validation';
 
 /**
@@ -162,41 +163,43 @@ test.describe('Service creation', () => {
 		await createService(page, id, {
 			deployedVersion: {
 				path: VERSION_FILE,
-				regex: 'productversion="([^"]+)"',
-				regexTemplate: '$1',
+				regex: 'productversion="([0-9.]+)-([0-9]+)"',
+				regexTemplate: '$1+$2',
 				type: 'file',
 			},
 		});
 		await expectVersions(page, id, {
-			deployed: '1.2.3-54321',
+			deployed: '1.2.3+54321',
 			latest: '1.2.3',
 		});
 
-		// The saved lookup loads back into the form, and refreshes.
 		const dialog = await openEditModalFromBackend(page, id);
 		const section = await openSection(dialog, 'Deployed Version');
 		await expect(section.locator('#deployed_version\\.type')).toContainText(
 			/^file$/i,
 		);
-		await expect(
-			section.locator('input[name="deployed_version.path"]'),
-		).toHaveValue(VERSION_FILE);
-		await expect(
-			section.locator('input[name="deployed_version.regex"]'),
-		).toHaveValue('productversion="([^"]+)"');
+		await expect(valueInputFor(section, 'Path', { exact: true })).toHaveValue(
+			VERSION_FILE,
+		);
+		await expect(valueInputFor(section, 'RegEx', { exact: true })).toHaveValue(
+			'productversion="([0-9.]+)-([0-9]+)"',
+		);
 		await expect(
 			section.locator('#deployed_version\\.template_toggle'),
 		).toBeChecked();
 		await expect(
-			section.locator('input[name="deployed_version.regex_template"]'),
-		).toHaveValue('$1');
-		// The dashboard cache already shows this version, so wait on the refresh.
+			valueInputFor(section, 'RegEx Template', { exact: true }),
+		).toHaveValue('$1+$2');
+		// A changed template makes the refreshed version differ from the cached one.
+		await valueInputFor(section, 'RegEx Template', { exact: true }).fill(
+			'$2.0.0',
+		);
 		const [refreshResponse] = await Promise.all([
 			waitForDeployedVersionRefresh(page, id),
 			section.getByRole('button', { name: 'Refresh the version' }).click(),
 		]);
 		expect(refreshResponse.ok()).toBeTruthy();
-		await expect(section).toContainText('Deployed version: 1.2.3-54321');
+		await expect(section).toContainText('Deployed version: 54321.0.0');
 		await page.keyboard.press('Escape');
 		await expect(dialog).not.toBeVisible();
 
