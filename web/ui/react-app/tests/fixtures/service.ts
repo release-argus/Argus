@@ -545,7 +545,7 @@ const fillNotify = async (
  *
  * @param create - Sends the create request and returns its response.
  */
-export const retryCreate = async (
+const retryCreate = async (
 	create: () => Promise<{ ok(): boolean; text(): Promise<string> }>,
 ) => {
 	let lastError = '';

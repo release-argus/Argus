@@ -6,10 +6,10 @@ import {
 } from './fixtures/dashboard';
 import {
 	createService,
+	createServiceViaAPI,
 	LOOKUP_LATEST_VERSION_JSON,
 	openEditModal,
 	openEditModalFromBackend,
-	retryCreate,
 	SECRET_VALUE,
 	saveEdit,
 	screenshot,
@@ -26,6 +26,7 @@ import {
 import {
 	openSection,
 	selectInputFor,
+	selectLookupType,
 	selectOrCreate,
 } from './fixtures/validation';
 
@@ -36,50 +37,6 @@ const FORGEJO_HOST_WITH_TOKEN = 'Project';
 const FORGEJO_HOST_UNMATCHED = 'https://valid.release-argus.io:443/forgejo';
 const FORGEJO_PRIVATE_REPO = 'argus/private-releases';
 const FORGEJO_PRIVATE_VERSION = '0.2.0';
-
-/**
- * Picks a `latest_version.type`.
- *
- * @param section - The open 'Latest Version' section.
- * @param dialog - The open edit dialog, which hosts the option list.
- * @param type - The type to select.
- */
-const selectType = async (section: Locator, dialog: Locator, type: string) => {
-	await section.locator('#latest_version\\.type').click();
-	await dialog
-		.getByRole('option', { name: new RegExp(`^${type}$`, 'i') })
-		.click();
-};
-
-/**
- * Creates a service through the API, with the `LOOKUP_LATEST_VERSION_JSON` lookup and `notify`.
- *
- * @param page - The dashboard page.
- * @param id - The service ID.
- * @param notify - The notifiers, as the API takes them.
- */
-const createServiceWithNotify = async (
-	page: Page,
-	id: string,
-	notify: Record<string, unknown>[],
-) => {
-	const { url, urlCommandRegex } = LOOKUP_LATEST_VERSION_JSON;
-	await retryCreate(() =>
-		page.request.put('api/v1/service/new', {
-			data: {
-				id,
-				latest_version: {
-					type: 'url',
-					url,
-					url_commands: [
-						{ index: 0, regex: urlCommandRegex?.regex, type: 'regex' },
-					],
-				},
-				notify,
-			},
-		}),
-	);
-};
 
 /**
  * Saves the edit modal, returning the first notifier's params as the UI sent them.
@@ -265,7 +222,7 @@ test.describe('Service secret inheritance', () => {
 			testInfo.project.name,
 		);
 
-		await selectType(section, dialog, 'forgejo');
+		await selectLookupType(dialog, 'latest_version', 'forgejo');
 
 		// Forgejo shares the Access Token field, but is not offered the GitHub credential.
 		await expect(tokenInput, 'after forgejo').toHaveValue('');
@@ -275,7 +232,7 @@ test.describe('Service secret inheritance', () => {
 			testInfo.project.name,
 		);
 
-		await selectType(section, dialog, 'github');
+		await selectLookupType(dialog, 'latest_version', 'github');
 
 		await expect(tokenInput, 'after github restored').toHaveValue(SECRET_VALUE);
 		await screenshot(
@@ -391,8 +348,8 @@ test.describe('Service secret inheritance', () => {
 		await expect(certToggle, 'on open').toHaveText(/^Yes$/);
 		await screenshot(page, `${shotDir}/01-certs-stored`, testInfo.project.name);
 
-		await selectType(section, dialog, 'forgejo');
-		await selectType(section, dialog, 'url');
+		await selectLookupType(dialog, 'latest_version', 'forgejo');
+		await selectLookupType(dialog, 'latest_version', 'url');
 
 		// Forgejo shares the field, yet the stored setting returns rather than the default.
 		await expect(certToggle, 'after type round-trip').toHaveText(/^Yes$/);
@@ -718,18 +675,20 @@ test.describe('Service secret inheritance', () => {
 		);
 		createdIDs.push(id);
 		await openDashboardInEditMode(page);
-		await createServiceWithNotify(page, id, [
-			{
-				name: 'ntfy-test',
-				params: {
-					actions: JSON.stringify([
-						{ action: 'broadcast', extras: { a: 'x' }, label: 'B' },
-					]),
+		await createServiceViaAPI(page, id, {
+			notify: [
+				{
+					name: 'ntfy-test',
+					params: {
+						actions: JSON.stringify([
+							{ action: 'broadcast', extras: { a: 'x' }, label: 'B' },
+						]),
+					},
+					type: 'ntfy',
+					url_fields: { topic: 'argus' },
 				},
-				type: 'ntfy',
-				url_fields: { topic: 'argus' },
-			},
-		]);
+			],
+		});
 
 		const dialog = await openEditModalFromBackend(page, id);
 		const section = await openSection(dialog, 'Notify');
@@ -758,18 +717,20 @@ test.describe('Service secret inheritance', () => {
 		);
 		createdIDs.push(id);
 		await openDashboardInEditMode(page);
-		await createServiceWithNotify(page, id, [
-			{
-				name: 'gotify-test',
-				params: { extras: JSON.stringify({ 'my::ns': 'x' }) },
-				type: 'gotify',
-				url_fields: {
-					host: NOTIFY_GOTIFY.host,
-					path: NOTIFY_GOTIFY.path,
-					token: NOTIFY_GOTIFY.tokenPass,
+		await createServiceViaAPI(page, id, {
+			notify: [
+				{
+					name: 'gotify-test',
+					params: { extras: JSON.stringify({ 'my::ns': 'x' }) },
+					type: 'gotify',
+					url_fields: {
+						host: NOTIFY_GOTIFY.host,
+						path: NOTIFY_GOTIFY.path,
+						token: NOTIFY_GOTIFY.tokenPass,
+					},
 				},
-			},
-		]);
+			],
+		});
 
 		const dialog = await openEditModalFromBackend(page, id);
 		const section = await openSection(dialog, 'Notify');
