@@ -210,7 +210,8 @@ func (l *Logger) GetOutput() io.Writer {
 	return l.out
 }
 
-// Fatal logs the message with a FATAL prefix and signals a shutdown via the exit code channel.
+// Fatal logs the message with a FATAL prefix and signals a shutdown via the exit code channel,
+// unless a shutdown is already pending there.
 func (l *Logger) Fatal(msg any, from LogFrom) {
 	fullMsg := fmt.Sprintf(
 		"FATAL: %s%s",
@@ -219,7 +220,10 @@ func (l *Logger) Fatal(msg any, from LogFrom) {
 	l.logMessage(fullMsg)
 
 	if l.exitCodeChannel != nil {
-		l.exitCodeChannel <- fullMsg
+		select {
+		case l.exitCodeChannel <- fullMsg:
+		default:
+		}
 	}
 }
 

@@ -165,28 +165,16 @@ func TestConfig_Load(t *testing.T) {
 		},
 		{
 			name: "Invalid file_read_paths env var returns exit code",
-			// Only MapEnvToStruct reports it, so no second logx.Fatal blocks on the full
-			// exit channel.
 			env: map[string]string{
 				"ARGUS_DATA_FILE_READ_PATHS": filepath.Join(testTempDir, "missing-file-read-path"),
 			},
-			setupFile: func(t *testing.T, path string) {
-				// A file service fails its checks while no file_read_paths are applied.
-				data := test.TrimYAML(`
-					service:
-						file-service:
-							latest_version:
-								type: url
-								url: https://example.com
-							deployed_version:
-								type: file
-								path: /argus/VERSION
-				`)
-				test.WriteFile(t, path, data)
-			},
+			setupFile: testYAML_config_test,
 			validate: func(t *testing.T, config *Config, stdout string) {
 				if got, want := strings.Count(stdout, "FATAL"), 1; got != want {
-					t.Errorf("FATAL count mismatch\ngot:  %d\nwant: %d\nstdout: %s", got, want, stdout)
+					t.Errorf(
+						"FATAL count mismatch\ngot:  %d\nwant: %d\nstdout: %s",
+						got, want, stdout,
+					)
 				}
 				if wantSubstr := "missing-file-read-path"; !strings.Contains(stdout, wantSubstr) {
 					t.Errorf("stdout mismatch\ngot:  %q\nwant: %q", stdout, wantSubstr)
@@ -203,11 +191,17 @@ func TestConfig_Load(t *testing.T) {
 			setupFile: testYAML_config_test,
 			validate: func(t *testing.T, config *Config, stdout string) {
 				if got, want := strings.Count(stdout, "FATAL"), 1; got != want {
-					t.Errorf("FATAL count mismatch\ngot:  %d\nwant: %d\nstdout: %s", got, want, stdout)
+					t.Errorf(
+						"FATAL count mismatch\ngot:  %d\nwant: %d\nstdout: %s",
+						got, want, stdout,
+					)
 				}
 				header := "environment variables are invalid"
 				if got, want := strings.Count(stdout, header), 1; got != want {
-					t.Errorf("%q count mismatch\ngot:  %d\nwant: %d\nstdout: %s", header, got, want, stdout)
+					t.Errorf(
+						"%q count mismatch\ngot:  %d\nwant: %d\nstdout: %s",
+						header, got, want, stdout,
+					)
 				}
 				wantRegex := `(?s)ARGUS_SERVICE_OPTIONS_INTERVAL: "abc".*missing-file-read-path`
 				if !util.RegexCheck(wantRegex, stdout) {

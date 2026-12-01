@@ -28,6 +28,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/release-argus/Argus/internal/test"
 	"github.com/release-argus/Argus/util"
@@ -387,6 +388,37 @@ func TestLogger_Fatal(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+func TestLogger_Fatal__pending(t *testing.T) {
+	tLogger := NewLogger("INFO", false)
+	releaseStdout := test.CaptureLog(t, tLogger)
+
+	done := make(chan struct{})
+	go func() {
+		tLogger.Fatal("first", LogFrom{})
+		tLogger.Fatal("second", LogFrom{})
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Logger.Fatal() blocked on a pending shutdown")
+	}
+
+	messages := []string{"FATAL: first", "FATAL: second"}
+	stdout := releaseStdout()
+	if want := strings.Join(messages, "\n") + "\n"; stdout != want {
+		t.Errorf("stdout mismatch\ngot:  %q\nwant: %q", stdout, want)
+	}
+	select {
+	case got := <-tLogger.exitCodeChannel:
+		if got != messages[0] {
+			t.Errorf("Logger.exitCodeChannel mismatch\ngot:  %q\nwant: %q", got, messages[0])
+		}
+	default:
+		t.Error("Logger.exitCodeChannel message count mismatch\ngot:  0\nwant: 1")
 	}
 }
 
