@@ -9,6 +9,7 @@ import {
 import {
 	type CreateServiceOptions,
 	createService,
+	createServiceViaAPI,
 	deleteService,
 	LOOKUP_LATEST_VERSION_JSON,
 	openEditModalFromBackend,
@@ -240,6 +241,62 @@ test.describe('Service creation', () => {
 				url: LOOKUP_WITH_HEADER_AUTH.urlValid,
 			},
 		});
+	});
+});
+
+// Created through the API, as the form's JS RegExp check rejects Go-only regex syntax.
+test.describe('Service edit - Go-only deployed_version regex', () => {
+	const createdIDs = trackCreatedServices();
+
+	test('deployed-version=url opens with its type, URL and Go-only regex', async ({
+		page,
+	}, testInfo) => {
+		const id = withProject('DV_GO_REGEX=URL', testInfo.project.name);
+		const url = bareEndpoint('v1.2.3');
+		const regex = 'v(?P<v>[0-9.]+)';
+		createdIDs.push(id);
+		await openDashboardInEditMode(page);
+		await createServiceViaAPI(page, id, {
+			deployed_version: { regex, type: 'url', url },
+		});
+
+		const dialog = await openEditModalFromBackend(page, id);
+		const section = await openSection(dialog, 'Deployed Version');
+
+		await expect(section.locator('#deployed_version\\.type')).toContainText(
+			/^url$/i,
+		);
+		await expect(valueInputFor(section, 'URL', { exact: true })).toHaveValue(
+			url,
+		);
+		await expect(valueInputFor(section, 'RegEx', { exact: true })).toHaveValue(
+			regex,
+		);
+	});
+
+	test('deployed-version=file opens with its type, path and Go-only regex', async ({
+		page,
+	}, testInfo) => {
+		const id = withProject('DV_GO_REGEX=FILE', testInfo.project.name);
+		const regex = 'productversion="(?P<v>[^"]+)"';
+		createdIDs.push(id);
+		await openDashboardInEditMode(page);
+		await createServiceViaAPI(page, id, {
+			deployed_version: { path: VERSION_FILE, regex, type: 'file' },
+		});
+
+		const dialog = await openEditModalFromBackend(page, id);
+		const section = await openSection(dialog, 'Deployed Version');
+
+		await expect(section.locator('#deployed_version\\.type')).toContainText(
+			/^file$/i,
+		);
+		await expect(valueInputFor(section, 'Path', { exact: true })).toHaveValue(
+			VERSION_FILE,
+		);
+		await expect(valueInputFor(section, 'RegEx', { exact: true })).toHaveValue(
+			regex,
+		);
 	});
 });
 

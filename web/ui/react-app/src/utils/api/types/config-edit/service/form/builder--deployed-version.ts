@@ -69,6 +69,14 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 		? combinedDefaults.type
 		: undefined;
 
+	// File schema.
+	const dvFileSchema = deployedVersionFileSchema
+		.extend({
+			path: stringWithFallback(absoluteFilePathValidator, false),
+			regex: regexStringWithFallback(false),
+		})
+		.superRefine(requireRegexForTemplate);
+
 	// Manual schema.
 	const dvManualSchema = deployedVersionManualSchema;
 
@@ -84,6 +92,7 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 	const dvURLSchema = deployedVersionURLSchema
 		.extend({
 			headers: headersSchema,
+			regex: regexStringWithFallback(false),
 			url: stringWithFallback(
 				urlPrefixValidator,
 				false,
@@ -91,14 +100,7 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 			),
 		})
 		.superRefine(requireRegexForTemplate);
-	const dvFileSchema = deployedVersionFileSchema
-		.extend({
-			path: stringWithFallback(absoluteFilePathValidator, false),
-			regex: regexStringWithFallback(false),
-		})
-		.superRefine(requireRegexForTemplate);
 
-	// Deployed version schema.
 	// template_toggle starts true if `regex_template` not empty.
 	const withTemplateToggle = <
 		T extends { regex_template: string; template_toggle: boolean },
@@ -108,15 +110,16 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 		...data,
 		template_toggle: data.template_toggle || !!data.regex_template,
 	});
+	// Deployed version schema.
 	const schemaRaw = z.discriminatedUnion('type', [
 		deployedVersionFileSchema.transform(withTemplateToggle),
 		deployedVersionManualSchema,
 		deployedVersionURLSchema.transform(withTemplateToggle),
 	]);
 	const schema = z.discriminatedUnion('type', [
+		dvFileSchema,
 		dvManualSchema,
 		dvURLSchema,
-		dvFileSchema,
 	]);
 
 	// Initial type.

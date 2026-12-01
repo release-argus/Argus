@@ -33,12 +33,12 @@ const DeployedVersionFile = () => {
 				name={`${name}.path`}
 				tooltip={{
 					content:
-						'Absolute path to a file allowed by configured settings.data.file_read_paths',
+						'Absolute path to a file allowed by settings.data.file_read_paths',
 					type: 'string',
 				}}
 			/>
 			<FieldText
-				colSize={{ lg: templateToggle ? 6 : 11, sm: 5, xs: 4 }}
+				colSize={{ lg: templateToggle ? 6 : 11, sm: 11, xs: 10 }}
 				label="RegEx"
 				name={`${name}.regex`}
 				required={templateToggle ? 'Required for template' : undefined}

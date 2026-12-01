@@ -10,22 +10,22 @@ import {
 import { headersSchema } from '@/utils/api/types/config-edit/shared/header/preprocess';
 import { nullString } from '@/utils/api/types/config-edit/shared/null-string';
 import { stringDefault } from '@/utils/api/types/config-edit/shared/preprocess';
-import { regexStringWithFallback } from '@/utils/api/types/config-edit/validators';
-
-/* Type: manual */
-
-export const deployedVersionManualSchema = z.object({
-	type: z.literal(DEPLOYED_VERSION_LOOKUP_TYPE.MANUAL.value),
-	version: stringDefault,
-});
 
 /* Type: file */
+
 export const deployedVersionFileSchema = z.object({
 	path: stringDefault,
 	regex: stringDefault,
 	regex_template: stringDefault,
 	template_toggle: z.boolean().default(false),
 	type: z.literal(DEPLOYED_VERSION_LOOKUP_TYPE.FILE.value),
+});
+
+/* Type: manual */
+
+export const deployedVersionManualSchema = z.object({
+	type: z.literal(DEPLOYED_VERSION_LOOKUP_TYPE.MANUAL.value),
+	version: stringDefault,
 });
 
 const deployedVersionManualSchemaDefault = deployedVersionManualSchema.extend({
@@ -60,7 +60,7 @@ export const deployedVersionURLSchema = z.object({
 	method: DeployedVersionURLMethodEnum.or(z.literal(nullString)).default(
 		nullString,
 	),
-	regex: regexStringWithFallback(false),
+	regex: stringDefault,
 	regex_template: stringDefault,
 	target_header: stringDefault,
 	template_toggle: z.boolean().default(false),
@@ -84,9 +84,9 @@ const deployedVersionURLSchemaDefault = deployedVersionURLSchema.extend({
 
 /* All */
 export const deployedVersionLookupSchema = z.discriminatedUnion('type', [
+	deployedVersionFileSchema,
 	deployedVersionManualSchema,
 	deployedVersionURLSchema,
-	deployedVersionFileSchema,
 ]);
 
 export type DeployedVersionLookupSchema = z.infer<
@@ -100,9 +100,9 @@ export const isDeployedVersionType = (
 	deployedVersionLookupTypeOptions.some((v) => v.value === value);
 
 export const deployedVersionLookupSchemaDefault = z.discriminatedUnion('type', [
+	deployedVersionFileSchema,
 	deployedVersionManualSchemaDefault,
 	deployedVersionURLSchemaDefault,
-	deployedVersionFileSchema,
 ]);
 export type DeployedVersionLookupSchemaDefault = z.infer<
 	typeof deployedVersionLookupSchemaDefault

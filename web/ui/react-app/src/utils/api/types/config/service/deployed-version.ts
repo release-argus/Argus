@@ -1,9 +1,9 @@
 import type { Headers } from '@/utils/api/types/config/shared';
 
 export const DEPLOYED_VERSION_LOOKUP_TYPE = {
+	FILE: { label: 'File', value: 'file' },
 	MANUAL: { label: 'Manual', value: 'manual' },
 	URL: { label: 'URL', value: 'url' },
-	FILE: { label: 'File', value: 'file' },
 } as const;
 export type DeployedVersionLookupType =
 	(typeof DEPLOYED_VERSION_LOOKUP_TYPE)[keyof typeof DEPLOYED_VERSION_LOOKUP_TYPE]['value'];
@@ -15,7 +15,7 @@ export const deployedVersionLookupTypeOptions = Object.values(
  * Whether the deployed version lookup has the field its type reads the version from.
  *
  * @param dv - The deployed version lookup.
- * @returns `path` for 'file', `version` for 'manual', and `url` for 'url' is non-empty.
+ * @returns Whether the field the type reads (file=`path`, manual=`version` or url=`url`) is non-empty.
  */
 export const hasDeployedVersionSource = (
 	dv:
@@ -45,6 +45,7 @@ export type DeployedVersionLookup =
 	| DeployedVersionLookupManual
 	| DeployedVersionLookupURL;
 
+/* Type: file */
 export type DeployedVersionLookupFile = {
 	type: typeof DEPLOYED_VERSION_LOOKUP_TYPE.FILE.value | null;
 	path?: string;

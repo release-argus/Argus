@@ -567,6 +567,37 @@ export const retryCreate = async (
 };
 
 /**
+ * Creates a service through the API with the `LOOKUP_LATEST_VERSION_JSON` lookup, merging `extra`
+ * into the request body.
+ *
+ * @param page - The dashboard page.
+ * @param id - The service ID.
+ * @param extra - Further service fields, as the API takes them.
+ */
+export const createServiceViaAPI = async (
+	page: Page,
+	id: string,
+	extra: Record<string, unknown>,
+) => {
+	const { url, urlCommandRegex } = LOOKUP_LATEST_VERSION_JSON;
+	await retryCreate(() =>
+		page.request.put('api/v1/service/new', {
+			data: {
+				...extra,
+				id,
+				latest_version: {
+					type: 'url',
+					url,
+					url_commands: [
+						{ index: 0, regex: urlCommandRegex?.regex, type: 'regex' },
+					],
+				},
+			},
+		}),
+	);
+};
+
+/**
  * Creates a service and waits for it to appear on the dashboard. Defaults to a
  * `url` 'latest version' lookup against the test server's `/bare/1.2.3`
  * endpoint; pass `latestVersion`/`deployedVersion` to exercise other lookup
