@@ -41,7 +41,7 @@ const DeployedVersionFile = () => {
 				colSize={{ lg: templateToggle ? 6 : 11, sm: 11, xs: 10 }}
 				label="RegEx"
 				name={`${name}.regex`}
-				required={templateToggle ? 'Required for template' : undefined}
+				required={templateToggle}
 				tooltip={{
 					ariaLabel:
 						'RegEx to extract the version from the file, e.g. v([0-9.]+)',
@@ -54,9 +54,17 @@ const DeployedVersionFile = () => {
 					type: 'element',
 				}}
 			/>
+			<FieldCheck
+				colSize={{ sm: 1, xs: 2 }}
+				label="T"
+				name={templateToggleFormName}
+				tooltip={{
+					content: 'Use the RegEx with a template on the capture groups',
+					type: 'string',
+				}}
+			/>
 			{templateToggle && (
 				<FieldText
-					className="order-2 lg:order-1"
 					colSize={{ lg: 5, sm: 12 }}
 					label="RegEx Template"
 					name={regexTemplateFormName}
@@ -66,17 +74,7 @@ const DeployedVersionFile = () => {
 					}}
 				/>
 			)}
-			<FieldCheck
-				className="order-1 lg:order-2"
-				colSize={{ sm: 1, xs: 2 }}
-				label="T"
-				name={templateToggleFormName}
-				tooltip={{
-					content: 'Use the RegEx with a template on the capture groups',
-					type: 'string',
-				}}
-			/>
-			<VersionWithRefresh className="order-3" vType="deployed_version" />
+			<VersionWithRefresh vType="deployed_version" />
 		</>
 	);
 };

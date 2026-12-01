@@ -9,7 +9,6 @@ import { useSchemaContext } from '@/contexts/service-edit-zod-type';
 import { useErrors } from '@/hooks/use-error';
 import useValuesRefetch from '@/hooks/values-refetch';
 import { QUERY_KEYS } from '@/lib/query-keys';
-import { cn } from '@/lib/utils';
 import { beautifyGoErrors, removeEmptyValues } from '@/utils';
 import { mapRequest } from '@/utils/api/types/api-request-handler';
 import { hasDeployedVersionSource } from '@/utils/api/types/config/service/deployed-version';
@@ -25,21 +24,15 @@ const TEST_THROTTLE_MS = 1000;
 type VersionWithRefreshProps = {
 	/* The version to display/fetch. */
 	vType: 'latest_version' | 'deployed_version';
-	/* Optional additional CSS class names for styling the component. */
-	className?: string;
 };
 
 /**
  * The version with a button to refetch.
  *
  * @param vType - latest_version/deployed_version.
- * @param className - Extra class names for the component.
  * @returns The current version with a button to trigger a refetch.
  */
-const VersionWithRefresh: FC<VersionWithRefreshProps> = ({
-	vType,
-	className,
-}) => {
+const VersionWithRefresh: FC<VersionWithRefreshProps> = ({ vType }) => {
 	const queryClient = useQueryClient();
 	const { clearErrors, setValue, trigger } = useFormContext();
 	const {
@@ -144,7 +137,7 @@ const VersionWithRefresh: FC<VersionWithRefreshProps> = ({
 	};
 
 	return (
-		<span className={cn('col-span-full', className)}>
+		<span className="col-span-full">
 			<span className="flex pt-1 pb-2">
 				{vType === 'latest_version' ? 'Latest' : 'Deployed'} version: {version}
 				{isFetching && <Skeleton className="ml-1 h-4 w-16 max-w-full" />}
