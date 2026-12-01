@@ -62,7 +62,9 @@ BASE_URL                   ?= http://localhost:$(PLAYWRIGHT_PORT)
 
 # Second, auth-enabled instance for the auth e2e specs.
 PLAYWRIGHT_CONFIG_SRC       = $(PLAYWRIGHT_TESTS_DIR)/fixtures/noauth-config.yml
-PLAYWRIGHT_ENV              = ARGUS_SERVICE_LATEST_VERSION_FORGEJO_HOST_WORK_ACCESS_TOKEN=dummy-work-token
+# PLAYWRIGHT_FILES_DIR is the no-auth instance's settings.data.file_read_paths.
+PLAYWRIGHT_ENV              = ARGUS_SERVICE_LATEST_VERSION_FORGEJO_HOST_WORK_ACCESS_TOKEN=dummy-work-token \
+                              PLAYWRIGHT_FILES_DIR=$(abspath $(PLAYWRIGHT_TESTS_DIR)/fixtures/files)
 PLAYWRIGHT_AUTH_CONFIG_SRC  = $(PLAYWRIGHT_TESTS_DIR)/fixtures/auth-config.yml
 PLAYWRIGHT_AUTH_CONFIG_FILE = $(PLAYWRIGHT_TESTS_DIR)/playwright-auth-config.yml
 PLAYWRIGHT_AUTH_DB_FILE     = $(PLAYWRIGHT_TESTS_DIR)/playwright-auth-tests.db

@@ -313,7 +313,7 @@ func plainDefaults() (*Defaults, *Defaults) {
 	return defaults, hardDefaults
 }
 
-// resetAllowedPaths clears the process-global file allow-list, now and after the test.
+// resetAllowedPaths clears the process-wide allowed paths, now and after the test.
 func resetAllowedPaths(t *testing.T) {
 	t.Helper()
 

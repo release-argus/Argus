@@ -240,7 +240,7 @@ func (s *Settings) IsZero() bool {
 // DataSettings contains data settings for the program.
 type DataSettings struct {
 	DatabaseFile  string   `json:"database_file,omitzero" yaml:"database_file,omitzero"`       // Database file path.
-	FileReadPaths []string `json:"file_read_paths,omitempty" yaml:"file_read_paths,omitempty"` // Directories or individual files local-file lookups may read.
+	FileReadPaths []string `json:"file_read_paths,omitempty" yaml:"file_read_paths,omitempty"` // Absolute directories or individual files local-file lookups may read.
 	Readonly      *bool    `json:"readonly,omitzero" yaml:"readonly,omitzero"`                 // Disable saving config changes to disk.
 }
 

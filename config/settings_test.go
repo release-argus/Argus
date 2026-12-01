@@ -18,7 +18,6 @@ package config
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -27,7 +26,6 @@ import (
 
 	"github.com/goccy/go-yaml"
 
-	"github.com/release-argus/Argus/internal/fileaccess"
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/internal/test"
 	"github.com/release-argus/Argus/util"
@@ -64,7 +62,7 @@ func TestSettings_MapEnvToStruct(t *testing.T) {
 			errRegex: `^$`,
 		},
 		{
-			name: "data.file_read_paths/plaintext",
+			name: "data.file_read_paths/comma-separated",
 			env: map[string]string{
 				"ARGUS_DATA_FILE_READ_PATHS": fileReadDirs[0] + ", " + fileReadDirs[1],
 			},
@@ -85,7 +83,12 @@ func TestSettings_MapEnvToStruct(t *testing.T) {
 					FileReadPaths: []string{filepath.Join(fileReadDirs[0], "missing")},
 				},
 			},
-			errRegex: `file_read_paths: .*no such file or directory`,
+			errRegex: test.TrimYAML(`
+				^hard_defaults:
+					settings:
+						data:
+							file_read_paths:
+								"[^"]+/missing" <invalid> \(failed to resolve path: (no such file or directory|The system cannot find the (file|path) specified\.)\)$`),
 		},
 		{
 			name: "web.demo.username",
@@ -347,6 +350,13 @@ func TestDataSettings_IsZero(t *testing.T) {
 			want: false,
 		},
 		{
+			name: "empty/FileReadPaths",
+			data: DataSettings{
+				FileReadPaths: []string{},
+			},
+			want: true,
+		},
+		{
 			name: "non-empty/FileReadPaths",
 			data: DataSettings{
 				FileReadPaths: []string{"/path/to/file"},
@@ -378,9 +388,7 @@ func TestDataSettings_IsZero(t *testing.T) {
 func TestDataSettings_CheckValues(t *testing.T) {
 	allowedDir := t.TempDir()
 	allowedFile := filepath.Join(allowedDir, "VERSION")
-	if err := os.WriteFile(allowedFile, []byte("1.2.3"), 0o600); err != nil {
-		t.Fatalf("os.WriteFile() failed: %v", err)
-	}
+	test.WriteFile(t, allowedFile, "1.2.3")
 
 	tests := []struct {
 		name     string
@@ -409,21 +417,49 @@ func TestDataSettings_CheckValues(t *testing.T) {
 			errRegex: `^$`,
 		},
 		{
-			name:     "missing path",
-			paths:    []string{filepath.Join(allowedDir, "missing")},
-			errRegex: `^file_read_paths: "[^"]+" <invalid> .*resolve .*no such file or directory.*$`,
+			name:  "missing path",
+			env:   map[string]string{"ARGUS_TEST_FILE_READ_PATH": allowedDir},
+			paths: []string{"${ARGUS_TEST_FILE_READ_PATH}/missing"},
+			errRegex: test.TrimYAML(`
+				^file_read_paths:
+					"\$\{ARGUS_TEST_FILE_READ_PATH\}/missing" <invalid> \(failed to resolve path: (no such file or directory|The system cannot find the (file|path) specified\.)\)$`),
 		},
 		{
-			name:     "empty path",
-			paths:    []string{""},
-			errRegex: `^file_read_paths: "[^"]+" <invalid> .*must not contain an empty path.*$`,
+			name:  "empty path",
+			paths: []string{""},
+			errRegex: test.TrimYAML(`
+				^file_read_paths:
+					"" <invalid> \(path must not be empty\)$`),
 		},
 		{
-			// Else "${...}/" would allow "/".
-			name:     "set but empty env var",
-			env:      map[string]string{"ARGUS_TEST_EMPTY_FILE_READ_PATH": ""},
-			paths:    []string{"${ARGUS_TEST_EMPTY_FILE_READ_PATH}/"},
-			errRegex: `^file_read_paths: "[^"]+" <invalid> .*uses empty environment variables: ARGUS_TEST_EMPTY_FILE_READ_PATH.*$`,
+			name:  "relative path",
+			paths: []string{"data"},
+			errRegex: test.TrimYAML(`
+				^file_read_paths:
+					"data" <invalid> \(path must be absolute\)$`),
+		},
+		{
+			name: "set but empty env var",
+			env:  map[string]string{"ARGUS_TEST_EMPTY_FILE_READ_PATH": ""},
+			// Rejected, as "${...}/" would otherwise allow "/".
+			paths: []string{"${ARGUS_TEST_EMPTY_FILE_READ_PATH}/"},
+			errRegex: test.TrimYAML(`
+				^file_read_paths:
+					"\$\{ARGUS_TEST_EMPTY_FILE_READ_PATH\}/" <invalid> \(uses empty environment variables: ARGUS_TEST_EMPTY_FILE_READ_PATH\)$`),
+		},
+		{
+			name: "every invalid path reported",
+			env:  map[string]string{"ARGUS_TEST_EMPTY_FILE_READ_PATH": ""},
+			paths: []string{
+				"data", allowedDir, "${ARGUS_TEST_EMPTY_FILE_READ_PATH}/", "",
+				"${ARGUS_TEST_EMPTY_FILE_READ_PATH}/missing",
+			},
+			errRegex: test.TrimYAML(`
+				^file_read_paths:
+					"data" <invalid> \(path must be absolute\)
+					"\$\{ARGUS_TEST_EMPTY_FILE_READ_PATH\}/" <invalid> \(uses empty environment variables: ARGUS_TEST_EMPTY_FILE_READ_PATH\)
+					"" <invalid> \(path must not be empty\)
+					"\$\{ARGUS_TEST_EMPTY_FILE_READ_PATH\}/missing" <invalid> \(uses empty environment variables: ARGUS_TEST_EMPTY_FILE_READ_PATH\)$`),
 		},
 	}
 
@@ -1310,16 +1346,21 @@ func TestSettings_CheckValues(t *testing.T) {
 			errRegex:   `^$`,
 		},
 		{
-			name: "data.file_read_paths/missing path",
+			name: "data.file_read_paths/every invalid path",
 			input: &Settings{SettingsBase: SettingsBase{
-				Data: DataSettings{FileReadPaths: []string{"/argus-does-not-exist"}},
+				Data: DataSettings{FileReadPaths: []string{"data", ""}},
 			}},
 			want: test.TrimYAML(`
 				data:
 					file_read_paths:
-						- /argus-does-not-exist
+						- data
+						- ''
 			`),
-			errRegex: `^data:\n  file_read_paths: "\[/argus-does-not-exist\]" <invalid> \(resolve "/argus-does-not-exist": .*\)$`,
+			errRegex: test.TrimYAML(`
+				^data:
+					file_read_paths:
+						"data" <invalid> \(path must be absolute\)
+						"" <invalid> \(path must not be empty\)$`),
 		},
 		{
 			name: "indentation/1",
@@ -1690,82 +1731,6 @@ func TestSettings_CheckValues(t *testing.T) {
 						got, tc.wantPasswordHash,
 					)
 				}
-			}
-		})
-	}
-}
-
-func TestSettings_CheckValues__appliesFileReadPaths(t *testing.T) {
-	allowedDir := t.TempDir()
-
-	tests := []struct {
-		name        string
-		settings    Settings
-		errRegex    string
-		wantAllowed bool
-	}{
-		{
-			name:        "from the config",
-			settings:    Settings{SettingsBase: SettingsBase{Data: DataSettings{FileReadPaths: []string{allowedDir}}}},
-			errRegex:    `^$`,
-			wantAllowed: true,
-		},
-		{
-			name: "from the hard defaults (env vars)",
-			settings: Settings{HardDefaults: SettingsBase{
-				Data: DataSettings{FileReadPaths: []string{allowedDir}},
-			}},
-			errRegex:    `^$`,
-			wantAllowed: true,
-		},
-		{
-			// MapEnvToStruct (not called here) reports invalid hard defaults, so they are
-			// neither reported again nor applied.
-			name: "invalid hard defaults",
-			settings: Settings{HardDefaults: SettingsBase{
-				Data: DataSettings{FileReadPaths: []string{filepath.Join(allowedDir, "missing")}},
-			}},
-			errRegex: `^$`,
-		},
-		{
-			name: "invalid hard defaults, and another setting invalid",
-			settings: Settings{
-				SettingsBase: SettingsBase{Web: WebSettings{CertFile: "does_not_exist.pem"}},
-				HardDefaults: SettingsBase{
-					Data: DataSettings{FileReadPaths: []string{filepath.Join(allowedDir, "missing")}},
-				},
-			},
-			errRegex: test.TrimYAML(`
-				^web:
-				  cert_file: [^\n]*no such file[^\n]*$`),
-		},
-		{
-			name: "another setting invalid",
-			settings: Settings{SettingsBase: SettingsBase{
-				Data: DataSettings{FileReadPaths: []string{allowedDir}},
-				Web:  WebSettings{CertFile: "does_not_exist.pem"},
-			}},
-			errRegex: test.TrimYAML(`
-				^web:
-					cert_file: [^\n]*no such file[^\n]*$`),
-			wantAllowed: true,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Serial: the allow-list is process-global.
-			resetAllowedPaths(t)
-
-			err := tc.settings.CheckValues()
-
-			e := errfmt.FormatError(err)
-			if !util.RegexCheck(tc.errRegex, e) {
-				t.Errorf("Settings.CheckValues() error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
-			}
-			err = fileaccess.Allowed(filepath.Join(allowedDir, "VERSION"))
-			if gotAllowed := err == nil; gotAllowed != tc.wantAllowed {
-				t.Errorf("fileaccess.Allowed() mismatch\ngot:  %t (%v)\nwant: %t", gotAllowed, err, tc.wantAllowed)
 			}
 		})
 	}

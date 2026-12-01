@@ -1250,6 +1250,13 @@ func TestDataSettings_IsZero(t *testing.T) {
 			want: false,
 		},
 		{
+			name: "empty/FileReadPaths",
+			dataSettings: DataSettings{
+				FileReadPaths: []string{},
+			},
+			want: true,
+		},
+		{
 			name: "non-empty/FileReadPaths",
 			dataSettings: DataSettings{
 				FileReadPaths: []string{"/srv/versions"},

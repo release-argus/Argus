@@ -17,8 +17,8 @@
 package file
 
 import (
-	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,6 +27,7 @@ import (
 	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/internal/test"
+	"github.com/release-argus/Argus/service/deployed_version/types/base"
 	"github.com/release-argus/Argus/util"
 	"github.com/release-argus/Argus/util/errfmt"
 	"github.com/release-argus/Argus/web/metric"
@@ -70,7 +71,8 @@ func TestLookup_Track(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Serial: captures stdout.
-			releaseLog := test.CaptureLog(t, logx.Default())
+
+			releaseStdout := test.CaptureLog(t, logx.Default())
 
 			lookup := testLookup(t, tc.content)
 			if tc.missingFile {
@@ -136,7 +138,7 @@ func TestLookup_Track(t *testing.T) {
 				}
 				time.Sleep(50 * time.Millisecond)
 			}
-			_ = releaseLog()
+			_ = releaseStdout()
 
 			if got := lookup.Status.DeployedVersion(); got != tc.wantDeployedVersion {
 				t.Errorf(
@@ -178,26 +180,31 @@ func TestLookup_Query__envVarPath(t *testing.T) {
 		{
 			name:     "error gives the path as configured",
 			file:     "missing",
-			errRegex: `^read deployed version from "\$\{ARGUS_TEST_DV_FILE_DIR\}/missing":`,
+			errRegex: `^failed to read deployed version from "\$\{ARGUS_TEST_DV_FILE_DIR\}/missing":`,
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Serial: sets env vars.
-			dvl := testLookup(t, "1.2.3\n")
-			test.IsolateEnv(t, map[string]string{"ARGUS_TEST_DV_FILE_DIR": filepath.Dir(dvl.Path)})
 
-			dvl.Path = "${ARGUS_TEST_DV_FILE_DIR}/" + tc.file
+			lookup := testLookup(t, "1.2.3\n")
+			test.IsolateEnv(t, map[string]string{
+				"ARGUS_TEST_DV_FILE_DIR": filepath.Dir(lookup.Path),
+			})
 
-			err := dvl.Query(true, logx.LogFrom{})
+			lookup.Path = "${ARGUS_TEST_DV_FILE_DIR}/" + tc.file
 
+			err := lookup.Query(true, logx.LogFrom{})
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {
-				t.Errorf("Query() error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+				t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
 			}
-			if got := dvl.Status.DeployedVersion(); got != tc.wantVersion {
-				t.Errorf("Status.DeployedVersion() mismatch\ngot:  %q\nwant: %q", got, tc.wantVersion)
+			if got := lookup.Status.DeployedVersion(); got != tc.wantVersion {
+				t.Errorf(
+					"Status.DeployedVersion() mismatch\ngot:  %q\nwant: %q",
+					got, tc.wantVersion,
+				)
 			}
 		})
 	}
@@ -205,9 +212,7 @@ func TestLookup_Query__envVarPath(t *testing.T) {
 
 func TestLookup_Query(t *testing.T) {
 	outsidePath := filepath.Join(t.TempDir(), "VERSION")
-	if err := os.WriteFile(outsidePath, []byte("1.2.3"), 0o600); err != nil {
-		t.Fatalf("os.WriteFile() failed: %v", err)
-	}
+	test.WriteFile(t, outsidePath, "1.2.3")
 
 	tests := []struct {
 		name                        string
@@ -216,21 +221,21 @@ func TestLookup_Query(t *testing.T) {
 		overrides, optionsOverrides string
 		errRegex                    string
 		wantVersion                 string
-		announces                   int
+		wantAnnounces               int
 	}{
 		{
-			name:        "No version/empty",
-			content:     "",
-			wantVersion: `^$`,
-			errRegex:    `^no version found in "[^"]+"$`,
-			announces:   0,
+			name:          "no version/empty",
+			content:       "",
+			wantVersion:   `^$`,
+			errRegex:      `^no version found in "[^"]+"$`,
+			wantAnnounces: 0,
 		},
 		{
-			name:        "No version/whitespace only",
-			content:     " \r\n\t",
-			wantVersion: `^$`,
-			errRegex:    `^no version found in "[^"]+"$`,
-			announces:   0,
+			name:          "no version/whitespace only",
+			content:       " \r\n\t",
+			wantVersion:   `^$`,
+			errRegex:      `^no version found in "[^"]+"$`,
+			wantAnnounces: 0,
 		},
 		{
 			name:                    "version/same",
@@ -238,7 +243,7 @@ func TestLookup_Query(t *testing.T) {
 			previousDeployedVersion: "3.2.1",
 			wantVersion:             `^3\.2\.1$`,
 			errRegex:                `^$`,
-			announces:               0,
+			wantAnnounces:           0,
 		},
 		{
 			name:                    "version/newer",
@@ -246,7 +251,7 @@ func TestLookup_Query(t *testing.T) {
 			previousDeployedVersion: "1.2.3",
 			wantVersion:             `^1\.2\.4$`,
 			errRegex:                `^$`,
-			announces:               1,
+			wantAnnounces:           1,
 		},
 		{
 			name:                    "version/older",
@@ -254,14 +259,30 @@ func TestLookup_Query(t *testing.T) {
 			previousDeployedVersion: "1.2.3",
 			wantVersion:             `^1\.2\.2$`,
 			errRegex:                `^$`,
-			announces:               1,
+			wantAnnounces:           1,
 		},
 		{
-			name:        "file contents trimmed without regex",
-			content:     "  1.2.3\n",
-			wantVersion: `^1\.2\.3$`,
-			errRegex:    `^$`,
-			announces:   1,
+			name:          "file contents trimmed without regex",
+			content:       "  1.2.3\n",
+			wantVersion:   `^1\.2\.3$`,
+			errRegex:      `^$`,
+			wantAnnounces: 1,
+		},
+		{
+			name:             "no regex/version at the length limit",
+			content:          strings.Repeat("1", base.MaxVersionLength) + "\n",
+			optionsOverrides: `semantic_versioning: false`,
+			wantVersion:      "^" + strings.Repeat("1", base.MaxVersionLength) + "$",
+			errRegex:         `^$`,
+			wantAnnounces:    1,
+		},
+		{
+			name:             "no regex/version over the length limit",
+			content:          strings.Repeat("1", base.MaxVersionLength+1),
+			optionsOverrides: `semantic_versioning: false`,
+			wantVersion:      `^$`,
+			errRegex:         `^version in "[^"]+" is over the 1024-byte limit$`,
+			wantAnnounces:    0,
 		},
 		{
 			name:             "regex runs on the untrimmed contents",
@@ -270,7 +291,7 @@ func TestLookup_Query(t *testing.T) {
 			optionsOverrides: `semantic_versioning: false`,
 			wantVersion:      "^1\\.2\\.3\r$",
 			errRegex:         `^$`,
-			announces:        1,
+			wantAnnounces:    1,
 		},
 		{
 			name:             "semantic versioning/fail on non-semantic version",
@@ -278,7 +299,7 @@ func TestLookup_Query(t *testing.T) {
 			optionsOverrides: `semantic_versioning: true`,
 			wantVersion:      `^$`,
 			errRegex:         `failed to convert "[^"]+" to a semantic version`,
-			announces:        0,
+			wantAnnounces:    0,
 		},
 		{
 			name:             "non-semantic versioning/accepted",
@@ -286,23 +307,23 @@ func TestLookup_Query(t *testing.T) {
 			optionsOverrides: `semantic_versioning: false`,
 			wantVersion:      `^1_2_3$`,
 			errRegex:         `^$`,
-			announces:        1,
+			wantAnnounces:    1,
 		},
 		{
-			name:        "regex/with capture group",
-			content:     `productversion="1.2.3-54321"` + "\n",
-			overrides:   `regex: 'productversion="([^"]+)"'`,
-			wantVersion: `^1\.2\.3-54321$`,
-			errRegex:    `^$`,
-			announces:   1,
+			name:          "regex/with capture group",
+			content:       `productversion="1.2.3-54321"` + "\n",
+			overrides:     `regex: 'productversion="([^"]+)"'`,
+			wantVersion:   `^1\.2\.3-54321$`,
+			errRegex:      `^$`,
+			wantAnnounces: 1,
 		},
 		{
-			name:        "regex/without capture group",
-			content:     "release 1.2.3-54321",
-			overrides:   `regex: '1\.2\.3-[0-9]+'`,
-			wantVersion: `^1\.2\.3-54321$`,
-			errRegex:    `^$`,
-			announces:   1,
+			name:          "regex/without capture group",
+			content:       "release 1.2.3-54321",
+			overrides:     `regex: '1\.2\.3-[0-9]+'`,
+			wantVersion:   `^1\.2\.3-54321$`,
+			errRegex:      `^$`,
+			wantAnnounces: 1,
 		},
 		{
 			name:    "regex/with template",
@@ -311,25 +332,25 @@ func TestLookup_Query(t *testing.T) {
 				regex: 'productversion="v([0-9]+)-([0-9]+)-([0-9]+)"'
 				regex_template: '$1.$2.$3'
 			`),
-			wantVersion: `^1\.2\.3$`,
-			errRegex:    `^$`,
-			announces:   1,
+			wantVersion:   `^1\.2\.3$`,
+			errRegex:      `^$`,
+			wantAnnounces: 1,
 		},
 		{
-			name:        "regex/no match",
-			content:     "no version here\n",
-			overrides:   `regex: 'productversion="([^"]+)"'`,
-			wantVersion: `^$`,
-			errRegex:    `^regex .* didn't return any matches on .*$`,
-			announces:   0,
+			name:          "regex/no match",
+			content:       "no version here\n",
+			overrides:     `regex: 'productversion="([^"]+)"'`,
+			wantVersion:   `^$`,
+			errRegex:      `^regex .* didn't return any matches on .*$`,
+			wantAnnounces: 0,
 		},
 		{
-			name:        "regex/empty version",
-			content:     `productversion=""` + "\n",
-			overrides:   `regex: 'productversion="([^"]*)"'`,
-			wantVersion: `^$`,
-			errRegex:    `^regex .* returned an empty version on .*$`,
-			announces:   0,
+			name:          "regex/empty version",
+			content:       `productversion=""` + "\n",
+			overrides:     `regex: 'productversion="([^"]*)"'`,
+			wantVersion:   `^$`,
+			errRegex:      `^regex .* returned an empty version on .*$`,
+			wantAnnounces: 0,
 		},
 		{
 			name:             "regex/empty version without semantic versioning",
@@ -338,26 +359,28 @@ func TestLookup_Query(t *testing.T) {
 			optionsOverrides: `semantic_versioning: false`,
 			wantVersion:      `^$`,
 			errRegex:         `^regex .* returned an empty version on .*$`,
-			announces:        0,
+			wantAnnounces:    0,
 		},
 		{
 			name:        "file/missing",
 			overrides:   "path: " + filepath.Join(allowedDir, "missing", "VERSION"),
 			wantVersion: `^$`,
 			errRegex: test.TrimYAML(`
-				^read deployed version from "[^"]+":
-					open file under allowed path:
-						(no such file or directory|The system cannot find the (file|path) specified\.)$`),
-			announces: 0,
+				^failed to read deployed version from "[^"]+":
+					failed to open file under allowed path:
+						(no such file or directory|The system cannot find the (file|path) specified\.)$`,
+			),
+			wantAnnounces: 0,
 		},
 		{
 			name:        "file/outside file_read_paths",
 			overrides:   "path: " + outsidePath,
 			wantVersion: `^$`,
 			errRegex: test.TrimYAML(`
-				^read deployed version from "[^"]+":
-					file path is outside configured settings\.data\.file_read_paths$`),
-			announces: 0,
+				^failed to read deployed version from "[^"]+":
+					file path is outside configured settings\.data\.file_read_paths$`,
+			),
+			wantAnnounces: 0,
 		},
 	}
 
@@ -365,38 +388,38 @@ func TestLookup_Query(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			dvl := testLookup(t, tc.content)
-			if err := dvl.ApplyOverrides("yaml", []byte(tc.overrides)); err != nil {
+			lookup := testLookup(t, tc.content)
+			if err := lookup.ApplyOverrides("yaml", []byte(tc.overrides)); err != nil {
 				t.Fatalf("Lookup.ApplyOverrides() failed: %v", err)
 			}
 			if len(tc.optionsOverrides) != 0 {
 				if err := decode.Unmarshal(
 					"yaml", []byte(tc.optionsOverrides),
-					dvl.Options,
+					lookup.Options,
 				); err != nil {
 					t.Fatalf("decode.Unmarshal() failed: %v", err)
 				}
 			}
 			oneMinuteAgo := time.Now().Add(-1 * time.Minute).Format(time.RFC3339)
-			dvl.Status.SetDeployedVersion(tc.previousDeployedVersion, oneMinuteAgo, false)
+			lookup.Status.SetDeployedVersion(tc.previousDeployedVersion, oneMinuteAgo, false)
 
-			err := dvl.Query(true, logx.LogFrom{})
+			err := lookup.Query(true, logx.LogFrom{})
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {
 				t.Fatalf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
 			}
 
-			if version := dvl.Status.DeployedVersion(); !util.RegexCheck(tc.wantVersion, version) {
+			if got := lookup.Status.DeployedVersion(); !util.RegexCheck(tc.wantVersion, got) {
 				t.Errorf(
 					"Status.DeployedVersion() mismatch\ngot:  %q\nwant: %q",
-					version, tc.wantVersion,
+					got, tc.wantVersion,
 				)
 			}
 
-			if got := len(dvl.Status.AnnounceChannel); got != tc.announces {
+			if got := len(lookup.Status.AnnounceChannel); got != tc.wantAnnounces {
 				t.Errorf(
 					"Status.AnnounceChannel message count mismatch\ngot:  %d\nwant: %d",
-					got, tc.announces,
+					got, tc.wantAnnounces,
 				)
 			}
 		})

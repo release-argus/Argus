@@ -366,7 +366,7 @@ func TestConfig_Decode(t *testing.T) {
 			errRegex: `^$`,
 		},
 		{
-			name: "YAML/file read paths",
+			name: "YAML/file_read_paths",
 			data: test.TrimYAML(`
 				settings:
 					data:

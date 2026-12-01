@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Package file provides a local-file deployed-version lookup.
 package file
 
 import (
@@ -44,7 +45,7 @@ func (l *Lookup) query(writeToDB bool, logFrom logx.LogFrom) error {
 	path := l.path()
 	content, err := fileaccess.Read(path)
 	if err != nil {
-		err = fmt.Errorf("read deployed version from %q: %w", l.Path, err)
+		err = fmt.Errorf("failed to read deployed version from %q: %w", l.Path, err)
 		logx.Error(err, logFrom, true)
 		return err
 	}
@@ -52,9 +53,17 @@ func (l *Lookup) query(writeToDB bool, logFrom logx.LogFrom) error {
 	version := string(content)
 	if l.Regex == "" {
 		version = strings.TrimSpace(version)
+		if len(version) > base.MaxVersionLength {
+			err = fmt.Errorf(
+				"version in %q is over the %d-byte limit",
+				l.Path, base.MaxVersionLength,
+			)
+			logx.Warn(err, logFrom, true)
+			return err
+		}
 	}
 	if version == "" {
-		err := fmt.Errorf("no version found in %q", l.Path)
+		err = fmt.Errorf("no version found in %q", l.Path)
 		logx.Warn(err, logFrom, true)
 		return err
 	}

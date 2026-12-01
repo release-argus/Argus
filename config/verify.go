@@ -21,6 +21,7 @@ import (
 	"os"
 
 	"github.com/release-argus/Argus/config/decode"
+	"github.com/release-argus/Argus/internal/fileaccess"
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/util"
 	"github.com/release-argus/Argus/util/errfmt"
@@ -45,6 +46,8 @@ func (c *Config) CheckValues() bool {
 			},
 		)
 	}
+	// Set before the services are checked against them. Any invalid path is already reported.
+	_ = fileaccess.SetAllowedPaths(c.Settings.DataFileReadPaths())
 	// defaults.
 	defaultsErr, defaultsChanged := c.Defaults.CheckValues()
 	if defaultsErr != nil {

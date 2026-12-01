@@ -12,10 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Package base provides the base struct for deployed_version lookups.
 package base
 
-// MaxVersionLength is the longest version, in bytes, that a regex and its template may build.
-//
-// It stops a short template multiplying a large match (e.g. 200 x "$0") into a version large
-// enough to exhaust memory.
+// MaxVersionLength is the longest version, in bytes, that a regex and its template may build,
+// or that a file lookup without a regex may read.
 const MaxVersionLength = 1024

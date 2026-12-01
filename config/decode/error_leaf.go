@@ -39,15 +39,21 @@ type ErrField struct {
 //
 //	KEY: <required>
 //	KEY: <required> (DESCRIPTION)
+//
+// Without key:
+//
+//	"VALUE" <invalid> (DESCRIPTION)
 func (e *ErrField) Error() string {
 	var builder strings.Builder
 
 	// Key.
-	builder.WriteString(e.Key)
-	builder.WriteString(": ")
+	if e.Key != "" {
+		builder.WriteString(e.Key)
+		builder.WriteString(": ")
+	}
 
 	// Value.
-	if e.Value == "" {
+	if e.Value == "" && e.Key != "" {
 		builder.WriteString("<required>")
 	} else {
 		fmt.Fprintf(&builder, "%q", e.Value)

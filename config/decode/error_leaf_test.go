@@ -56,6 +56,21 @@ func TestErrField_Error(t *testing.T) {
 			},
 			expected: `type: "foo" <invalid> (should be X)`,
 		},
+		{
+			name: "value + description, no key",
+			err: ErrField{
+				Value:       "foo",
+				Description: "should be X",
+			},
+			expected: `"foo" <invalid> (should be X)`,
+		},
+		{
+			name: "empty value, no key",
+			err: ErrField{
+				Description: "must not be empty",
+			},
+			expected: `"" <invalid> (must not be empty)`,
+		},
 	}
 
 	for _, tc := range tests {

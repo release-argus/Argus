@@ -124,18 +124,6 @@ func (s SettingsBase) IsZero() bool {
 func (s *SettingsBase) CheckValues() error {
 	var errs []error
 
-	// Data.
-	if err := s.Data.CheckValues(); err != nil {
-		errs = append(
-			errs,
-			&decode.ErrKeyField{
-				Key: "data",
-				Err: err,
-			},
-		)
-	}
-
-	// Auth.
 	if err := s.Auth.CheckValues(); err != nil {
 		errs = append(
 			errs,
@@ -146,7 +134,16 @@ func (s *SettingsBase) CheckValues() error {
 		)
 	}
 
-	// Web.
+	if err := s.Data.CheckValues(); err != nil {
+		errs = append(
+			errs,
+			&decode.ErrKeyField{
+				Key: "data",
+				Err: err,
+			},
+		)
+	}
+
 	if err := s.Web.CheckValues(); err != nil {
 		errs = append(
 			errs,
@@ -308,7 +305,7 @@ func (a AuthLocalSettings) IsZero() bool {
 // DataSettings holds data-related settings for the binary.
 type DataSettings struct {
 	DatabaseFile  string   `json:"database_file,omitzero" yaml:"database_file,omitzero"`       // Database path.
-	FileReadPaths []string `json:"file_read_paths,omitempty" yaml:"file_read_paths,omitempty"` // Directories or individual files local-file lookups may read.
+	FileReadPaths []string `json:"file_read_paths,omitempty" yaml:"file_read_paths,omitempty"` // Absolute directories or individual files local-file lookups may read.
 	Readonly      *bool    `json:"readonly,omitzero" yaml:"readonly,omitzero"`                 // Disable saving config changes to disk.
 }
 
@@ -321,24 +318,25 @@ func (s DataSettings) IsZero() bool {
 
 // CheckValues validates the fields of the receiver.
 func (s *DataSettings) CheckValues() error {
-	// An empty env var would silently widen an entry (e.g. "${APP_DIR}/" to "/").
+	var errs []error
 	for _, path := range s.FileReadPaths {
+		// An empty env var would silently widen an entry (e.g. "${APP_DIR}/" to "/").
 		if empty := util.EmptyEnvVars(path); len(empty) > 0 {
-			return &decode.ErrField{
-				Key:         "file_read_paths",
-				Value:       fmt.Sprint(s.FileReadPaths),
-				Description: fmt.Sprintf("%q uses empty environment variables: %s", path, strings.Join(empty, ", ")),
-			}
+			errs = append(errs, &decode.ErrField{
+				Value:       path,
+				Description: "uses empty environment variables: " + strings.Join(empty, ", "),
+			})
+			continue
+		}
+		if err := fileaccess.ValidateAllowedPath(util.EvalEnvVars(path)); err != nil {
+			errs = append(errs, &decode.ErrField{Value: path, Description: err.Error()})
 		}
 	}
-	if err := fileaccess.ValidateAllowedPaths(evalEnvVarsSlice(s.FileReadPaths)); err != nil {
-		return &decode.ErrField{
-			Key:         "file_read_paths",
-			Value:       fmt.Sprint(s.FileReadPaths),
-			Description: err.Error(),
-		}
+
+	if len(errs) == 0 {
+		return nil
 	}
-	return nil
+	return &decode.ErrKeyField{Key: "file_read_paths", Err: errors.Join(errs...)}
 }
 
 // LogSettings holds log-related settings for the binary.
@@ -576,11 +574,6 @@ func (s *Settings) CheckValues() error {
 	if err := s.SettingsBase.CheckValues(); err != nil {
 		errs = append(errs, err)
 	}
-
-	// Apply the file_read_paths in effect, even if other settings are invalid, so services
-	// that read files are checked against them. Any error was already reported - configured
-	// paths by SettingsBase.CheckValues, env var paths by MapEnvToStruct.
-	_ = fileaccess.SetAllowedPaths(s.DataFileReadPaths())
 
 	// Empty credentials let any request through the login they appear to guard.
 	if s.Web.BasicAuth != nil ||
@@ -868,19 +861,10 @@ func (s *Settings) DataDatabaseFile() string {
 
 // DataFileReadPaths resolves the allowed local-file lookup paths.
 func (s *Settings) DataFileReadPaths() []string {
-	paths := s.Data.FileReadPaths
-	if len(paths) == 0 {
-		paths = s.HardDefaults.Data.FileReadPaths
-	}
-
-	return evalEnvVarsSlice(paths)
-}
-
-// evalEnvVarsSlice returns a copy of values with environment variables evaluated.
-func evalEnvVarsSlice(values []string) []string {
-	resolved := make([]string, len(values))
-	for i, value := range values {
-		resolved[i] = util.EvalEnvVars(value)
+	paths := util.FirstNonEmptySlice(s.Data.FileReadPaths, s.HardDefaults.Data.FileReadPaths)
+	resolved := make([]string, len(paths))
+	for i, path := range paths {
+		resolved[i] = util.EvalEnvVars(path)
 	}
 	return resolved
 }

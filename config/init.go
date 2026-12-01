@@ -56,7 +56,6 @@ func (c *Config) Load(
 	}
 
 	if err := c.Decode(data); err != nil {
-		// Already reported.
 		if !errors.Is(err, errInvalidEnvVars) {
 			logx.Fatal(
 				fmt.Sprintf("failed to decode %q: %v", file, err),

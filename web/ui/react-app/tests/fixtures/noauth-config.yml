@@ -1,7 +1,7 @@
 settings:
   data:
     file_read_paths:
-      - web/ui/react-app/tests/fixtures/files
+      - ${PLAYWRIGHT_FILES_DIR}
 defaults:
   service:
     latest_version:

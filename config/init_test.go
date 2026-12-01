@@ -164,9 +164,9 @@ func TestConfig_Load(t *testing.T) {
 			exitCode: new(1),
 		},
 		{
-			// Reported once by MapEnvToStruct, without a second logx.Fatal blocking on the
-			// full exit channel.
 			name: "Invalid file_read_paths env var returns exit code",
+			// Only MapEnvToStruct reports it, so no second logx.Fatal blocks on the full
+			// exit channel.
 			env: map[string]string{
 				"ARGUS_DATA_FILE_READ_PATHS": filepath.Join(testTempDir, "missing-file-read-path"),
 			},
@@ -182,14 +182,14 @@ func TestConfig_Load(t *testing.T) {
 								type: file
 								path: /argus/VERSION
 				`)
-				if err := os.WriteFile(path, []byte(data), 0_600); err != nil {
-					t.Fatalf("os.WriteFile() failed: %v", err)
-				}
+				test.WriteFile(t, path, data)
 			},
 			validate: func(t *testing.T, config *Config, stdout string) {
-				if got := strings.Count(stdout, "FATAL"); got != 1 ||
-					!strings.Contains(stdout, "missing-file-read-path") {
-					t.Errorf("FATAL count mismatch\ngot:  %d\nwant: 1, naming the path\nstdout: %s", got, stdout)
+				if got, want := strings.Count(stdout, "FATAL"), 1; got != want {
+					t.Errorf("FATAL count mismatch\ngot:  %d\nwant: %d\nstdout: %s", got, want, stdout)
+				}
+				if wantSubstr := "missing-file-read-path"; !strings.Contains(stdout, wantSubstr) {
+					t.Errorf("stdout mismatch\ngot:  %q\nwant: %q", stdout, wantSubstr)
 				}
 			},
 			exitCode: new(1),

@@ -18,12 +18,12 @@ package config
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/release-argus/Argus/internal/fileaccess"
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/internal/test"
 	"github.com/release-argus/Argus/notify/shoutrrr"
@@ -100,12 +100,9 @@ func TestConfig_CheckValues(t *testing.T) {
 		filepath.Join(t.TempDir(), "path2"),
 		filepath.Join(t.TempDir(), "longer", "path3"),
 	}
-	// fileLookupConfig returns a Config with a file deployed_version reading path, and
-	// file_read_paths allowing only allowedDir.
 	allowedDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(allowedDir, "VERSION"), []byte("1.2.3"), 0o600); err != nil {
-		t.Fatalf("os.WriteFile() failed: %v", err)
-	}
+	test.WriteFile(t, filepath.Join(allowedDir, "VERSION"), "1.2.3")
+	// fileLookupConfig gives a Config with a file deployed_version at path, allowing allowedDir.
 	fileLookupConfig := func(path string) *Config {
 		cfg := testVerify(t)
 		cfg.Settings.Data.FileReadPaths = []string{allowedDir}
@@ -156,7 +153,7 @@ func TestConfig_CheckValues(t *testing.T) {
 			),
 		},
 		{
-			name: "invalid file read paths",
+			name: "invalid file_read_paths",
 			cfg: &Config{
 				Settings: Settings{
 					Data: DataSettings{
@@ -165,8 +162,14 @@ func TestConfig_CheckValues(t *testing.T) {
 				},
 			},
 			errRegex: fmt.Sprintf(
-				"(?s)^settings:\n  data:\n    file_read_paths: %s <invalid> .*resolve .*path1.*$",
-				regexp.QuoteMeta(fmt.Sprintf("%q", fmt.Sprint(fileReadPaths))),
+				"^settings:\n  data:\n"+
+					"    file_read_paths:\n"+
+					"      %s <invalid> \\(failed to resolve path: .*\\)\n"+
+					"      %s <invalid> \\(failed to resolve path: .*\\)\n"+
+					"      %s <invalid> \\(failed to resolve path: .*\\)\n$",
+				regexp.QuoteMeta(fmt.Sprintf("%q", fileReadPaths[0])),
+				regexp.QuoteMeta(fmt.Sprintf("%q", fileReadPaths[1])),
+				regexp.QuoteMeta(fmt.Sprintf("%q", fileReadPaths[2])),
 			),
 		},
 		{
@@ -186,7 +189,7 @@ func TestConfig_CheckValues(t *testing.T) {
 			),
 		},
 		{
-			name: "invalid Settings and file read paths share one block",
+			name: "invalid data and web settings",
 			cfg: &Config{
 				Settings: Settings{
 					Data: DataSettings{FileReadPaths: fileReadPaths},
@@ -195,10 +198,13 @@ func TestConfig_CheckValues(t *testing.T) {
 			},
 			errRegex: test.TrimYAML(`
 				^settings:
-				  data:
-						file_read_paths: .*
+					data:
+						file_read_paths:
+							".*/path1" .*
+							".*/path2" .*
+							".*/path3" .*
 					web:
-					  cert_file: .*`,
+						cert_file: .*`,
 			),
 		},
 		{
@@ -451,9 +457,9 @@ func TestConfig_CheckValues(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// Serial: captures stdout and mutates the process-global file allow-list.
-			resetAllowedPaths(t)
+			// Serial: captures stdout and sets the process-wide allowed paths.
 
+			resetAllowedPaths(t)
 			releaseLog := test.CaptureLog(t, logx.Default())
 			releaseStdout := test.CaptureStdout(t)
 
@@ -489,6 +495,106 @@ func TestConfig_CheckValues(t *testing.T) {
 			saveQueued := len(tc.cfg.SaveChannel) > 0
 			if saveQueued != tc.wantSave {
 				t.Errorf("save queue mismatch\ngot:  %t\nwant: %t", saveQueued, tc.wantSave)
+			}
+		})
+	}
+}
+
+func TestConfig_CheckValues__appliesFileReadPaths(t *testing.T) {
+	allowedDir := t.TempDir()
+
+	tests := []struct {
+		name        string
+		settings    Settings
+		ok          bool
+		wantAllowed bool
+	}{
+		{
+			name: "from the config",
+			settings: Settings{
+				SettingsBase: SettingsBase{
+					Data: DataSettings{
+						FileReadPaths: []string{allowedDir},
+					},
+				},
+			},
+			ok:          true,
+			wantAllowed: true,
+		},
+		{
+			name: "from the hard defaults (env vars)",
+			settings: Settings{
+				HardDefaults: SettingsBase{
+					Data: DataSettings{
+						FileReadPaths: []string{allowedDir},
+					},
+				},
+			},
+			ok:          true,
+			wantAllowed: true,
+		},
+		{
+			name: "invalid hard defaults",
+			settings: Settings{HardDefaults: SettingsBase{
+				// MapEnvToStruct (not called here) reports these, so they are neither reported
+				// again nor applied.
+				Data: DataSettings{
+					FileReadPaths: []string{allowedDir, filepath.Join(allowedDir, "missing")},
+				}}},
+			ok: true,
+		},
+		{
+			name: "invalid hard defaults, and another setting invalid",
+			settings: Settings{
+				SettingsBase: SettingsBase{
+					Web: WebSettings{
+						CertFile: "does_not_exist.pem",
+					},
+				},
+				HardDefaults: SettingsBase{
+					Data: DataSettings{
+						FileReadPaths: []string{filepath.Join(allowedDir, "missing")},
+					},
+				},
+			},
+			ok: false,
+		},
+		{
+			name: "another setting invalid",
+			settings: Settings{
+				SettingsBase: SettingsBase{
+					Data: DataSettings{
+						FileReadPaths: []string{allowedDir},
+					},
+					Web: WebSettings{
+						CertFile: "does_not_exist.pem",
+					},
+				},
+			},
+			ok:          false,
+			wantAllowed: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: captures stdout and sets the process-wide allowed paths.
+
+			resetAllowedPaths(t)
+			cfg := Config{Settings: tc.settings}
+			releaseLog := test.CaptureLog(t, logx.Default())
+			releaseStdout := test.CaptureStdout(t)
+
+			test.AssertCallLog(t, tc.ok, cfg.CheckValues, logx.ExitCodeChannel(), nil, "")
+			releaseStdout()
+			releaseLog()
+
+			err := fileaccess.Allowed(filepath.Join(allowedDir, "VERSION"))
+			if gotAllowed := err == nil; gotAllowed != tc.wantAllowed {
+				t.Errorf(
+					"fileaccess.Allowed() mismatch\ngot:  %t (%v)\nwant: %t",
+					gotAllowed, err, tc.wantAllowed,
+				)
 			}
 		})
 	}
