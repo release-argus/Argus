@@ -17,6 +17,7 @@
 package web
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/release-argus/Argus/internal/logx"
@@ -51,6 +52,11 @@ func TestLookup_GetVersion(t *testing.T) {
 			name:     "whitespace body",
 			body:     []byte(" \n"),
 			errRegex: `^no version found in " \\n"$`,
+		},
+		{
+			name:     "whitespace body over the quoted length",
+			body:     []byte(strings.Repeat(" ", util.MaxQuotedLength+50)),
+			errRegex: `^no version found in " {100}\.\.\."$`,
 		},
 		{
 			name:        "plain body without regex or JSON",

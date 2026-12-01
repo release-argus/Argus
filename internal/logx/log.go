@@ -33,6 +33,9 @@ var (
 	once   sync.Once
 )
 
+// maxDetailLength is where a VERBOSE or DEBUG line is cut, before the "..." marker.
+const maxDetailLength = 997
+
 func formatMsg(msg any) string {
 	if err, ok := msg.(error); ok {
 		return errfmt.FormatError(err)
@@ -278,7 +281,7 @@ func (l *Logger) Verbose(msg any, from LogFrom, otherCondition bool) {
 				"VERBOSE: %s%v",
 				from, formatMsg(msg),
 			),
-			997,
+			maxDetailLength,
 		),
 	)
 }
@@ -296,7 +299,7 @@ func (l *Logger) Debug(msg any, from LogFrom, otherCondition bool) {
 				"DEBUG: %s%v",
 				from, formatMsg(msg),
 			),
-			997,
+			maxDetailLength,
 		),
 	)
 }

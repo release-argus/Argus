@@ -343,7 +343,8 @@ func (c *URLCommand) regex(versionIndex int, versions []string, logFrom logx.Log
 	if len(matches) == 0 {
 		err := fmt.Errorf(
 			"%s %q didn't return any matches on %q",
-			c.Type, c.Regex, util.TruncateMessage(version, 50),
+			c.Type, util.TruncateMessage(c.Regex, util.MaxQuotedLength),
+			util.TruncateMessage(version, util.MaxQuotedLength),
 		)
 		logx.Warn(err, logFrom, true)
 		return nil, err

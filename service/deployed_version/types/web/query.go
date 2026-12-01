@@ -156,7 +156,7 @@ func (l *Lookup) getVersion(body []byte, logFrom logx.LogFrom) (string, error) {
 	if strings.TrimSpace(version) == "" {
 		err := fmt.Errorf(
 			"no version found in %q",
-			util.TruncateMessage(string(body), 100),
+			util.TruncateMessage(string(body), util.MaxQuotedLength),
 		)
 		logx.Warn(err, logFrom, true)
 		return "", err
