@@ -399,8 +399,8 @@ func TestSettings_Default__auth(t *testing.T) {
 	defer loadMu.Unlock()
 	settings := Settings{}
 
-	if !settings.Default() {
-		t.Fatal("ok mismatch\ngot:  false\nwant: true")
+	if err := settings.Default(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
 
 	if got, want := test.StringifyPtr(settings.HardDefaults.Auth.Enabled), "false"; got != want {

@@ -367,7 +367,9 @@ func TestConvertAndCensorDefaults(t *testing.T) {
 
 func TestConvertAndCensorDefaults__Default(t *testing.T) {
 	defaults := &config.Defaults{}
-	defaults.Default()
+	if err := defaults.Default(); err != nil {
+		t.Fatalf("Defaults.Default() failed: %v", err)
+	}
 	had := defaults.String("")
 
 	result := convertAndCensorDefaults(defaults)

@@ -18,7 +18,6 @@ package config
 import (
 	"errors"
 	"flag"
-	"fmt"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -29,7 +28,6 @@ import (
 	"github.com/release-argus/Argus/auth/session"
 	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/internal/fileaccess"
-	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/util"
 )
 
@@ -163,7 +161,7 @@ func (s *SettingsBase) CheckValues() error {
 // MapEnvToStruct maps environment variables to this struct.
 func (s *SettingsBase) MapEnvToStruct() error {
 	if err := mapEnvToStruct(s, "", nil); err != nil {
-		return fmt.Errorf("one or more 'ARGUS_' environment variables are incorrect: %w", err)
+		return err
 	}
 
 	var errs []error
@@ -679,8 +677,9 @@ func (s *Settings) NilUndefinedFlags(flagset *map[string]bool) {
 	}
 }
 
-// Default sets the values of the receiver to their default values.
-func (s *Settings) Default() bool {
+// Default sets the values of the receiver to their default values, returning an error describing
+// any invalid ARGUS_* environment variables.
+func (s *Settings) Default() error {
 	// ########
 	// # AUTH #
 	// ########
@@ -755,13 +754,7 @@ func (s *Settings) Default() bool {
 	}
 
 	// Overwrite defaults with environment variables.
-	if err := s.HardDefaults.MapEnvToStruct(); err != nil {
-		//nolint:wrapcheck
-		logx.Fatal(err, logx.LogFrom{})
-		return false
-	}
-
-	return true
+	return s.HardDefaults.MapEnvToStruct()
 }
 
 // AuthEnabled reports whether user/RBAC authentication is enabled.

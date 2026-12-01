@@ -156,7 +156,7 @@ func TestConfig_Load(t *testing.T) {
 			name:      "Invalid YAML returns exit code",
 			setupFile: testYAML_InvalidYAML,
 			validate: func(t *testing.T, config *Config, stdout string) {
-				wantRegex := `failed to decode "[^"]+"`
+				wantRegex := `failed to load "[^"]+"`
 				if !util.RegexCheck(wantRegex, stdout) {
 					t.Errorf("stdout mismatch\ngot:  %q\nwant: %q", stdout, wantRegex)
 				}
@@ -171,7 +171,7 @@ func TestConfig_Load(t *testing.T) {
 				"ARGUS_DATA_FILE_READ_PATHS": filepath.Join(testTempDir, "missing-file-read-path"),
 			},
 			setupFile: func(t *testing.T, path string) {
-				// A file service fails its checks with no allow-list applied.
+				// A file service fails its checks while no file_read_paths are applied.
 				data := test.TrimYAML(`
 					service:
 						file-service:
@@ -190,6 +190,28 @@ func TestConfig_Load(t *testing.T) {
 				}
 				if wantSubstr := "missing-file-read-path"; !strings.Contains(stdout, wantSubstr) {
 					t.Errorf("stdout mismatch\ngot:  %q\nwant: %q", stdout, wantSubstr)
+				}
+			},
+			exitCode: new(1),
+		},
+		{
+			name: "Invalid defaults and settings env vars returns exit code",
+			env: map[string]string{
+				"ARGUS_SERVICE_OPTIONS_INTERVAL": "abc",
+				"ARGUS_DATA_FILE_READ_PATHS":     filepath.Join(testTempDir, "missing-file-read-path"),
+			},
+			setupFile: testYAML_config_test,
+			validate: func(t *testing.T, config *Config, stdout string) {
+				if got, want := strings.Count(stdout, "FATAL"), 1; got != want {
+					t.Errorf("FATAL count mismatch\ngot:  %d\nwant: %d\nstdout: %s", got, want, stdout)
+				}
+				header := "environment variables are invalid"
+				if got, want := strings.Count(stdout, header), 1; got != want {
+					t.Errorf("%q count mismatch\ngot:  %d\nwant: %d\nstdout: %s", header, got, want, stdout)
+				}
+				wantRegex := `(?s)ARGUS_SERVICE_OPTIONS_INTERVAL: "abc".*missing-file-read-path`
+				if !util.RegexCheck(wantRegex, stdout) {
+					t.Errorf("stdout mismatch\ngot:  %q\nwant: %q", stdout, wantRegex)
 				}
 			},
 			exitCode: new(1),
@@ -271,7 +293,9 @@ func TestConfig_InitDefaults(t *testing.T) {
 	cfg.HardDefaults = hardDefaults
 	cfg.SaveChannel = make(chan bool, 1)
 
-	cfg.InitDefaults()
+	if err := cfg.InitDefaults(); err != nil {
+		t.Fatalf("Config.InitDefaults() failed: %v", err)
+	}
 
 	fieldTests := []test.FieldAssertion{
 		{Name: "Defaults.Service.LatestVersion.Common.Require.Docker.Defaults", Got: cfg.Defaults.Service.LatestVersion.Common.Require.Docker.Defaults, Want: &cfg.HardDefaults.Service.LatestVersion.Common.Require.Docker, Mode: test.CompareSamePointer},

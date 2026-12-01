@@ -45,9 +45,8 @@ func TestShoutrrr_Send__EnvTests(t *testing.T) {
 	test.IsolateEnv(t, testVars)
 
 	var defaults, hardDefaults Defaults
-	hardDefaults.Default()
-	if !hardDefaults.MapEnvToStruct() {
-		t.Fatal("Defaults.MapEnvToStruct() failed")
+	if err := hardDefaults.Default(); err != nil {
+		t.Fatalf("Defaults.Default() failed: %v", err)
 	}
 	defaults.SetDefaults(&hardDefaults)
 

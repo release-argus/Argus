@@ -158,7 +158,9 @@ func plainDefaults() (*config.Defaults, *config.Defaults) {
 		},
 	}
 	hardDefaults := config.Defaults{}
-	hardDefaults.Default()
+	if err := hardDefaults.Default(); err != nil {
+		panic(fmt.Sprintf("Defaults.Default() failed: %v", err))
+	}
 	hardDefaults.Service.LatestVersion.GitHub.AccessToken = dummyGitHubToken
 	defaults.SetDefaults(&hardDefaults)
 

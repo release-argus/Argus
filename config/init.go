@@ -56,12 +56,7 @@ func (c *Config) Load(
 	}
 
 	if err := c.Decode(data); err != nil {
-		if !errors.Is(err, errInvalidEnvVars) {
-			logx.Fatal(
-				fmt.Sprintf("failed to decode %q: %v", file, err),
-				logx.LogFrom{},
-			)
-		}
+		logx.Fatal(fmt.Errorf("failed to load %q: %w", file, err), logx.LogFrom{})
 		return false
 	}
 
@@ -80,14 +75,13 @@ func (c *Config) Load(
 // It also propagates selected configuration into dependent subsystems such
 // as logging and service status channels.
 //
-// It reports whether the ARGUS_* environment variables were valid; any that were not have
-// already been reported with [logx.Fatal].
-func (c *Config) InitDefaults() bool {
-	defaultsOK := c.HardDefaults.Default()
+// It returns an error describing every invalid ARGUS_* environment variable.
+func (c *Config) InitDefaults() error {
+	defaultsErr := c.HardDefaults.Default()
 	c.Defaults.SetDefaults(&c.HardDefaults)
 
 	// Settings.
-	settingsOK := c.Settings.Default()
+	settingsErr := c.Settings.Default()
 
 	// Save Channel.
 	c.HardDefaults.Service.Status.SaveChannel = c.SaveChannel
@@ -96,5 +90,8 @@ func (c *Config) InitDefaults() bool {
 	logx.SetTimestamps(*c.Settings.LogTimestamps())
 	logx.SetLevel(c.Settings.LogLevel())
 
-	return defaultsOK && settingsOK
+	if err := errors.Join(defaultsErr, settingsErr); err != nil {
+		return fmt.Errorf("one or more 'ARGUS_' environment variables are invalid: %w", err)
+	}
+	return nil
 }

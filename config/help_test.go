@@ -103,7 +103,9 @@ func testConfig(t *testing.T) *Config {
 		SaveChannel:     saveChannel,
 	}
 
-	cfg.HardDefaults.Default()
+	if err := cfg.HardDefaults.Default(); err != nil {
+		t.Fatalf("Defaults.Default() failed: %v", err)
+	}
 
 	return &cfg
 }
@@ -306,7 +308,9 @@ func plainDefaults() (*Defaults, *Defaults) {
 	}
 
 	hardDefaults, _ := DecodeDefaults("yaml", nil)
-	hardDefaults.Default()
+	if err := hardDefaults.Default(); err != nil {
+		panic(fmt.Sprintf("Defaults.Default() failed: %v", err))
+	}
 
 	defaults.SetDefaults(hardDefaults)
 

@@ -189,11 +189,8 @@ func TestSettings_MapEnvToStruct(t *testing.T) {
 			env: map[string]string{
 				"ARGUS_LOG_TIMESTAMPS": "abc",
 			},
-			want: &Settings{},
-			errRegex: test.TrimYAML(`
-				one or more.* environment variables.*
-					ARGUS_LOG_TIMESTAMPS: .*$`,
-			),
+			want:     &Settings{},
+			errRegex: `^ARGUS_LOG_TIMESTAMPS: .*$`,
 		},
 		{
 			name: "web.listen-host",
@@ -1797,65 +1794,55 @@ func TestSettings_NilUndefinedFlags(t *testing.T) {
 
 func TestSettings_Default(t *testing.T) {
 	tests := []struct {
-		name        string
-		env         map[string]string
-		stdoutRegex string
-		ok          bool
+		name     string
+		env      map[string]string
+		errRegex string
 	}{
 		{
-			name:        "no env vars",
-			env:         map[string]string{},
-			stdoutRegex: `^$`,
-			ok:          true,
+			name:     "no env vars",
+			env:      map[string]string{},
+			errRegex: `^$`,
 		},
 		{
 			name: "valid env var",
 			env: map[string]string{
 				"ARGUS_LOG_TIMESTAMPS": "false",
 			},
-			stdoutRegex: `^$`,
-			ok:          true,
+			errRegex: `^$`,
 		},
 		{
 			name: "invalid env var",
 			env: map[string]string{
 				"ARGUS_LOG_TIMESTAMPS": "abc",
 			},
-			stdoutRegex: `^FATAL.*environment variable.*incorrect.*\s.*ARGUS_LOG_TIMESTAMPS.*\s$`,
-			ok:          false,
+			errRegex: `^ARGUS_LOG_TIMESTAMPS: .*$`,
 		},
 		{
 			name: "web.cert-file that doesn't exist",
 			env: map[string]string{
 				"ARGUS_WEB_CERT_FILE": "cert.test",
 			},
-			stdoutRegex: test.TrimYAML(`
-				^FATAL: hard_defaults:
+			errRegex: test.TrimYAML(`
+				^hard_defaults:
 					settings:
 						web:
 							cert_file: .*no such file.*`,
 			),
-			ok: false,
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// Serial: captures stdout.
-
-			releaseStdout := test.CaptureLog(t, logx.Default())
+			// Serial: sets env vars.
 
 			test.IsolateEnv(t, tc.env)
 			settings := Settings{}
 
-			test.AssertCallLog(
-				t,
-				tc.ok,
-				settings.Default,
-				logx.ExitCodeChannel(),
-				releaseStdout,
-				tc.stdoutRegex,
-			)
+			err := settings.Default()
+			e := errfmt.FormatError(err)
+			if !util.RegexCheck(tc.errRegex, e) {
+				t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+			}
 		})
 	}
 }
@@ -1917,7 +1904,9 @@ func TestSettings_Default__BasicAuthFromFlags(t *testing.T) {
 
 			settings := Settings{}
 
-			settings.Default()
+			if err := settings.Default(); err != nil {
+				t.Fatalf("Settings.Default() failed: %v", err)
+			}
 
 			got := settings.FromFlags.Web.BasicAuth
 			switch {
@@ -2131,7 +2120,9 @@ func TestSettings_GetStrings(t *testing.T) {
 				t.Cleanup(func() { *tc.flag = had })
 			}
 
-			settings.Default()
+			if err := settings.Default(); err != nil {
+				t.Fatalf("Settings.Default() failed: %v", err)
+			}
 			if tc.nilConfig {
 				had := *tc.configPtr
 				*tc.configPtr = ""
@@ -2213,7 +2204,9 @@ func TestSettings_GetBool(t *testing.T) {
 			*tc.flag = tc.flagVal
 			t.Cleanup(func() { *tc.flag = had })
 
-			settings.Default()
+			if err := settings.Default(); err != nil {
+				t.Fatalf("Settings.Default() failed: %v", err)
+			}
 			if tc.nilConfig {
 				had := *tc.configPtr
 				*tc.configPtr = nil
@@ -2407,8 +2400,8 @@ func TestSettings_DataFileReadPaths(t *testing.T) {
 		},
 		{
 			name:   "env vars expanded",
-			env:    map[string]string{"ARGUS_FILE_READ_PATH": "/env/path"},
-			values: []string{"${ARGUS_FILE_READ_PATH}", "/config/second"},
+			env:    map[string]string{"ARGUS_TEST_FILE_READ_PATH": "/env/path"},
+			values: []string{"${ARGUS_TEST_FILE_READ_PATH}", "/config/second"},
 			want:   []string{"/env/path", "/config/second"},
 		},
 	}

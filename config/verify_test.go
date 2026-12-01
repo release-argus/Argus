@@ -47,7 +47,9 @@ func testVerify(t *testing.T) *Config {
 
 	defaults, hardDefaults := plainDefaults()
 	cfg.Defaults = *defaults
-	cfg.Defaults.Default()
+	if err := cfg.Defaults.Default(); err != nil {
+		t.Fatalf("Defaults.Default() failed: %v", err)
+	}
 	cfg.HardDefaults = *hardDefaults
 
 	cfg.Notify = shoutrrr.ShoutrrrsDefaults{

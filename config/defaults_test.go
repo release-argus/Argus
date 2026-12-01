@@ -20,7 +20,6 @@ import (
 	"testing"
 
 	"github.com/release-argus/Argus/config/decode"
-	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/internal/test"
 	"github.com/release-argus/Argus/notify/shoutrrr"
 	"github.com/release-argus/Argus/service"
@@ -34,6 +33,8 @@ import (
 	"github.com/release-argus/Argus/service/latest_version/types/github"
 	"github.com/release-argus/Argus/service/latest_version/types/web"
 	opt "github.com/release-argus/Argus/service/option"
+	"github.com/release-argus/Argus/util"
+	"github.com/release-argus/Argus/util/errfmt"
 	"github.com/release-argus/Argus/webhook"
 )
 
@@ -673,7 +674,9 @@ func TestDefaults_String(t *testing.T) {
 func TestDefaults_Default(t *testing.T) {
 	var defaults Defaults
 
-	defaults.Default()
+	if err := defaults.Default(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	tests := []struct {
 		name      string
 		got, want string
@@ -707,31 +710,29 @@ func TestDefaults_Default(t *testing.T) {
 }
 
 func TestDefaults_Default__fail(t *testing.T) {
-	releaseStdout := test.CaptureLog(t, logx.Default())
-
 	var defaults Defaults
 	env := map[string]string{"ARGUS_SERVICE_OPTIONS_INTERVAL": "99 something"}
 	test.IsolateEnv(t, env)
 
-	test.AssertCallLog(
-		t,
-		false,
-		defaults.Default,
-		logx.ExitCodeChannel(),
-		releaseStdout,
-		`One or more 'ARGUS_' environment variables are invalid:`,
-	)
+	err := defaults.Default()
+	e := errfmt.FormatError(err)
+	wantRegex := `^ARGUS_SERVICE_OPTIONS_INTERVAL: "99 something" <invalid> \(use 'AhBmCs' duration format\)$`
+	if !util.RegexCheck(wantRegex, e) {
+		t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, wantRegex)
+	}
 }
 
 func TestDefaults_MapEnvToStruct(t *testing.T) {
 	var unmodifiedDefaults Defaults
-	unmodifiedDefaults.Default()
+	if err := unmodifiedDefaults.Default(); err != nil {
+		t.Fatalf("Defaults.Default() failed: %v", err)
+	}
 
 	tests := []struct {
-		name        string
-		env         map[string]string
-		want        *Defaults
-		stdoutRegex string
+		name     string
+		env      map[string]string
+		want     *Defaults
+		errRegex string
 	}{
 		{
 			name: "empty vars ignored",
@@ -746,6 +747,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					}),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "service.options/valid",
@@ -765,6 +767,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					}),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "service.options/invalid time.duration/interval",
@@ -772,7 +775,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 				"ARGUS_SERVICE_OPTIONS_INTERVAL":            "99 something",
 				"ARGUS_SERVICE_OPTIONS_SEMANTIC_VERSIONING": "true",
 			},
-			stdoutRegex: `ARGUS_SERVICE_OPTIONS_INTERVAL: "[^"]+" <invalid>`,
+			errRegex: `^ARGUS_SERVICE_OPTIONS_INTERVAL: "[^"]+" <invalid> \(use 'AhBmCs' duration format\)$`,
 		},
 		{
 			name: "service.options/invalid bool/semantic version",
@@ -780,7 +783,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 				"ARGUS_SERVICE_OPTIONS_INTERVAL":            "99",
 				"ARGUS_SERVICE_OPTIONS_SEMANTIC_VERSIONING": "foo",
 			},
-			stdoutRegex: `ARGUS_SERVICE_OPTIONS_SEMANTIC_VERSIONING: "foo" <invalid>`,
+			errRegex: `^ARGUS_SERVICE_OPTIONS_SEMANTIC_VERSIONING: "foo" <invalid> \(expected 'true' or 'false'\)$`,
 		},
 		{
 			name: "service.latest_version/valid",
@@ -802,6 +805,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					},
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "service.latest_version.forgejo/common field, instances untouched",
@@ -817,6 +821,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					},
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "service.latest_version.forgejo/instances from named variables",
@@ -840,6 +845,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					},
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "service.latest_version.forgejo/an instance may name only a token",
@@ -857,6 +863,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					},
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "service.latest_version.forgejo/two spellings name one instance",
@@ -876,6 +883,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					},
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "service.latest_version.forgejo/an unrecognised field is ignored",
@@ -894,6 +902,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					},
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "service.latest_version/deprecated env vars, old only",
@@ -915,6 +924,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					},
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "service.latest_version/deprecated env vars, old and new set, new wins",
@@ -936,6 +946,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					},
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "service.latest_version/canonical env vars only, no deprecation",
@@ -951,6 +962,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					},
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "service.latest_version.require/valid",
@@ -992,6 +1004,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					},
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "service.latest_version.require/unmapped registry keys ignored",
@@ -1020,6 +1033,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					},
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "service.latest_version.require/invalid type",
@@ -1030,7 +1044,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 				"ARGUS_SERVICE_LATEST_VERSION_COMMON_REQUIRE_DOCKER_REGISTRY_HUB_AUTH_USERNAME": "usernameForDockerHub",
 				"ARGUS_SERVICE_LATEST_VERSION_COMMON_REQUIRE_DOCKER_REGISTRY_QUAY_AUTH_TOKEN":   "tokenForQuay",
 			},
-			stdoutRegex: test.TrimYAML(`ARGUS_SERVICE_LATEST_VERSION_COMMON_REQUIRE_DOCKER_TYPE: "foo" <invalid> .+`),
+			errRegex: `^ARGUS_SERVICE_LATEST_VERSION_COMMON_REQUIRE_DOCKER_TYPE: "foo" <invalid> \(supported values = .+\)$`,
 		},
 		{
 			name: "service.latest_version/invalid bool/allow_invalid_certs",
@@ -1039,7 +1053,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 				"ARGUS_SERVICE_LATEST_VERSION_URL_ALLOW_INVALID_CERTS": "bar",
 				"ARGUS_SERVICE_LATEST_VERSION_GITHUB_USE_PRERELEASE":   "true",
 			},
-			stdoutRegex: `ARGUS_SERVICE_LATEST_VERSION_URL_ALLOW_INVALID_CERTS: "bar" <invalid>`,
+			errRegex: `^ARGUS_SERVICE_LATEST_VERSION_URL_ALLOW_INVALID_CERTS: "bar" <invalid> \(expected 'true' or 'false'\)$`,
 		},
 		{
 			name: "service.latest_version/invalid bool/use_prerelease",
@@ -1048,7 +1062,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 				"ARGUS_SERVICE_LATEST_VERSION_URL_ALLOW_INVALID_CERTS": "true",
 				"ARGUS_SERVICE_LATEST_VERSION_GITHUB_USE_PRERELEASE":   "bop",
 			},
-			stdoutRegex: `ARGUS_SERVICE_LATEST_VERSION_GITHUB_USE_PRERELEASE: "bop" <invalid>`,
+			errRegex: `^ARGUS_SERVICE_LATEST_VERSION_GITHUB_USE_PRERELEASE: "bop" <invalid> \(expected 'true' or 'false'\)$`,
 		},
 		{
 			name: "service.deployed_version/valid",
@@ -1062,13 +1076,14 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					},
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "service.deployed_version/invalid bool/allow_invalid_certs",
 			env: map[string]string{
 				"ARGUS_SERVICE_DEPLOYED_VERSION_ALLOW_INVALID_CERTS": "bang",
 			},
-			stdoutRegex: `ARGUS_SERVICE_DEPLOYED_VERSION_ALLOW_INVALID_CERTS: "bang" <invalid>`,
+			errRegex: `^ARGUS_SERVICE_DEPLOYED_VERSION_ALLOW_INVALID_CERTS: "bang" <invalid> \(expected 'true' or 'false'\)$`,
 		},
 		{
 			name: "service.dashboard/valid",
@@ -1082,13 +1097,14 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					}),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "service.dashboard/invalid bool/auto_approve",
 			env: map[string]string{
 				"ARGUS_SERVICE_DASHBOARD_AUTO_APPROVE": "zap",
 			},
-			stdoutRegex: `ARGUS_SERVICE_DASHBOARD_AUTO_APPROVE: "zap" <invalid>`,
+			errRegex: `^ARGUS_SERVICE_DASHBOARD_AUTO_APPROVE: "zap" <invalid> \(expected 'true' or 'false'\)$`,
 		},
 		{
 			name: "notify.discord/valid",
@@ -1137,13 +1153,14 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "notify.discord/invalid options.delay",
 			env: map[string]string{
 				"ARGUS_NOTIFY_DISCORD_OPTIONS_DELAY": "foo",
 			},
-			stdoutRegex: `ARGUS_NOTIFY_DISCORD_OPTIONS_DELAY: "foo" <invalid> .+`,
+			errRegex: `^ARGUS_NOTIFY_DISCORD_OPTIONS_DELAY: "foo" <invalid> \(use 'AhBmCs' duration format\)$`,
 		},
 		{
 			name: "notify.gotify",
@@ -1182,6 +1199,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "notify.googlechat",
@@ -1207,6 +1225,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "notify.ifttt",
@@ -1247,6 +1266,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "notify.join",
@@ -1279,6 +1299,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "notify.mattermost",
@@ -1319,6 +1340,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "notify.matrix",
@@ -1359,6 +1381,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "notify.opsgenie",
@@ -1417,6 +1440,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "notify.pushbullet",
@@ -1447,6 +1471,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "notify.pushover",
@@ -1481,6 +1506,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "notify.rocketchat",
@@ -1518,6 +1544,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "notify.slack",
@@ -1556,6 +1583,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "notify.smtp",
@@ -1606,6 +1634,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "notify.teams",
@@ -1635,6 +1664,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "notify.telegram",
@@ -1671,6 +1701,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "notify.zulip",
@@ -1709,6 +1740,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					),
 				},
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "webhook/valid",
@@ -1736,48 +1768,49 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 					)
 				}),
 			},
+			errRegex: `^$`,
 		},
 		{
 			name: "webhook/invalid str, type",
 			env: map[string]string{
 				"ARGUS_WEBHOOK_TYPE": "pizza",
 			},
-			stdoutRegex: `ARGUS_WEBHOOK_TYPE: "pizza" <invalid>`,
+			errRegex: `^ARGUS_WEBHOOK_TYPE: "pizza" <invalid> \(supported values = .+\)$`,
 		},
 		{
 			name: "webhook/invalid time.duration, delay",
 			env: map[string]string{
 				"ARGUS_WEBHOOK_DELAY": "pasta",
 			},
-			stdoutRegex: `ARGUS_WEBHOOK_DELAY: "[^"]+" <invalid>`,
+			errRegex: `^ARGUS_WEBHOOK_DELAY: "[^"]+" <invalid> \(use 'AhBmCs' duration format\)$`,
 		},
 		{
 			name: "webhook/invalid uint, max_tries",
 			env: map[string]string{
 				"ARGUS_WEBHOOK_MAX_TRIES": "-1",
 			},
-			stdoutRegex: `ARGUS_WEBHOOK_MAX_TRIES: "-1" <invalid>`,
+			errRegex: `^ARGUS_WEBHOOK_MAX_TRIES: "-1" <invalid> \(expected an unsigned .+\)$`,
 		},
 		{
 			name: "webhook/invalid bool/allow_invalid_certs",
 			env: map[string]string{
 				"ARGUS_WEBHOOK_ALLOW_INVALID_CERTS": "foo",
 			},
-			stdoutRegex: `ARGUS_WEBHOOK_ALLOW_INVALID_CERTS: "foo" <invalid>`,
+			errRegex: `^ARGUS_WEBHOOK_ALLOW_INVALID_CERTS: "foo" <invalid> \(expected 'true' or 'false'\)$`,
 		},
 		{
 			name: "webhook/invalid int, desired_status_code",
 			env: map[string]string{
 				"ARGUS_WEBHOOK_DESIRED_STATUS_CODE": "okay",
 			},
-			stdoutRegex: `ARGUS_WEBHOOK_DESIRED_STATUS_CODE: "okay" <invalid>`,
+			errRegex: `^ARGUS_WEBHOOK_DESIRED_STATUS_CODE: "okay" <invalid> \(expected an unsigned .+\)$`,
 		},
 		{
 			name: "webhook/invalid bool/silent_fails",
 			env: map[string]string{
 				"ARGUS_WEBHOOK_SILENT_FAILS": "bar",
 			},
-			stdoutRegex: `ARGUS_WEBHOOK_SILENT_FAILS: "bar" <invalid>`,
+			errRegex: `^ARGUS_WEBHOOK_SILENT_FAILS: "bar" <invalid> \(expected 'true' or 'false'\)$`,
 		},
 		{
 			name: "multiple fails",
@@ -1789,33 +1822,33 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 				"ARGUS_WEBHOOK_TYPE":                                      "pizza",
 				"ARGUS_SERVICE_LATEST_VERSION_COMMON_REQUIRE_DOCKER_TYPE": "pizza",
 			},
-			stdoutRegex: test.TrimYAML(`
-				ARGUS_SERVICE_LATEST_VERSION_COMMON_REQUIRE_DOCKER_TYPE: "pizza" <invalid> .+
+			errRegex: test.TrimYAML(`
+				^ARGUS_SERVICE_LATEST_VERSION_COMMON_REQUIRE_DOCKER_TYPE: "pizza" <invalid> .+
 				ARGUS_NOTIFY_DISCORD_OPTIONS_DELAY: "foo" <invalid> .+
 				ARGUS_NOTIFY_SLACK_OPTIONS_DELAY: "bar" <invalid> .+
 				ARGUS_NOTIFY_TEAMS_OPTIONS_DELAY: "baz" <invalid> .+
 				ARGUS_WEBHOOK_TYPE: "pizza" <invalid> .+
-				ARGUS_WEBHOOK_DELAY: "pasta" <invalid> .+`,
+				ARGUS_WEBHOOK_DELAY: "pasta" <invalid> .+$`,
 			),
 		},
 		{
-			name: "no env vars",
-			want: &Defaults{},
+			name:     "no env vars",
+			want:     &Defaults{},
+			errRegex: `^$`,
 		},
 		{
 			name: "no 'ARGUS_' env vars",
 			env: map[string]string{
 				"NOT_ARGUS": "foo",
 			},
-			want: &Defaults{},
+			want:     &Defaults{},
+			errRegex: `^$`,
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// Serial: sets env vars and captures stdout.
-
-			releaseStdout := test.CaptureLog(t, logx.Default())
+			// Serial: sets env vars.
 
 			defaults := Defaults{
 				Service: service.Defaults{
@@ -1855,17 +1888,13 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 				}
 			}
 			test.IsolateEnv(t, tc.env)
-			wantOk := tc.stdoutRegex == ""
 
-			test.AssertCallLog(
-				t,
-				wantOk,
-				defaults.MapEnvToStruct,
-				logx.ExitCodeChannel(),
-				releaseStdout,
-				tc.stdoutRegex,
-			)
-			if !wantOk {
+			err := defaults.MapEnvToStruct()
+			e := errfmt.FormatError(err)
+			if !util.RegexCheck(tc.errRegex, e) {
+				t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+			}
+			if err != nil {
 				return
 			}
 
@@ -2086,7 +2115,9 @@ func TestDefaults_CheckValues(t *testing.T) {
 
 			if tc.wireDefaults {
 				var hardDefaults Defaults
-				hardDefaults.Default()
+				if err := hardDefaults.Default(); err != nil {
+					t.Fatalf("Defaults.Default() failed: %v", err)
+				}
 				tc.input.SetDefaults(&hardDefaults)
 			}
 
@@ -2102,7 +2133,9 @@ func TestDefaults_CheckValues(t *testing.T) {
 
 func TestDefaults_Print(t *testing.T) {
 	var defaults Defaults
-	defaults.Default()
+	if err := defaults.Default(); err != nil {
+		t.Fatalf("Defaults.Default() failed: %v", err)
+	}
 	tests := []struct {
 		name  string
 		input *Defaults
