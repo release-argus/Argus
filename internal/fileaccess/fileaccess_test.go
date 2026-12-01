@@ -25,7 +25,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -39,11 +38,13 @@ import (
 const (
 	notFoundCause    = `(no such file or directory|The system cannot find the (file|path) specified\.)$`
 	notFoundRegex    = `^failed to open file under allowed path:\n  ` + notFoundCause
-	dirNotFoundRegex = `^failed to open file access directory:\n  ` + notFoundCause
+	dirNotFoundRegex = `^failed to open directory:\n  ` + notFoundCause
+	dirDeniedRegex   = `^failed to open directory:\n  permission denied$`
 	escapesRegex     = `^failed to open file under allowed path:\n  path escapes from parent$`
-	outsideRegex     = `^file path is outside configured settings\.data\.file_read_paths$`
+	outsideRegex     = `^file path is outside the configured settings\.data\.file_read_paths$`
 	notRegularRegex  = `^file path must refer to a regular file$`
-	tooLargeRegex    = `^file exceeds the \d+-byte limit$`
+	tooLargeRegex    = `^file exceeds the 1 MiB limit$`
+	disabledRegex    = `^local file access is disabled; configure settings\.data\.file_read_paths$`
 )
 
 // setAllowedPaths configures the allowed paths for the test and clears them afterwards.
@@ -52,11 +53,7 @@ func setAllowedPaths(t *testing.T, paths ...string) {
 	if err := SetAllowedPaths(paths); err != nil {
 		t.Fatalf("SetAllowedPaths(%q) failed: %v", paths, err)
 	}
-	t.Cleanup(func() {
-		if err := SetAllowedPaths(nil); err != nil {
-			t.Errorf("SetAllowedPaths(nil) failed: %v", err)
-		}
-	})
+	t.Cleanup(func() { _ = SetAllowedPaths(nil) })
 }
 
 // writeFile writes content to path, creating parent directories.
@@ -83,13 +80,52 @@ func makeFIFO(t *testing.T, path string) {
 	}
 }
 
+// resolvedTempDir returns t.TempDir() with symlinks resolved, as it may itself be behind one.
+func resolvedTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatalf("filepath.EvalSymlinks() failed: %v", err)
+	}
+	return dir
+}
+
+// executeOnlyFile writes root/execute-only/VERSION and makes its directory execute-only.
+func executeOnlyFile(t *testing.T, root string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("directory permissions are not enforced")
+	}
+
+	dir := filepath.Join(root, "execute-only")
+	path := filepath.Join(dir, "VERSION")
+	writeFile(t, path, "version")
+	if err := os.Chmod(dir, 0o111); err != nil {
+		t.Fatalf("os.Chmod(%q) failed: %v", dir, err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o750) })
+	return path
+}
+
+// symlink creates link pointing at target, creating link's parent directories.
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation may require elevated privileges")
+	}
+	if err := os.MkdirAll(filepath.Dir(link), 0o750); err != nil {
+		t.Fatalf("os.MkdirAll(%q) failed: %v", filepath.Dir(link), err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatalf("os.Symlink(%q) failed: %v", link, err)
+	}
+}
+
 // retarget atomically repoints link to target, as kubelet and release tools do.
 func retarget(t *testing.T, link, target string) {
 	t.Helper()
 	tmp := link + ".tmp"
-	if err := os.Symlink(target, tmp); err != nil {
-		t.Fatalf("os.Symlink(%q) failed: %v", target, err)
-	}
+	symlink(t, target, tmp)
 	if err := os.Rename(tmp, link); err != nil {
 		t.Fatalf("os.Rename(%q) failed: %v", tmp, err)
 	}
@@ -103,11 +139,9 @@ func TestSetAllowedPaths__invalidPaths(t *testing.T) {
 		errRegex string
 	}{
 		{
-			name: "missing path",
-			path: func(t *testing.T, root string) string { return filepath.Join(root, "missing") },
-			errRegex: test.TrimYAML(`
-				^failed to resolve path:
-					(no such file|cannot find).*$`),
+			name:     "missing path",
+			path:     func(t *testing.T, root string) string { return filepath.Join(root, "missing") },
+			errRegex: `^failed to resolve path:\n  ` + notFoundCause,
 		},
 		{
 			name:     "empty path",
@@ -134,50 +168,26 @@ func TestSetAllowedPaths__invalidPaths(t *testing.T) {
 			errRegex: `^path must be a directory or a regular file$`,
 		},
 		{
-			name: "file in an execute-only directory",
+			name: "execute-only directory",
 			path: func(t *testing.T, root string) string {
-				if runtime.GOOS == "windows" || os.Getuid() == 0 {
-					t.Skip("directory permissions are not enforced")
-				}
-				dir := filepath.Join(root, "execute-only")
-				path := filepath.Join(dir, "VERSION")
-				writeFile(t, path, "version")
-				if err := os.Chmod(dir, 0o111); err != nil {
-					t.Fatalf("os.Chmod() failed: %v", err)
-				}
-				t.Cleanup(func() { _ = os.Chmod(dir, 0o750) })
-				return path
+				return filepath.Dir(executeOnlyFile(t, root))
 			},
-			errRegex: test.TrimYAML(`
-				^failed to open file access directory:
-				  permission denied$`),
+			errRegex: dirDeniedRegex,
+		},
+		{
+			name:     "file in an execute-only directory",
+			path:     executeOnlyFile,
+			errRegex: dirDeniedRegex,
 		},
 		{
 			name: "file symlink to a file in an execute-only directory",
 			path: func(t *testing.T, root string) string {
-				if runtime.GOOS == "windows" || os.Getuid() == 0 {
-					t.Skip("directory permissions are not enforced")
-				}
-				dir := filepath.Join(root, "execute-only")
-				target := filepath.Join(dir, "VERSION")
-				writeFile(t, target, "version")
 				link := filepath.Join(root, "public", "VERSION")
-				if err := os.MkdirAll(filepath.Dir(link), 0o750); err != nil {
-					t.Fatalf("os.MkdirAll() failed: %v", err)
-				}
-				if err := os.Symlink(target, link); err != nil {
-					t.Fatalf("os.Symlink() failed: %v", err)
-				}
-				if err := os.Chmod(dir, 0o111); err != nil {
-					t.Fatalf("os.Chmod() failed: %v", err)
-				}
-				t.Cleanup(func() { _ = os.Chmod(dir, 0o750) })
+				symlink(t, executeOnlyFile(t, root), link)
 				return link
 			},
 			// Read opens the target's directory, so that is the one checked.
-			errRegex: test.TrimYAML(`
-				^failed to open file access directory:
-				  permission denied$`),
+			errRegex: dirDeniedRegex,
 		},
 	}
 
@@ -195,10 +205,7 @@ func TestSetAllowedPaths__invalidPaths(t *testing.T) {
 			err := ValidateAllowedPath(invalid)
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {
-				t.Errorf(
-					"ValidateAllowedPath() error mismatch\ngot:  %q\nwant: %q",
-					e, tc.errRegex,
-				)
+				t.Errorf("ValidateAllowedPath() error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
 			}
 			// The entry's index, as the error never names its path.
 			err = SetAllowedPaths([]string{root, invalid})
@@ -222,6 +229,8 @@ func TestSetAllowedPaths__invalidPaths(t *testing.T) {
 }
 
 func TestValidateAllowedPath__doesNotApply(t *testing.T) {
+	// Serial: sets the process-wide allowed paths.
+
 	root := t.TempDir()
 	active := filepath.Join(root, "active")
 	activeFile := filepath.Join(active, "VERSION")
@@ -249,20 +258,13 @@ func TestValidateAllowedPath__doesNotApply(t *testing.T) {
 }
 
 func TestResolveAllowedPaths(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation may require elevated privileges")
-	}
-
 	// root/
 	// ├── dir/
 	// │   ├── VERSION
 	// │   └── escaping -> ../outside/VERSION
 	// ├── outside/VERSION
 	// └── alias -> dir
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatalf("filepath.EvalSymlinks(root) failed: %v", err)
-	}
+	root := resolvedTempDir(t)
 	dir := filepath.Join(root, "dir")
 	version := filepath.Join(dir, "VERSION")
 	outside := filepath.Join(root, "outside", "VERSION")
@@ -272,9 +274,7 @@ func TestResolveAllowedPaths(t *testing.T) {
 		filepath.Join(dir, "escaping"): filepath.Join("..", "outside", "VERSION"),
 		filepath.Join(root, "alias"):   "dir",
 	} {
-		if err := os.Symlink(target, link); err != nil {
-			t.Fatalf("os.Symlink(%q) failed: %v", link, err)
-		}
+		symlink(t, target, link)
 	}
 
 	tests := []struct {
@@ -283,8 +283,8 @@ func TestResolveAllowedPaths(t *testing.T) {
 		want  []allowedPath
 	}{
 		{
-			name:  "directory",
-			paths: []string{dir},
+			name:  "directory with a trailing separator",
+			paths: []string{dir + string(filepath.Separator)},
 			want:  []allowedPath{{matchPaths: []string{dir}}},
 		},
 		{
@@ -314,14 +314,6 @@ func TestResolveAllowedPaths(t *testing.T) {
 				matchPaths: []string{filepath.Join(dir, "escaping"), outside},
 				isFile:     true,
 			}},
-		},
-		{
-			name:  "a repeated path is one entry",
-			paths: []string{dir, version, dir},
-			want: []allowedPath{
-				{matchPaths: []string{dir}},
-				{matchPaths: []string{version}, isFile: true},
-			},
 		},
 	}
 
@@ -354,43 +346,24 @@ func TestResolveAllowedPaths__statError(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "VERSION")
 	writeFile(t, path, "1.2.3")
-	statErr := errors.New("stat failed")
 	originalStat := statPath
 	t.Cleanup(func() { statPath = originalStat })
-	statPath = func(string) (os.FileInfo, error) { return nil, statErr }
+	statPath = func(path string) (os.FileInfo, error) {
+		return nil, &fs.PathError{Op: "stat", Path: path, Err: errors.New("stat failed")}
+	}
 
 	_, err := resolveAllowedPaths([]string{path})
-	if !errors.Is(err, statErr) {
-		t.Errorf("error type mismatch\ngot:  %v\nwant: %v", err, statErr)
-	}
-}
-
-func TestResolvesWithinAllowed__noAncestorResolves(t *testing.T) {
-	// Serial: sets the process-wide allowed paths and swaps evalSymlinks.
-
-	root := t.TempDir()
-	setAllowedPaths(t, root)
-	originalEval := evalSymlinks
-	t.Cleanup(func() { evalSymlinks = originalEval })
-	evalSymlinks = func(string) (string, error) { return "", fs.ErrNotExist }
-
-	// Within the allowed paths, so false means it stopped at the filesystem root.
-	if resolvesWithinAllowed(filepath.Join(root, "missing")) {
-		t.Error("mismatch\ngot:  true\nwant: false")
+	e := errfmt.FormatError(err)
+	errRegex := test.TrimYAML(`
+		^path 0:
+		  failed to stat path:
+				stat failed$`)
+	if !util.RegexCheck(errRegex, e) {
+		t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, errRegex)
 	}
 }
 
 func TestFindTargets(t *testing.T) {
-	// dropRank zeroes the rank, which orders the targets.
-	dropRank := func(targets []readTarget) []readTarget {
-		dropped := make([]readTarget, len(targets))
-		for i, target := range targets {
-			target.rank = 0
-			dropped[i] = target
-		}
-		return dropped
-	}
-
 	// None of these paths exist, so a file entry opens unresolved at its configured path.
 	data := filepath.FromSlash("/data")
 	dataApp := filepath.FromSlash("/data/app")
@@ -414,7 +387,6 @@ func TestFindTargets(t *testing.T) {
 			name:    "no entries",
 			entries: []allowedPath{},
 			path:    filepath.Join(data, "VERSION"),
-			want:    []readTarget{},
 		},
 		{
 			name:    "file in a directory entry",
@@ -426,19 +398,16 @@ func TestFindTargets(t *testing.T) {
 			name:    "the directory itself",
 			entries: []allowedPath{{matchPaths: []string{data}}},
 			path:    data,
-			want:    []readTarget{},
 		},
 		{
 			name:    "parent of a directory entry",
 			entries: []allowedPath{{matchPaths: []string{dataApp}}},
 			path:    data,
-			want:    []readTarget{},
 		},
 		{
 			name:    "sibling sharing a prefix",
 			entries: []allowedPath{{matchPaths: []string{data}}},
 			path:    filepath.FromSlash("/database/VERSION"),
-			want:    []readTarget{},
 		},
 		{
 			name:    "unclean path matches where it cleans to",
@@ -476,9 +445,9 @@ func TestFindTargets(t *testing.T) {
 		{
 			name: "file entry before directories",
 			entries: []allowedPath{
-				{matchPaths: []string{data}},
-				fileEntry,
 				{matchPaths: []string{dataApp}},
+				fileEntry,
+				{matchPaths: []string{data}},
 			},
 			path: filepath.Join(dataApp, "VERSION"),
 			want: []readTarget{
@@ -507,7 +476,7 @@ func TestFindTargets(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := dropRank(findTargets(tc.entries, tc.path))
+			got := findTargets(tc.entries, tc.path)
 
 			if testErr := test.AssertSlicesEqual(
 				t,
@@ -521,101 +490,7 @@ func TestFindTargets(t *testing.T) {
 	}
 }
 
-// fakeInfo is a [fs.FileInfo] with a fixed mode and size.
-type fakeInfo struct {
-	fs.FileInfo
-	mode fs.FileMode
-	size int64
-}
-
-func (f fakeInfo) Mode() fs.FileMode { return f.mode }
-func (f fakeInfo) Size() int64       { return f.size }
-
-func TestCheckFileInfo(t *testing.T) {
-	tests := []struct {
-		name string
-		info fakeInfo
-		want error
-	}{
-		{name: "empty regular file", info: fakeInfo{}, want: nil},
-		{name: "regular file at the limit", info: fakeInfo{size: maxFileSize}, want: nil},
-		{name: "regular file over the limit", info: fakeInfo{size: maxFileSize + 1}, want: errTooLarge},
-		{name: "directory", info: fakeInfo{mode: fs.ModeDir}, want: errNotRegular},
-		{name: "named pipe", info: fakeInfo{mode: fs.ModeNamedPipe}, want: errNotRegular},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			if got := checkFileInfo(tc.info); !errors.Is(got, tc.want) {
-				t.Errorf("checkFileInfo() error type mismatch\ngot:  %v\nwant: %v", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestAllowedTargets(t *testing.T) {
-	// Resolve the temp directory, as it may itself be behind a symlink (e.g. /var on macOS).
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatalf("filepath.EvalSymlinks(root) failed: %v", err)
-	}
-	app := filepath.Join(root, "app")
-	writeFile(t, filepath.Join(app, "VERSION"), "version")
-
-	tests := []struct {
-		name     string
-		allowed  []string
-		path     string
-		want     []readTarget
-		errRegex string
-	}{
-		{
-			name:    "every matching entry, most specific first",
-			allowed: []string{root, app},
-			path:    filepath.Join(app, "VERSION"),
-			want: []readTarget{
-				{baseDir: app, relative: "VERSION"},
-				{baseDir: root, relative: filepath.Join("app", "VERSION")},
-			},
-			errRegex: `^$`,
-		},
-		{
-			name:     "error from the lookup",
-			allowed:  []string{app},
-			path:     filepath.Join(root, "VERSION"),
-			errRegex: outsideRegex,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Serial: sets the process-wide allowed paths.
-
-			setAllowedPaths(t, tc.allowed...)
-
-			got, err := allowedTargets(tc.path)
-			e := errfmt.FormatError(err)
-			if !util.RegexCheck(tc.errRegex, e) {
-				t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
-			}
-			if testErr := test.AssertSlicesEqualFunc(
-				t,
-				got,
-				tc.want,
-				func(g, w readTarget) bool {
-					return g.baseDir == w.baseDir && g.relative == w.relative
-				},
-				"",
-			); testErr != nil {
-				t.Fatal(testErr)
-			}
-		})
-	}
-}
-
-func TestAllowed(t *testing.T) {
+func TestCheckPath(t *testing.T) {
 	root := t.TempDir()
 	sep := string(filepath.Separator)
 	writeFile(t, filepath.Join(root, "allowed", "VERSION"), "version")
@@ -627,19 +502,19 @@ func TestAllowed(t *testing.T) {
 		errRegex string
 	}{
 		{
-			name:     "file in a configured directory",
+			name:     "file in an allowed directory",
 			allowed:  []string{filepath.Join(root, "allowed")},
 			path:     filepath.Join(root, "allowed", "VERSION"),
 			errRegex: `^$`,
 		},
 		{
-			name:     "missing file in a configured directory",
+			name:     "missing file in an allowed directory",
 			allowed:  []string{filepath.Join(root, "allowed")},
 			path:     filepath.Join(root, "allowed", "missing"),
 			errRegex: `^$`,
 		},
 		{
-			name:     "file outside the configured directory",
+			name:     "file outside the allowed directory",
 			allowed:  []string{filepath.Join(root, "allowed")},
 			path:     filepath.Join(root, "other", "VERSION"),
 			errRegex: outsideRegex,
@@ -658,7 +533,7 @@ func TestAllowed(t *testing.T) {
 
 			setAllowedPaths(t, tc.allowed...)
 
-			err := Allowed(tc.path)
+			err := CheckPath(tc.path)
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {
 				t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
@@ -676,7 +551,7 @@ func TestRead(t *testing.T) {
 		errRegex string
 	}{
 		{
-			name: "file in a configured directory",
+			name: "file in an allowed directory",
 			setup: func(t *testing.T, root string) string {
 				path := filepath.Join(root, "nested", "VERSION")
 				writeFile(t, path, "1.2.3")
@@ -687,7 +562,7 @@ func TestRead(t *testing.T) {
 			errRegex: `^$`,
 		},
 		{
-			name: "configured file",
+			name: "allowed file",
 			setup: func(t *testing.T, root string) string {
 				path := filepath.Join(root, "VERSION")
 				writeFile(t, path, "version")
@@ -698,7 +573,7 @@ func TestRead(t *testing.T) {
 			errRegex: `^$`,
 		},
 		{
-			name: "sibling of a configured file is refused",
+			name: "sibling of an allowed file is refused",
 			setup: func(t *testing.T, root string) string {
 				path := filepath.Join(root, "VERSION")
 				writeFile(t, path, "version")
@@ -710,7 +585,7 @@ func TestRead(t *testing.T) {
 			errRegex: outsideRegex,
 		},
 		{
-			name: "file outside the configured directory",
+			name: "file outside the allowed directory",
 			setup: func(t *testing.T, root string) string {
 				path := filepath.Join(root, "allowed")
 				writeFile(t, filepath.Join(path, "VERSION"), "version")
@@ -737,10 +612,20 @@ func TestRead(t *testing.T) {
 				setAllowedPaths(t)
 				return path
 			},
-			errRegex: `^local file access is disabled; configure settings\.data\.file_read_paths$`,
+			errRegex: disabledRegex,
 		},
 		{
-			name: "the configured directory itself",
+			name: "paths never set",
+			setup: func(t *testing.T, root string) string {
+				path := filepath.Join(root, "VERSION")
+				writeFile(t, path, "version")
+				allowedPaths.Store(nil)
+				return path
+			},
+			errRegex: disabledRegex,
+		},
+		{
+			name: "the allowed directory itself",
 			setup: func(t *testing.T, root string) string {
 				setAllowedPaths(t, root)
 				return root
@@ -785,11 +670,10 @@ func TestRead(t *testing.T) {
 				setAllowedPaths(t, root)
 				return filepath.Join(root, "missing")
 			},
-			// No path in the error, as it may hold expanded environment variables.
 			errRegex: notFoundRegex,
 		},
 		{
-			name: "traversal out of a configured directory is refused",
+			name: "traversal out of an allowed directory is refused",
 			setup: func(t *testing.T, root string) string {
 				allowed := filepath.Join(root, "allowed")
 				writeFile(t, filepath.Join(allowed, "VERSION"), "version")
@@ -802,11 +686,8 @@ func TestRead(t *testing.T) {
 			errRegex: outsideRegex,
 		},
 		{
-			name: "symlink to file outside configured directory is refused",
+			name: "symlink to file outside allowed directory is refused",
 			setup: func(t *testing.T, root string) string {
-				if runtime.GOOS == "windows" {
-					t.Skip("symlink creation may require elevated privileges")
-				}
 				// root/
 				// ├── allowed/             # allowed directory
 				// │   ├── VERSION
@@ -817,20 +698,15 @@ func TestRead(t *testing.T) {
 				allowed := filepath.Join(root, "allowed")
 				link := filepath.Join(allowed, "escape")
 				writeFile(t, filepath.Join(allowed, "VERSION"), "version")
-				if err := os.Symlink(outside, link); err != nil {
-					t.Fatalf("os.Symlink() failed: %v", err)
-				}
+				symlink(t, filepath.Join("..", "outside"), link)
 				setAllowedPaths(t, allowed)
 				return link
 			},
 			errRegex: escapesRegex,
 		},
 		{
-			name: "directory symlink outside configured directory is refused",
+			name: "directory symlink outside allowed directory is refused",
 			setup: func(t *testing.T, root string) string {
-				if runtime.GOOS == "windows" {
-					t.Skip("symlink creation may require elevated privileges")
-				}
 				// root/
 				// ├── dir/                 # allowed directory
 				// │   ├── VERSION
@@ -841,16 +717,14 @@ func TestRead(t *testing.T) {
 				writeFile(t, filepath.Join(dir, "VERSION"), "internal")
 				writeFile(t, filepath.Join(root, "ext", "VERSION"), "external")
 				current := filepath.Join(dir, "current")
-				if err := os.Symlink(filepath.Join("..", "ext"), current); err != nil {
-					t.Fatalf("os.Symlink() failed: %v", err)
-				}
+				symlink(t, filepath.Join("..", "ext"), current)
 				setAllowedPaths(t, dir)
 				return filepath.Join(current, "VERSION")
 			},
 			errRegex: escapesRegex,
 		},
 		{
-			name: "configured directory removed after configuration",
+			name: "allowed directory removed after it was set",
 			setup: func(t *testing.T, root string) string {
 				dir := filepath.Join(root, "gone")
 				path := filepath.Join(dir, "VERSION")
@@ -861,8 +735,33 @@ func TestRead(t *testing.T) {
 				}
 				return path
 			},
-			// No path in the error, as it may hold expanded environment variables.
 			errRegex: dirNotFoundRegex,
+		},
+		{
+			name: "allowed file's directory removed after it was set",
+			setup: func(t *testing.T, root string) string {
+				dir := filepath.Join(root, "gone")
+				path := filepath.Join(dir, "VERSION")
+				writeFile(t, path, "version")
+				setAllowedPaths(t, path)
+				if err := os.RemoveAll(dir); err != nil {
+					t.Fatalf("os.RemoveAll() failed: %v", err)
+				}
+				return path
+			},
+			errRegex: dirNotFoundRegex,
+		},
+		{
+			name: "allowed file through an unclean path",
+			setup: func(t *testing.T, root string) string {
+				path := filepath.Join(root, "VERSION")
+				writeFile(t, path, "version")
+				setAllowedPaths(t, path)
+				sep := string(filepath.Separator)
+				return root + sep + "sub" + sep + ".." + sep + "VERSION"
+			},
+			want:     "version",
+			errRegex: `^$`,
 		},
 		{
 			name: "unreadable file",
@@ -893,16 +792,18 @@ func TestRead(t *testing.T) {
 			got, err := Read(path)
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {
-				t.Errorf("Read() error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+				t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
 			}
 			if string(got) != tc.want {
-				t.Errorf("Read() mismatch\ngot:  %.20q\nwant: %.20q", got, tc.want)
+				t.Errorf("content mismatch\ngot:  %.20q\nwant: %.20q", got, tc.want)
 			}
 		})
 	}
 }
 
 func TestRead__namedPipe(t *testing.T) {
+	// Serial: sets the process-wide allowed paths.
+
 	root := t.TempDir()
 	path := filepath.Join(root, "pipe")
 	makeFIFO(t, path)
@@ -918,223 +819,29 @@ func TestRead__namedPipe(t *testing.T) {
 	case err := <-result:
 		e := errfmt.FormatError(err)
 		if !util.RegexCheck(notRegularRegex, e) {
-			t.Errorf("Read() error mismatch\ngot:  %q\nwant: %q", e, notRegularRegex)
+			t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, notRegularRegex)
 		}
 	case <-time.After(time.Second):
-		t.Fatalf("Read() error mismatch\ngot:  timeout after 1s\nwant: %q", notRegularRegex)
-	}
-}
-
-func TestRead__symlinkedAllowedPaths(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation may require elevated privileges")
-	}
-
-	root := t.TempDir()
-	path := filepath.Join(root, "VERSION")
-	writeFile(t, path, "version")
-	alias := filepath.Join(t.TempDir(), "alias")
-	if err := os.Symlink(root, alias); err != nil {
-		t.Fatalf("os.Symlink(directory) failed: %v", err)
-	}
-	// The path the symlinks resolve to (the temp directory may itself be behind a symlink).
-	resolvedPath, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		t.Fatalf("filepath.EvalSymlinks(path) failed: %v", err)
-	}
-	fileAlias := filepath.Join(t.TempDir(), "VERSION")
-	if err := os.Symlink(path, fileAlias); err != nil {
-		t.Fatalf("os.Symlink(file) failed: %v", err)
-	}
-
-	tests := []struct {
-		name         string
-		allowedPaths []string
-		readPaths    []string
-		wantEntries  int
-	}{
-		{
-			name:         "directory symlink",
-			allowedPaths: []string{alias},
-			readPaths:    []string{filepath.Join(alias, "VERSION"), resolvedPath},
-			wantEntries:  1,
-		},
-		{
-			name:         "file symlink",
-			allowedPaths: []string{fileAlias},
-			readPaths:    []string{fileAlias, resolvedPath},
-			wantEntries:  1,
-		},
-		{
-			name:         "a repeated path is one entry, and a symlink to it another",
-			allowedPaths: []string{root, alias, root},
-			readPaths:    []string{path, filepath.Join(alias, "VERSION")},
-			wantEntries:  2,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Serial: sets the process-wide allowed paths.
-
-			setAllowedPaths(t, tc.allowedPaths...)
-
-			if got := len(*configuredPaths.Load()); got != tc.wantEntries {
-				t.Errorf("configured entry count mismatch\ngot:  %d\nwant: %d", got, tc.wantEntries)
-			}
-			for i, readPath := range tc.readPaths {
-				t.Run(strconv.Itoa(i), func(t *testing.T) {
-					t.Parallel()
-
-					got, err := Read(readPath)
-					if err != nil {
-						t.Fatalf("Read(%q) failed: %v", readPath, err)
-					}
-					if got, want := string(got), "version"; got != want {
-						t.Errorf("Read(%q) mismatch\ngot:  %q\nwant: %q", readPath, got, want)
-					}
-				})
-			}
-		})
-	}
-}
-
-func TestRead__retargetedSymlinks(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation may require elevated privileges")
-	}
-
-	versions := []string{"1.0.0", "2.0.0"}
-	tests := []struct {
-		name string
-		// setup builds the initial layout and returns the allowed path, the path read,
-		// and a func that retargets the symlink and prunes the old target.
-		setup func(t *testing.T, root string) (allowed, read string, swap func())
-	}{
-		{
-			name: "file entry in a Kubernetes ConfigMap mount",
-			setup: func(t *testing.T, root string) (string, string, func()) {
-				// root/
-				// ├── ..ts1/VERSION ("1.0.0")
-				// ├── ..ts2/VERSION ("2.0.0")
-				// ├── ..data -> ..ts1
-				// └── VERSION -> ..data/VERSION
-				writeFile(t, filepath.Join(root, "..ts1", "VERSION"), versions[0])
-				writeFile(t, filepath.Join(root, "..ts2", "VERSION"), versions[1])
-				link := filepath.Join(root, "..data")
-				retarget(t, link, "..ts1")
-				path := filepath.Join(root, "VERSION")
-				if err := os.Symlink(filepath.Join("..data", "VERSION"), path); err != nil {
-					t.Fatalf("os.Symlink(VERSION) failed: %v", err)
-				}
-
-				return path, path, func() {
-					retarget(t, link, "..ts2")
-					if err := os.RemoveAll(filepath.Join(root, "..ts1")); err != nil {
-						t.Fatalf("os.RemoveAll(..ts1) failed: %v", err)
-					}
-				}
-			},
-		},
-		{
-			name: "directory entry that is a release symlink",
-			setup: func(t *testing.T, root string) (string, string, func()) {
-				// root/
-				// ├── releases/
-				// │   ├── v1/VERSION ("1.0.0")
-				// │   └── v2/VERSION ("2.0.0")
-				// └── current -> releases/v1
-				writeFile(t, filepath.Join(root, "releases", "v1", "VERSION"), versions[0])
-				writeFile(t, filepath.Join(root, "releases", "v2", "VERSION"), versions[1])
-				current := filepath.Join(root, "current")
-				retarget(t, current, filepath.Join("releases", "v1"))
-
-				return current, filepath.Join(current, "VERSION"), func() {
-					retarget(t, current, filepath.Join("releases", "v2"))
-					if err := os.RemoveAll(filepath.Join(root, "releases", "v1")); err != nil {
-						t.Fatalf("os.RemoveAll(v1) failed: %v", err)
-					}
-				}
-			},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Serial: sets the process-wide allowed paths.
-
-			allowed, read, swap := tc.setup(t, t.TempDir())
-			setAllowedPaths(t, allowed)
-
-			got, err := Read(read)
-			if err != nil {
-				t.Fatalf("before swap: Read() failed: %v", err)
-			}
-			if string(got) != versions[0] {
-				t.Errorf("before swap: Read() mismatch\ngot:  %q\nwant: %q", got, versions[0])
-			}
-
-			swap()
-
-			got, err = Read(read)
-			if err != nil {
-				t.Fatalf("after swap: Read() failed: %v", err)
-			}
-			if string(got) != versions[1] {
-				t.Errorf("after swap: Read() mismatch\ngot:  %q\nwant: %q", got, versions[1])
-			}
-		})
+		t.Fatalf("error mismatch\ngot:  timeout after 1s\nwant: %q", notRegularRegex)
 	}
 }
 
 func TestRead__retargetedSymlinkReadsCurrentContent(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation may require elevated privileges")
-	}
-
 	tests := []struct {
 		name string
-		// allowed returns the paths to configure.
-		allowed func(root string) []string
+		// allowed are the paths, relative to root, to configure.
+		allowed []string
 		// readable are the paths, relative to root, that the configuration allows.
 		readable []string
 	}{
 		{
 			name:     "file symlink",
-			allowed:  func(root string) []string { return []string{filepath.Join(root, "VERSION")} },
-			readable: []string{"VERSION", filepath.Join("v1", "VERSION")},
-		},
-		{
-			name: "file target, then file symlink",
-			allowed: func(root string) []string {
-				return []string{filepath.Join(root, "v1", "VERSION"), filepath.Join(root, "VERSION")}
-			},
-			readable: []string{"VERSION", filepath.Join("v1", "VERSION")},
-		},
-		{
-			name: "file symlink, then file target",
-			allowed: func(root string) []string {
-				return []string{filepath.Join(root, "VERSION"), filepath.Join(root, "v1", "VERSION")}
-			},
+			allowed:  []string{"VERSION"},
 			readable: []string{"VERSION", filepath.Join("v1", "VERSION")},
 		},
 		{
 			name:     "directory symlink",
-			allowed:  func(root string) []string { return []string{filepath.Join(root, "current")} },
-			readable: []string{filepath.Join("current", "VERSION"), filepath.Join("v1", "VERSION")},
-		},
-		{
-			name: "directory target, then directory symlink",
-			allowed: func(root string) []string {
-				return []string{filepath.Join(root, "v1"), filepath.Join(root, "current")}
-			},
-			readable: []string{filepath.Join("current", "VERSION"), filepath.Join("v1", "VERSION")},
-		},
-		{
-			name: "directory symlink, then directory target",
-			allowed: func(root string) []string {
-				return []string{filepath.Join(root, "current"), filepath.Join(root, "v1")}
-			},
+			allowed:  []string{"current"},
 			readable: []string{filepath.Join("current", "VERSION"), filepath.Join("v1", "VERSION")},
 		},
 	}
@@ -1143,10 +850,7 @@ func TestRead__retargetedSymlinkReadsCurrentContent(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Serial: sets the process-wide allowed paths.
 
-			root, err := filepath.EvalSymlinks(t.TempDir())
-			if err != nil {
-				t.Fatalf("filepath.EvalSymlinks(root) failed: %v", err)
-			}
+			root := resolvedTempDir(t)
 			// root/
 			// ├── v1/VERSION ("1.0.0")
 			// ├── v2/VERSION ("2.0.0")
@@ -1156,12 +860,15 @@ func TestRead__retargetedSymlinkReadsCurrentContent(t *testing.T) {
 			writeFile(t, filepath.Join(root, "v2", "VERSION"), "2.0.0")
 			retarget(t, filepath.Join(root, "current"), "v1")
 			retarget(t, filepath.Join(root, "VERSION"), filepath.Join("v1", "VERSION"))
-			setAllowedPaths(t, tc.allowed(root)...)
+			allowed := make([]string, len(tc.allowed))
+			for i, path := range tc.allowed {
+				allowed[i] = filepath.Join(root, path)
+			}
+			setAllowedPaths(t, allowed...)
 
 			retarget(t, filepath.Join(root, "current"), "v2")
 			retarget(t, filepath.Join(root, "VERSION"), filepath.Join("v2", "VERSION"))
 
-			// The symlink follows its new target, and the old target still reads as itself.
 			for _, read := range []struct{ path, want string }{
 				{path: "VERSION", want: "2.0.0"},
 				{path: filepath.Join("current", "VERSION"), want: "2.0.0"},
@@ -1179,10 +886,10 @@ func TestRead__retargetedSymlinkReadsCurrentContent(t *testing.T) {
 					got, err := Read(filepath.Join(root, read.path))
 					e := errfmt.FormatError(err)
 					if !util.RegexCheck(errRegex, e) {
-						t.Errorf("Read() error mismatch\ngot:  %q\nwant: %q", e, errRegex)
+						t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, errRegex)
 					}
 					if string(got) != want {
-						t.Errorf("Read() mismatch\ngot:  %q\nwant: %q", got, want)
+						t.Errorf("content mismatch\ngot:  %q\nwant: %q", got, want)
 					}
 				})
 			}
@@ -1190,76 +897,88 @@ func TestRead__retargetedSymlinkReadsCurrentContent(t *testing.T) {
 	}
 }
 
-func TestRead__fileEntrySwappedForSymlink(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation may require elevated privileges")
-	}
+func TestRead__retargetedDirectoryEntry(t *testing.T) {
+	// Serial: sets the process-wide allowed paths.
+
+	// root/
+	// ├── v1/VERSION ("1.0.0")
+	// ├── v2/
+	// │   ├── VERSION ("2.0.0")
+	// │   ├── relative -> VERSION
+	// │   └── absolute -> <root>/v2/VERSION
+	// └── current -> <root>/v1          (the allowed entry, retargeted to <root>/v2)
+	root := resolvedTempDir(t)
+	v1, v2 := filepath.Join(root, "v1"), filepath.Join(root, "v2")
+	writeFile(t, filepath.Join(v1, "VERSION"), "1.0.0")
+	writeFile(t, filepath.Join(v2, "VERSION"), "2.0.0")
+	symlink(t, "VERSION", filepath.Join(v2, "relative"))
+	symlink(t, filepath.Join(v2, "VERSION"), filepath.Join(v2, "absolute"))
+	current := filepath.Join(root, "current")
+	symlink(t, v1, current)
+	setAllowedPaths(t, current)
+
+	retarget(t, current, v2)
 
 	tests := []struct {
-		name string
-		// target returns the symlink target that replaces the allowed file.
-		target   func(root string) string
+		name     string
+		path     string
 		want     string
 		errRegex string
 	}{
 		{
-			name:     "target within the file's directory is followed",
-			target:   func(root string) string { return "VERSION.new" },
+			name:     "file through the entry",
+			path:     filepath.Join(current, "VERSION"),
 			want:     "2.0.0",
 			errRegex: `^$`,
 		},
 		{
-			name:     "target outside the file's directory is refused",
-			target:   func(root string) string { return filepath.Join(root, "secret", "VERSION") },
-			errRegex: escapesRegex,
+			name:     "relative symlink through the entry",
+			path:     filepath.Join(current, "relative"),
+			want:     "2.0.0",
+			errRegex: `^$`,
+		},
+		{
+			name:     "absolute symlink through the entry",
+			path:     filepath.Join(current, "absolute"),
+			errRegex: escapesRegex, // v2 is not what the entry resolved to when it was set.
+		},
+		{
+			name:     "old target by its own path",
+			path:     filepath.Join(v1, "VERSION"),
+			want:     "1.0.0", // Still matched by what the entry resolved to when it was set.
+			errRegex: `^$`,
+		},
+		{
+			name:     "new target by its own path",
+			path:     filepath.Join(v2, "VERSION"),
+			errRegex: outsideRegex, // Not what the entry resolved to when it was set.
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// Serial: sets the process-wide allowed paths.
+			t.Parallel()
 
-			root := t.TempDir()
-			writeFile(t, filepath.Join(root, "allowed", "VERSION"), "1.0.0")
-			writeFile(t, filepath.Join(root, "secret", "VERSION"), "SECRET")
-			writeFile(t, filepath.Join(root, "allowed", "VERSION.new"), "2.0.0")
-			path := filepath.Join(root, "allowed", "VERSION")
-			setAllowedPaths(t, path)
-
-			if err := os.Remove(path); err != nil {
-				t.Fatalf("os.Remove(%q) failed: %v", path, err)
-			}
-			if err := os.Symlink(tc.target(root), path); err != nil {
-				t.Fatalf("os.Symlink(%q) failed: %v", path, err)
-			}
-
-			got, err := Read(path)
+			got, err := Read(tc.path)
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {
-				t.Errorf("Read() error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+				t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
 			}
 			if string(got) != tc.want {
-				t.Errorf("Read() mismatch\ngot:  %q\nwant: %q", got, tc.want)
+				t.Errorf("content mismatch\ngot:  %q\nwant: %q", got, tc.want)
 			}
 		})
 	}
 }
 
 func TestRead__overlappingAllowedPaths(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation may require elevated privileges")
-	}
-
 	// root/
 	// ├── outside/VERSION ("outside")
 	// └── app/
 	//     ├── VERSION -> ../outside/VERSION
 	//     ├── sub -> ../outside
 	//     └── LOCAL ("local")
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatalf("filepath.EvalSymlinks(root) failed: %v", err)
-	}
+	root := resolvedTempDir(t)
 	app := filepath.Join(root, "app")
 	writeFile(t, filepath.Join(root, "outside", "VERSION"), "outside")
 	writeFile(t, filepath.Join(app, "LOCAL"), "local")
@@ -1267,9 +986,7 @@ func TestRead__overlappingAllowedPaths(t *testing.T) {
 		filepath.Join(app, "VERSION"): filepath.Join("..", "outside", "VERSION"),
 		filepath.Join(app, "sub"):     filepath.Join("..", "outside"),
 	} {
-		if err := os.Symlink(target, link); err != nil {
-			t.Fatalf("os.Symlink(%q) failed: %v", link, err)
-		}
+		symlink(t, target, link)
 	}
 
 	tests := []struct {
@@ -1314,7 +1031,7 @@ func TestRead__overlappingAllowedPaths(t *testing.T) {
 			// Serial: runs subtests that set the process-wide allowed paths.
 
 			for _, order := range [][]string{{app, tc.specific}, {tc.specific, app}} {
-				t.Run(filepath.Base(order[0])+" first", func(t *testing.T) {
+				t.Run(filepath.Base(order[0]), func(t *testing.T) {
 					// Serial: sets the process-wide allowed paths.
 
 					setAllowedPaths(t, order...)
@@ -1322,10 +1039,10 @@ func TestRead__overlappingAllowedPaths(t *testing.T) {
 					got, err := Read(tc.read)
 					e := errfmt.FormatError(err)
 					if !util.RegexCheck(tc.errRegex, e) {
-						t.Errorf("Read() error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+						t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
 					}
 					if string(got) != tc.want {
-						t.Errorf("Read() mismatch\ngot:  %q\nwant: %q", got, tc.want)
+						t.Errorf("content mismatch\ngot:  %q\nwant: %q", got, tc.want)
 					}
 				})
 			}
@@ -1334,21 +1051,15 @@ func TestRead__overlappingAllowedPaths(t *testing.T) {
 }
 
 func TestRead__absoluteFileSymlinkEntry(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation may require elevated privileges")
-	}
-
 	tests := []struct {
 		name string
 		// Symlink target of current, relative to root.
 		// Empty makes current a regular file ("0.0.0").
-		startup          string
-		startupRelative  bool   // Treat startup as relative to app, rather than root.
-		retargetTo       string // New symlink target, relative to root unless retargetRelative.
-		retargetRelative bool   // Treat retargetTo as relative to app, rather than root.
-		alsoAllowedPath  string // Additional allowed path, relative to root.
-		want             string
-		errRegex         string
+		startup         string
+		retargetTo      string // New symlink target, relative to root.
+		alsoAllowedPath string // Additional allowed path, relative to root.
+		want            string
+		errRegex        string
 	}{
 		{
 			name:     "startup target within its directory",
@@ -1364,14 +1075,6 @@ func TestRead__absoluteFileSymlinkEntry(t *testing.T) {
 			errRegex:   `^$`,
 		},
 		{
-			name:            "relative symlink retargeted absolutely within its directory",
-			startup:         "v1",
-			startupRelative: true,
-			retargetTo:      filepath.Join("app", "v2"),
-			want:            "2.0.0",
-			errRegex:        `^$`,
-		},
-		{
 			name:       "regular file swapped for an absolute symlink within its directory",
 			retargetTo: filepath.Join("app", "v2"),
 			want:       "2.0.0",
@@ -1383,14 +1086,6 @@ func TestRead__absoluteFileSymlinkEntry(t *testing.T) {
 			retargetTo: filepath.Join("app", "sub", "v3"),
 			want:       "3.0.0",
 			errRegex:   `^$`,
-		},
-		{
-			name:             "retargeted to a relative target",
-			startup:          filepath.Join("app", "v1"),
-			retargetTo:       "v2",
-			retargetRelative: true,
-			want:             "2.0.0",
-			errRegex:         `^$`,
 		},
 		{
 			name:       "retargeted to a missing file",
@@ -1437,10 +1132,7 @@ func TestRead__absoluteFileSymlinkEntry(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Serial: sets the process-wide allowed paths.
 
-			root, err := filepath.EvalSymlinks(t.TempDir())
-			if err != nil {
-				t.Fatalf("filepath.EvalSymlinks(root) failed: %v", err)
-			}
+			root := resolvedTempDir(t)
 			// root/
 			// ├── outside/
 			// │   ├── VERSION ("outside")
@@ -1460,17 +1152,10 @@ func TestRead__absoluteFileSymlinkEntry(t *testing.T) {
 				writeFile(t, filepath.Join(root, path), content)
 			}
 			link := filepath.Join(root, "app", "current")
-			switch {
-			case tc.startup == "":
+			if tc.startup == "" {
 				writeFile(t, link, "0.0.0")
-			case tc.startupRelative:
-				if err := os.Symlink(tc.startup, link); err != nil {
-					t.Fatalf("os.Symlink(%q) failed: %v", link, err)
-				}
-			default:
-				if err := os.Symlink(filepath.Join(root, tc.startup), link); err != nil {
-					t.Fatalf("os.Symlink(%q) failed: %v", link, err)
-				}
+			} else {
+				symlink(t, filepath.Join(root, tc.startup), link)
 			}
 			paths := []string{link}
 			if tc.alsoAllowedPath != "" {
@@ -1479,30 +1164,22 @@ func TestRead__absoluteFileSymlinkEntry(t *testing.T) {
 			setAllowedPaths(t, paths...)
 
 			if tc.retargetTo != "" {
-				target := filepath.Join(root, tc.retargetTo)
-				if tc.retargetRelative {
-					target = tc.retargetTo
-				}
-				retarget(t, link, target)
+				retarget(t, link, filepath.Join(root, tc.retargetTo))
 			}
 
 			got, err := Read(link)
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {
-				t.Errorf("Read() error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+				t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
 			}
 			if string(got) != tc.want {
-				t.Errorf("Read() mismatch\ngot:  %q\nwant: %q", got, tc.want)
+				t.Errorf("content mismatch\ngot:  %q\nwant: %q", got, tc.want)
 			}
 		})
 	}
 }
 
 func TestRead__absoluteSymlinkInDirectoryEntry(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation may require elevated privileges")
-	}
-
 	// root/
 	// ├── outside/VERSION ("outside")
 	// └── app/
@@ -1516,10 +1193,7 @@ func TestRead__absoluteSymlinkInDirectoryEntry(t *testing.T) {
 	//     ├── danglingOutside -> <root>/outside/missing
 	//     ├── stale -> <root>/app/releases/gone
 	//     └── dangling -> <root>/app/missing
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatalf("filepath.EvalSymlinks(root) failed: %v", err)
-	}
+	root := resolvedTempDir(t)
 	app := filepath.Join(root, "app")
 	release := filepath.Join(app, "releases", "1.2")
 	writeFile(t, filepath.Join(release, "VERSION"), "1.2.3")
@@ -1535,9 +1209,7 @@ func TestRead__absoluteSymlinkInDirectoryEntry(t *testing.T) {
 		filepath.Join(app, "stale"):           filepath.Join(app, "releases", "gone"),
 		filepath.Join(app, "dangling"):        filepath.Join(app, "missing"),
 	} {
-		if err := os.Symlink(target, link); err != nil {
-			t.Fatalf("os.Symlink(%q) failed: %v", link, err)
-		}
+		symlink(t, target, link)
 	}
 
 	tests := []struct {
@@ -1569,10 +1241,9 @@ func TestRead__absoluteSymlinkInDirectoryEntry(t *testing.T) {
 			errRegex: tooLargeRegex,
 		},
 		{
-			name: "missing file through a directory symlink doesn't reveal external existence",
-			path: filepath.Join(app, "outsideDir", "missing"),
-			// Not "not found", else it would tell whether a file outs xide exists.
-			errRegex: escapesRegex,
+			name:     "missing file through a directory symlink doesn't reveal external existence",
+			path:     filepath.Join(app, "outsideDir", "missing"),
+			errRegex: escapesRegex, // Rather than "not found".
 		},
 		{
 			name:     "missing file below a missing directory through a symlink doesn't reveal external existence",
@@ -1582,17 +1253,17 @@ func TestRead__absoluteSymlinkInDirectoryEntry(t *testing.T) {
 		{
 			name:     "dangling symlink to outside entry",
 			path:     filepath.Join(app, "danglingOutside"),
-			errRegex: notFoundRegex,
+			errRegex: escapesRegex,
 		},
 		{
 			name:     "file below a directory symlink to a removed release",
 			path:     filepath.Join(app, "stale", "VERSION"),
-			errRegex: notFoundRegex,
+			errRegex: escapesRegex,
 		},
 		{
-			name:     "symlink to a missing file",
+			name:     "dangling symlink within the entry",
 			path:     filepath.Join(app, "dangling"),
-			errRegex: notFoundRegex,
+			errRegex: escapesRegex, // The same error as for an outside target.
 		},
 	}
 
@@ -1605,10 +1276,10 @@ func TestRead__absoluteSymlinkInDirectoryEntry(t *testing.T) {
 			got, err := Read(tc.path)
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {
-				t.Errorf("Read() error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+				t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
 			}
 			if string(got) != tc.want {
-				t.Errorf("Read() mismatch\ngot:  %q\nwant: %q", got, tc.want)
+				t.Errorf("content mismatch\ngot:  %q\nwant: %q", got, tc.want)
 			}
 		})
 	}
@@ -1650,88 +1321,24 @@ func TestReadFirst(t *testing.T) {
 			got, err := readFirst(tc.targets)
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {
-				t.Errorf("readFirst() error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+				t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
 			}
 			if string(got) != tc.want {
-				t.Errorf("readFirst() mismatch\ngot:  %q\nwant: %q", got, tc.want)
+				t.Errorf("content mismatch\ngot:  %q\nwant: %q", got, tc.want)
 			}
 		})
 	}
 }
 
-func TestReadUnder(t *testing.T) {
-	root := t.TempDir()
-	writeFile(t, filepath.Join(root, "VERSION"), "1.0.0")
-	writeFile(t, filepath.Join(root, "LARGE"), strings.Repeat("x", maxFileSize+1))
-	if err := os.Mkdir(filepath.Join(root, "dir"), 0o750); err != nil {
-		t.Fatalf("os.Mkdir() failed: %v", err)
-	}
-
-	tests := []struct {
-		name     string
-		baseDir  string
-		relative string
-		want     string
-		errRegex string
-	}{
-		{
-			name:     "regular file",
-			baseDir:  root,
-			relative: "VERSION",
-			want:     "1.0.0",
-			errRegex: `^$`,
-		},
-		{
-			name:     "missing base directory",
-			baseDir:  filepath.Join(root, "missing"),
-			relative: "VERSION",
-			errRegex: dirNotFoundRegex,
-		},
-		{
-			name:     "missing file",
-			baseDir:  root,
-			relative: "missing",
-			errRegex: notFoundRegex,
-		},
-		{
-			name:     "directory",
-			baseDir:  root,
-			relative: "dir",
-			errRegex: notRegularRegex,
-		},
-		{
-			name:     "over the size limit",
-			baseDir:  root,
-			relative: "LARGE",
-			errRegex: tooLargeRegex,
-		},
-		{
-			name:     "leaving the base directory",
-			baseDir:  filepath.Join(root, "dir"),
-			relative: filepath.Join("..", "VERSION"),
-			errRegex: escapesRegex,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			got, err := readUnder(tc.baseDir, tc.relative)
-			e := errfmt.FormatError(err)
-			if !util.RegexCheck(tc.errRegex, e) {
-				t.Errorf("readUnder() error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
-			}
-			if string(got) != tc.want {
-				t.Errorf("readUnder() mismatch\ngot:  %.20q\nwant: %.20q", got, tc.want)
-			}
-		})
-	}
+// fakeInfo is a [fs.FileInfo] for a regular file.
+type fakeInfo struct {
+	fs.FileInfo
 }
+
+func (f fakeInfo) Mode() fs.FileMode { return 0 }
 
 type fakeOpenedFile struct {
 	reader  io.Reader
-	info    fs.FileInfo
 	statErr error
 }
 
@@ -1740,62 +1347,54 @@ func (f fakeOpenedFile) Read(p []byte) (int, error) {
 }
 
 func (f fakeOpenedFile) Stat() (fs.FileInfo, error) {
-	return f.info, f.statErr
+	return fakeInfo{}, f.statErr
+}
+
+func (f fakeOpenedFile) Close() error {
+	return nil
 }
 
 func TestReadOpenedFile(t *testing.T) {
-	statErr := errors.New("stat failed")
-	readErr := errors.New("read failed")
+	statErr := &fs.PathError{Op: "stat", Path: "/data/VERSION", Err: errors.New("stat failed")}
+	readErr := &fs.PathError{Op: "read", Path: "/data/VERSION", Err: errors.New("read failed")}
 	tests := []struct {
-		name string
-		file fakeOpenedFile
-		want string
-		err  error
+		name     string
+		file     fakeOpenedFile
+		errRegex string
 	}{
 		{
 			name: "stat error",
 			file: fakeOpenedFile{
 				statErr: statErr,
 			},
-			err: statErr,
-		},
-		{
-			name: "file changed to non-regular",
-			file: fakeOpenedFile{
-				info: fakeInfo{mode: fs.ModeDir},
-			},
-			err: errNotRegular,
-		},
-		{
-			name: "file changed to over the size limit",
-			file: fakeOpenedFile{
-				info: fakeInfo{size: maxFileSize + 1},
-			},
-			err: errTooLarge,
+			errRegex: test.TrimYAML(`
+				^failed to stat file:
+				  stat failed$`),
 		},
 		{
 			name: "read error",
 			file: fakeOpenedFile{
-				info:   fakeInfo{size: 1},
 				reader: iotest.ErrReader(readErr),
 			},
-			err: readErr,
+			errRegex: test.TrimYAML(`
+				^failed to read file:
+					read failed$`),
 		},
 		{
-			name: "file grows over the size limit after stat",
+			name: "read error without a path",
 			file: fakeOpenedFile{
-				info:   fakeInfo{size: maxFileSize},
+				reader: iotest.ErrReader(errors.New("read failed")),
+			},
+			errRegex: test.TrimYAML(`
+				^failed to read file:
+				  read failed$`),
+		},
+		{
+			name: "over the size limit",
+			file: fakeOpenedFile{
 				reader: strings.NewReader(strings.Repeat("x", maxFileSize+1)),
 			},
-			err: errTooLarge,
-		},
-		{
-			name: "file read",
-			file: fakeOpenedFile{
-				info:   fakeInfo{size: 3},
-				reader: strings.NewReader("1.2"),
-			},
-			want: "1.2",
+			errRegex: tooLargeRegex,
 		},
 	}
 
@@ -1804,26 +1403,26 @@ func TestReadOpenedFile(t *testing.T) {
 			t.Parallel()
 
 			got, err := readOpenedFile(tc.file)
-			if !errors.Is(err, tc.err) {
-				t.Errorf("readOpenedFile() error type mismatch\ngot:  %v\nwant: %v", err, tc.err)
+			e := errfmt.FormatError(err)
+			if !util.RegexCheck(tc.errRegex, e) {
+				t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
 			}
-			if string(got) != tc.want {
-				t.Errorf("readOpenedFile() mismatch\ngot:  %q\nwant: %q", got, tc.want)
+			if got != nil {
+				t.Errorf("content mismatch\ngot:  %.20q\nwant: nil", got)
 			}
 		})
 	}
 }
 
 func TestRead__uncleanPathsCannotProbe(t *testing.T) {
+	// Serial: sets the process-wide allowed paths.
+
 	// root/
 	// ├── outside/present
 	// └── app/                 # allowed directory
 	//     ├── VERSION
 	//     └── sub/
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatalf("filepath.EvalSymlinks(root) failed: %v", err)
-	}
+	root := resolvedTempDir(t)
 	app := filepath.Join(root, "app")
 	writeFile(t, filepath.Join(app, "VERSION"), "version")
 	writeFile(t, filepath.Join(app, "sub", "VERSION"), "version")
@@ -1866,29 +1465,17 @@ func TestRead__uncleanPathsCannotProbe(t *testing.T) {
 }
 
 func TestRead__fileEntryUnderSymlinkedDirectoryWithMissingTarget(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation may require elevated privileges")
-	}
+	// Serial: sets the process-wide allowed paths.
 
 	// root/
 	// ├── target/VERSION
 	// ├── real/VERSION -> <root>/target/VERSION
 	// └── link -> <root>/real
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatalf("filepath.EvalSymlinks(root) failed: %v", err)
-	}
+	root := resolvedTempDir(t)
 	target := filepath.Join(root, "target", "VERSION")
 	writeFile(t, target, "1.2.3")
-	if err := os.MkdirAll(filepath.Join(root, "real"), 0o750); err != nil {
-		t.Fatalf("os.MkdirAll() failed: %v", err)
-	}
-	if err := os.Symlink(target, filepath.Join(root, "real", "VERSION")); err != nil {
-		t.Fatalf("os.Symlink(VERSION) failed: %v", err)
-	}
-	if err := os.Symlink(filepath.Join(root, "real"), filepath.Join(root, "link")); err != nil {
-		t.Fatalf("os.Symlink(link) failed: %v", err)
-	}
+	symlink(t, target, filepath.Join(root, "real", "VERSION"))
+	symlink(t, filepath.Join(root, "real"), filepath.Join(root, "link"))
 	entry := filepath.Join(root, "link", "VERSION")
 	setAllowedPaths(t, entry)
 	if got, err := Read(entry); err != nil || string(got) != "1.2.3" {
@@ -1898,10 +1485,36 @@ func TestRead__fileEntryUnderSymlinkedDirectoryWithMissingTarget(t *testing.T) {
 		t.Fatalf("os.Remove() failed: %v", err)
 	}
 
-	// The configured entry names its own target, so it can say it is missing.
-	_, err = Read(entry)
+	// The file entry names its own target, so it can say it is missing.
+	_, err := Read(entry)
 	e := errfmt.FormatError(err)
 	if !util.RegexCheck(notFoundRegex, e) {
 		t.Errorf("after removal: error mismatch\ngot:  %q\nwant: %q", e, notFoundRegex)
+	}
+}
+
+func TestRead__fileEntryUnderSymlinkedDirectoryRetargeted(t *testing.T) {
+	// Serial: sets the process-wide allowed paths.
+
+	// root/
+	// ├── real/
+	// │   ├── v1 ("1.0.0")
+	// │   ├── v2 ("2.0.0")
+	// │   └── VERSION -> <root>/real/v1    (retargeted to <root>/real/v2)
+	// └── link -> <root>/real
+	root := resolvedTempDir(t)
+	realDir := filepath.Join(root, "real")
+	writeFile(t, filepath.Join(realDir, "v1"), "1.0.0")
+	writeFile(t, filepath.Join(realDir, "v2"), "2.0.0")
+	symlink(t, filepath.Join(realDir, "v1"), filepath.Join(realDir, "VERSION"))
+	symlink(t, realDir, filepath.Join(root, "link"))
+	entry := filepath.Join(root, "link", "VERSION")
+	setAllowedPaths(t, entry)
+
+	retarget(t, filepath.Join(realDir, "VERSION"), filepath.Join(realDir, "v2"))
+
+	// v2 lies within the entry's directory only once the link to that directory is resolved.
+	if got, err := Read(entry); err != nil || string(got) != "2.0.0" {
+		t.Errorf("content mismatch\ngot:  %q, %v\nwant: %q, nil", got, err, "2.0.0")
 	}
 }

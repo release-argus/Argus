@@ -58,7 +58,7 @@ func TestLookup_CheckValues(t *testing.T) {
 			data: test.TrimYAML(`
 				path: /VERSION
 			`),
-			errRegex: `^path: "/VERSION" <invalid> \(file path is outside configured settings\.data\.file_read_paths\)$`,
+			errRegex: `^path: "/VERSION" <invalid> \(file path is outside the configured settings\.data\.file_read_paths\)$`,
 		},
 		{
 			name: "regex/invalid",
@@ -66,7 +66,7 @@ func TestLookup_CheckValues(t *testing.T) {
 				path: {ALLOWED}/VERSION
 				regex: '[0-'
 			`),
-			errRegex: `^regex: .* <invalid>.*$`,
+			errRegex: `^regex: "\[0-" <invalid> \(RegEx to extract the version from the file\)$`,
 		},
 		{
 			name: "regex/at the size limit",
@@ -130,7 +130,7 @@ func TestLookup_CheckValues(t *testing.T) {
 				path: ${ARGUS_TEST_DV_FILE_SECRET}
 			`),
 			env:      map[string]string{"ARGUS_TEST_DV_FILE_SECRET": "secret-value"},
-			errRegex: `^path: "\$\{ARGUS_TEST_DV_FILE_SECRET\}" <invalid> .*file path must be absolute\)$`,
+			errRegex: `^path: "\$\{ARGUS_TEST_DV_FILE_SECRET\}" <invalid> \(file path must be absolute\)$`,
 		},
 		{
 			name: "path/env var unset gives relative",

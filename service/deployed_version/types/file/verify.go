@@ -36,7 +36,7 @@ func (l *Lookup) CheckValues() error {
 			Key:         "path",
 			Description: "absolute path to a file allowed by settings.data.file_read_paths",
 		})
-	} else if err := fileaccess.Allowed(path); err != nil {
+	} else if err := fileaccess.CheckPath(path); err != nil {
 		errs = append(errs, &decode.ErrField{
 			Key:         "path",
 			Value:       l.Path,

@@ -378,7 +378,7 @@ func TestLookup_Query(t *testing.T) {
 			wantVersion: `^$`,
 			errRegex: test.TrimYAML(`
 				^failed to read deployed version from "[^"]+":
-					file path is outside configured settings\.data\.file_read_paths$`,
+					file path is outside the configured settings\.data\.file_read_paths$`,
 			),
 			wantAnnounces: 0,
 		},

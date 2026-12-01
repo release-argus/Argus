@@ -24,7 +24,6 @@ import (
 	"testing"
 
 	dbtype "github.com/release-argus/Argus/db/types"
-	"github.com/release-argus/Argus/internal/fileaccess"
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/internal/test"
 	logtest "github.com/release-argus/Argus/internal/test/log"
@@ -315,18 +314,4 @@ func plainDefaults() (*Defaults, *Defaults) {
 	defaults.SetDefaults(hardDefaults)
 
 	return defaults, hardDefaults
-}
-
-// resetAllowedPaths clears the process-wide allowed paths, now and after the test.
-func resetAllowedPaths(t *testing.T) {
-	t.Helper()
-
-	if err := fileaccess.SetAllowedPaths(nil); err != nil {
-		t.Fatalf("fileaccess.SetAllowedPaths(nil) failed: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := fileaccess.SetAllowedPaths(nil); err != nil {
-			t.Errorf("fileaccess.SetAllowedPaths(nil) failed: %v", err)
-		}
-	})
 }

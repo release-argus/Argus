@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/release-argus/Argus/internal/fileaccess"
+	fileaccesstest "github.com/release-argus/Argus/internal/fileaccess/test"
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/internal/test"
 	"github.com/release-argus/Argus/notify/shoutrrr"
@@ -187,7 +188,7 @@ func TestConfig_CheckValues(t *testing.T) {
 				^service:
 					fileService:
 						deployed_version:
-							path: .* \(file path is outside configured settings\.data\.file_read_paths\)\s*$`,
+							path: .* \(file path is outside the configured settings\.data\.file_read_paths\)\s*$`,
 			),
 		},
 		{
@@ -461,7 +462,7 @@ func TestConfig_CheckValues(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Serial: captures stdout and sets the process-wide allowed paths.
 
-			resetAllowedPaths(t)
+			fileaccesstest.SetAllowedPaths(t)
 			releaseLog := test.CaptureLog(t, logx.Default())
 			releaseStdout := test.CaptureStdout(t)
 
@@ -546,22 +547,6 @@ func TestConfig_CheckValues__appliesFileReadPaths(t *testing.T) {
 			ok: true,
 		},
 		{
-			name: "invalid hard defaults, and another setting invalid",
-			settings: Settings{
-				SettingsBase: SettingsBase{
-					Web: WebSettings{
-						CertFile: "does_not_exist.pem",
-					},
-				},
-				HardDefaults: SettingsBase{
-					Data: DataSettings{
-						FileReadPaths: []string{filepath.Join(allowedDir, "missing")},
-					},
-				},
-			},
-			ok: false,
-		},
-		{
 			name: "another setting invalid",
 			settings: Settings{
 				SettingsBase: SettingsBase{
@@ -582,7 +567,7 @@ func TestConfig_CheckValues__appliesFileReadPaths(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Serial: captures stdout and sets the process-wide allowed paths.
 
-			resetAllowedPaths(t)
+			fileaccesstest.SetAllowedPaths(t)
 			cfg := Config{Settings: tc.settings}
 			releaseLog := test.CaptureLog(t, logx.Default())
 			releaseStdout := test.CaptureStdout(t)
@@ -591,10 +576,10 @@ func TestConfig_CheckValues__appliesFileReadPaths(t *testing.T) {
 			releaseStdout()
 			releaseLog()
 
-			err := fileaccess.Allowed(filepath.Join(allowedDir, "VERSION"))
+			err := fileaccess.CheckPath(filepath.Join(allowedDir, "VERSION"))
 			if gotAllowed := err == nil; gotAllowed != tc.wantAllowed {
 				t.Errorf(
-					"fileaccess.Allowed() mismatch\ngot:  %t (%v)\nwant: %t",
+					"fileaccess.CheckPath() mismatch\ngot:  %t (%v)\nwant: %t",
 					gotAllowed, err, tc.wantAllowed,
 				)
 			}

@@ -19,9 +19,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -35,14 +33,10 @@ import (
 // maxFileSize is the largest file, in bytes, that [Read] returns.
 const maxFileSize = 1 << 20 // 1MiB.
 
-var (
-	// errNotRegular is returned when a path refers to anything other than a regular file.
-	errNotRegular = errors.New("file path must refer to a regular file")
-	// errTooLarge is returned when a file exceeds [maxFileSize].
-	errTooLarge = fmt.Errorf("file exceeds the %d-byte limit", maxFileSize)
-)
+// errTooLarge is returned when a file exceeds [maxFileSize].
+var errTooLarge = fmt.Errorf("file exceeds the %d MiB limit", maxFileSize>>20)
 
-// allowedPath is a single configured directory or file entry.
+// allowedPath is a single directory or file entry of file_read_paths.
 type allowedPath struct {
 	// matchPaths are the configured path first, followed by any path it resolved to.
 	matchPaths []string
@@ -52,19 +46,18 @@ type allowedPath struct {
 // readTarget is a location that [Read] may read a path from.
 type readTarget struct {
 	baseDir, relative string
-	// rank orders the targets of a path, most specific (highest) first.
-	rank int
-	// fileEntry indicates that baseDir + relative identifies a file.
+	// fileEntry reports that the target came from a file entry.
 	fileEntry bool
 }
 
-// fileTarget returns a read target for path, preferring the receiver's matching paths
-// over path itself.
+// fileTarget returns the target for path within its parent directory. A configured path that
+// currently resolves within that directory is named by what it resolves to, as [os.Root]
+// refuses an absolute symlink.
 func (e allowedPath) fileTarget(path string) readTarget {
 	dir, relative := filepath.Dir(path), filepath.Base(path)
 	if path == e.matchPaths[0] {
-		realDir, dirErr := evalSymlinks(dir)
-		current, err := evalSymlinks(path)
+		realDir, dirErr := filepath.EvalSymlinks(dir)
+		current, err := filepath.EvalSymlinks(path)
 		if dirErr == nil && err == nil {
 			if within, ok := relativeWithin(realDir, current); ok {
 				relative = within
@@ -74,13 +67,12 @@ func (e allowedPath) fileTarget(path string) readTarget {
 	return readTarget{
 		baseDir:   dir,
 		relative:  relative,
-		rank:      math.MaxInt,
 		fileEntry: true,
 	}
 }
 
-// configuredPaths holds the entries that [Read] may serve files from, or nil until set.
-var configuredPaths atomic.Pointer[[]allowedPath]
+// allowedPaths holds the entries that [Read] may serve files from, or nil until set.
+var allowedPaths atomic.Pointer[[]allowedPath]
 
 // ValidateAllowedPath checks that path is absolute and an existing directory or regular file.
 func ValidateAllowedPath(path string) error {
@@ -94,7 +86,7 @@ func SetAllowedPaths(paths []string) error {
 	if err != nil {
 		return err
 	}
-	configuredPaths.Store(&allowed)
+	allowedPaths.Store(&allowed)
 	return nil
 }
 
@@ -102,24 +94,14 @@ func SetAllowedPaths(paths []string) error {
 // see [os.Stat].
 var statPath = os.Stat
 
-// evalSymlinks returns a path with its symlinks resolved (overridable for tests).
-// see [filepath.EvalSymlinks].
-var evalSymlinks = filepath.EvalSymlinks
-
-// resolveAllowedPaths validates paths and returns an entry for each distinct path.
+// resolveAllowedPaths validates paths and returns an entry for each.
 func resolveAllowedPaths(paths []string) ([]allowedPath, error) {
 	allowed := make([]allowedPath, 0, len(paths))
-	seen := make(map[string]struct{}, len(paths))
 	for i, path := range paths {
 		entry, err := resolveAllowedPath(path)
 		if err != nil {
 			return nil, fmt.Errorf("path %d: %w", i, err)
 		}
-		configured := entry.matchPaths[0]
-		if _, exists := seen[configured]; exists {
-			continue
-		}
-		seen[configured] = struct{}{}
 		allowed = append(allowed, entry)
 	}
 
@@ -137,7 +119,7 @@ func resolveAllowedPath(path string) (allowedPath, error) {
 	}
 
 	configured := filepath.Clean(path)
-	resolved, err := evalSymlinks(configured)
+	resolved, err := filepath.EvalSymlinks(configured)
 	if err != nil {
 		return allowedPath{}, fmt.Errorf("failed to resolve path: %w", withoutPath(err))
 	}
@@ -165,7 +147,7 @@ func resolveAllowedPath(path string) (allowedPath, error) {
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return allowedPath{}, fmt.Errorf("failed to open file access directory: %w", withoutPath(err))
+		return allowedPath{}, fmt.Errorf("failed to open directory: %w", withoutPath(err))
 	}
 	_ = root.Close()
 	return entry, nil
@@ -185,65 +167,60 @@ func findTargets(entries []allowedPath, path string) []readTarget {
 
 		for _, matchPath := range entry.matchPaths {
 			if relative, ok := relativeWithin(matchPath, path); ok {
-				targets = append(targets, readTarget{baseDir: matchPath, relative: relative, rank: len(matchPath)})
+				targets = append(targets, readTarget{baseDir: matchPath, relative: relative})
 				break
 			}
 		}
 	}
-	slices.SortStableFunc(targets, func(a, b readTarget) int { return cmp.Compare(b.rank, a.rank) })
+	slices.SortStableFunc(targets, func(a, b readTarget) int {
+		if a.fileEntry != b.fileEntry {
+			if a.fileEntry {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(len(b.baseDir), len(a.baseDir))
+	})
 	return targets
 }
 
 // relativeWithin returns path relative to dir, and whether path lies below dir.
 func relativeWithin(dir, path string) (string, bool) {
 	relative, err := filepath.Rel(dir, path)
-	if err != nil || relative == "." || relative == ".." ||
-		strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+	if err != nil || relative == "." || !filepath.IsLocal(relative) {
 		return "", false
 	}
 	return relative, true
 }
 
-// checkFileInfo returns an error unless info describes a regular file within the [maxFileSize]
-// limit.
-func checkFileInfo(info fs.FileInfo) error {
-	if !info.Mode().IsRegular() {
-		return errNotRegular
-	}
-	if info.Size() > maxFileSize {
-		return errTooLarge
-	}
-	return nil
-}
-
-// allowedTargets returns the targets that path (which must be clean), may be read from, or why
-// it may not be read.
+// allowedTargets returns the targets that path (which must be clean) may be read from, or an
+// error saying why it may not.
 func allowedTargets(path string) ([]readTarget, error) {
 	if !filepath.IsAbs(path) {
 		return nil, errors.New("file path must be absolute")
 	}
 
-	allowed := configuredPaths.Load()
+	allowed := allowedPaths.Load()
 	if allowed == nil || len(*allowed) == 0 {
 		return nil, errors.New("local file access is disabled; configure settings.data.file_read_paths")
 	}
 
 	targets := findTargets(*allowed, path)
 	if len(targets) == 0 {
-		return nil, errors.New("file path is outside configured settings.data.file_read_paths")
+		return nil, errors.New("file path is outside the configured settings.data.file_read_paths")
 	}
 	return targets, nil
 }
 
-// Allowed returns an error unless path is absolute and within the configured paths.
+// CheckPath returns an error unless path is absolute and within the allowed paths.
 // It neither opens nor checks the file itself, but may resolve the symlinks of a configured
 // file entry that path names.
-func Allowed(path string) error {
+func CheckPath(path string) error {
 	_, err := allowedTargets(filepath.Clean(path))
 	return err
 }
 
-// Read reads the file at path when allowed by the configured paths.
+// Read reads the file at path when the allowed paths permit it.
 // A symlink that [os.Root] refuses (absolute, or leaving its directory) is followed, and its
 // target read when that is itself allowed.
 func Read(path string) ([]byte, error) {
@@ -257,12 +234,11 @@ func Read(path string) ([]byte, error) {
 	if err == nil {
 		return data, nil
 	}
-	resolved, evalErr := evalSymlinks(path)
-	if errors.Is(evalErr, fs.ErrNotExist) && !errors.Is(err, fs.ErrNotExist) {
-		if isFileEntry(targets) || resolvesWithinAllowed(path) {
-			return nil, fmt.Errorf("failed to open file under allowed path: %w", withoutPath(evalErr))
-		}
-		return nil, err
+	resolved, evalErr := filepath.EvalSymlinks(path)
+	// Report dangling symlinks only when the operator explicitly named the symlink as a file entry.
+	if errors.Is(evalErr, fs.ErrNotExist) && !errors.Is(err, fs.ErrNotExist) &&
+		targets[0].fileEntry {
+		return nil, fmt.Errorf("failed to open file under allowed path: %w", withoutPath(evalErr))
 	}
 	if evalErr == nil && resolved != path {
 		if resolvedTargets, targetErr := allowedTargets(resolved); targetErr == nil {
@@ -270,29 +246,6 @@ func Read(path string) ([]byte, error) {
 		}
 	}
 	return nil, err
-}
-
-// isFileEntry reports whether targets include a configured file entry, which names the path
-// exactly, so the caller can't vary it.
-func isFileEntry(targets []readTarget) bool {
-	return slices.ContainsFunc(targets, func(target readTarget) bool { return target.fileEntry })
-}
-
-// resolvesWithinAllowed reports whether path, which does not fully resolve, lies within the
-// configured paths once its deepest existing ancestor is resolved.
-func resolvesWithinAllowed(path string) bool {
-	rest := ""
-	for dir := path; ; {
-		if resolved, err := evalSymlinks(dir); err == nil {
-			return Allowed(filepath.Join(resolved, rest)) == nil
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return false
-		}
-		rest = filepath.Join(filepath.Base(dir), rest)
-		dir = parent
-	}
 }
 
 // readFirst reads from the first of targets that succeeds, or returns the first error.
@@ -315,10 +268,11 @@ func readFirst(targets []readTarget) ([]byte, error) {
 func readUnder(baseDir, relative string) ([]byte, error) {
 	root, err := os.OpenRoot(baseDir)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open file access directory: %w", withoutPath(err))
+		return nil, fmt.Errorf("failed to open directory: %w", withoutPath(err))
 	}
 	defer root.Close()
 
+	// O_NONBLOCK stops a FIFO from blocking the open before it is refused as not regular.
 	file, err := root.OpenFile(relative, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open file under allowed path: %w", withoutPath(err))
@@ -328,21 +282,14 @@ func readUnder(baseDir, relative string) ([]byte, error) {
 	return readOpenedFile(file)
 }
 
-// openedFile is the part of an [os.File] used by [readOpenedFile].
-type openedFile interface {
-	io.Reader
-	Stat() (fs.FileInfo, error)
-}
-
-// readOpenedFile reads file, refusing anything that is not a regular file within
-// [maxFileSize], including a file that grows past it while being read.
-func readOpenedFile(file openedFile) ([]byte, error) {
+// readOpenedFile reads file, refusing anything that is not a regular file within [maxFileSize].
+func readOpenedFile(file fs.File) ([]byte, error) {
 	info, err := file.Stat()
 	if err != nil {
 		return nil, fmt.Errorf("failed to stat file: %w", withoutPath(err))
 	}
-	if err := checkFileInfo(info); err != nil {
-		return nil, err
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("file path must refer to a regular file")
 	}
 
 	data, err := readlimit.ReadAll(file, maxFileSize)

@@ -276,7 +276,7 @@ func TestHTTP_DeployedVersionRefreshUncreated(t *testing.T) {
 				}`),
 			},
 			wants: wants{
-				bodyRegex:  `"message":".*outside configured settings\.data\.file_read_paths`,
+				bodyRegex:  `"message":".*outside the configured settings\.data\.file_read_paths`,
 				statusCode: http.StatusBadRequest,
 			},
 		},
@@ -986,7 +986,7 @@ func TestHTTP_DeployedVersionRefresh(t *testing.T) {
 				}`),
 			},
 			wants: wants{
-				bodyRegex:  `"message":".*outside configured settings\.data\.file_read_paths`,
+				bodyRegex:  `"message":".*outside the configured settings\.data\.file_read_paths`,
 				statusCode: http.StatusBadRequest,
 			},
 		},
@@ -1717,7 +1717,7 @@ func TestHTTP_ServiceEdit__create(t *testing.T) {
 				statusCode: http.StatusBadRequest,
 				bodyRegex: `` +
 					`^{"message":"create .* failed:\\n` +
-					`.*file path is outside configured settings\.data\.file_read_paths.*"}$`,
+					`.*file path is outside the configured settings\.data\.file_read_paths.*"}$`,
 			},
 		},
 		{
@@ -2140,7 +2140,7 @@ func TestHTTP_ServiceEdit__edit(t *testing.T) {
 				statusCode: http.StatusBadRequest,
 				bodyRegex: `` +
 					`^{"message":"edit .* failed:\\n` +
-					`.*file path is outside configured settings\.data\.file_read_paths.*"}$`,
+					`.*file path is outside the configured settings\.data\.file_read_paths.*"}$`,
 			},
 		},
 		{

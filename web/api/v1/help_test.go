@@ -45,7 +45,7 @@ import (
 	"github.com/release-argus/Argus/config"
 	"github.com/release-argus/Argus/config/decode"
 	dbtype "github.com/release-argus/Argus/db/types"
-	"github.com/release-argus/Argus/internal/fileaccess"
+	fileaccesstest "github.com/release-argus/Argus/internal/fileaccess/test"
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/internal/test"
 	logtest "github.com/release-argus/Argus/internal/test/log"
@@ -222,14 +222,7 @@ func testFileReadPaths(t *testing.T) (allowedFile, outsideFile string) {
 		test.WriteFile(t, path, "1.2.3\n")
 	}
 
-	if err := fileaccess.SetAllowedPaths([]string{allowedDir}); err != nil {
-		t.Fatalf("fileaccess.SetAllowedPaths(%q) failed: %v", allowedDir, err)
-	}
-	t.Cleanup(func() {
-		if err := fileaccess.SetAllowedPaths(nil); err != nil {
-			t.Errorf("fileaccess.SetAllowedPaths(nil) failed: %v", err)
-		}
-	})
+	fileaccesstest.SetAllowedPaths(t, allowedDir)
 
 	return allowedFile, outsideFile
 }
