@@ -19,6 +19,7 @@ package util
 import (
 	"errors"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/release-argus/Argus/util/errfmt"
@@ -285,6 +286,39 @@ func TestRegexSize(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Errorf("size mismatch\ngot:  %d\nwant: %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRegexErrorReason(t *testing.T) {
+	_, syntaxErr := regexp.Compile("[" + strings.Repeat("0", 120))
+	if syntaxErr == nil {
+		t.Fatal("regexp.Compile() error mismatch\ngot:  nil\nwant: non-nil")
+	}
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{
+			name: "syntax error gives its reason without the regex",
+			err:  syntaxErr,
+			want: "missing closing ]",
+		},
+		{
+			name: "other error gives its text",
+			err:  errors.New("other"),
+			want: "other",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := RegexErrorReason(tc.err); got != tc.want {
+				t.Errorf("mismatch\ngot:  %q\nwant: %q", got, tc.want)
 			}
 		})
 	}

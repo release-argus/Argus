@@ -49,7 +49,7 @@ func (l *Lookup) CheckValues() error {
 			errs = append(errs, &decode.ErrField{
 				Key:         "regex",
 				Value:       util.TruncateMessage(l.Regex, util.MaxQuotedLength),
-				Description: "RegEx to extract the version from the file",
+				Description: util.RegexErrorReason(err),
 			})
 		} else if size > maxRegexSize {
 			errs = append(errs, &decode.ErrField{

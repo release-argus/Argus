@@ -95,3 +95,13 @@ func RegexSize(regex string) (int, error) {
 	}
 	return len(prog.Inst), nil
 }
+
+// RegexErrorReason returns why a regex is invalid: the reason alone for a [syntax.Error], which
+// would otherwise quote the regex in full, and the error's text for anything else.
+func RegexErrorReason(err error) string {
+	var syntaxErr *syntax.Error
+	if errors.As(err, &syntaxErr) {
+		return syntaxErr.Code.String()
+	}
+	return err.Error()
+}

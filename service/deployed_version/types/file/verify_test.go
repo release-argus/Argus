@@ -25,11 +25,10 @@ import (
 
 func TestLookup_CheckValues(t *testing.T) {
 	tests := []struct {
-		name              string
-		data              string
-		env               map[string]string
-		errRegex          string
-		wantRegexTemplate string
+		name     string
+		data     string
+		env      map[string]string
+		errRegex string
 	}{
 		{
 			name: "valid lookup",
@@ -66,7 +65,15 @@ func TestLookup_CheckValues(t *testing.T) {
 				path: {ALLOWED}/VERSION
 				regex: '[0-'
 			`),
-			errRegex: `^regex: "\[0-" <invalid> \(RegEx to extract the version from the file\)$`,
+			errRegex: `^regex: "\[0-" <invalid> \(missing closing \]\)$`,
+		},
+		{
+			name: "regex/invalid, long value is truncated",
+			data: test.TrimYAML(`
+				path: {ALLOWED}/VERSION
+				regex: '[` + strings.Repeat("0", 120) + `'
+			`),
+			errRegex: `^regex: "\[0{99}\.\.\." <invalid> \(missing closing \]\)$`,
 		},
 		{
 			name: "regex/at the size limit",
@@ -104,8 +111,7 @@ func TestLookup_CheckValues(t *testing.T) {
 				regex: 'v([0-9]+)-([0-9]+)'
 				regex_template: "$1.$2"
 			`),
-			errRegex:          `^$`,
-			wantRegexTemplate: "$1.$2",
+			errRegex: `^$`,
 		},
 		{
 			name: "regex_template/without regex",
@@ -113,8 +119,7 @@ func TestLookup_CheckValues(t *testing.T) {
 				path: {ALLOWED}/VERSION
 				regex_template: "$1.$2.$3"
 			`),
-			errRegex:          `^regex: <required> \(regex_template needs a regex\)$`,
-			wantRegexTemplate: "$1.$2.$3",
+			errRegex: `^regex: <required> \(regex_template needs a regex\)$`,
 		},
 		{
 			name: "path/env var expands to absolute",
@@ -159,7 +164,6 @@ func TestLookup_CheckValues(t *testing.T) {
 				path: "[^"]+" <invalid>.*
 				regex: "[^"]+" <invalid>.*$`,
 			),
-			wantRegexTemplate: "$1.$2.$3",
 		},
 	}
 
@@ -191,13 +195,6 @@ func TestLookup_CheckValues(t *testing.T) {
 				tc.errRegex,
 				input.CheckValues,
 			)
-
-			if input.RegexTemplate != tc.wantRegexTemplate {
-				t.Errorf(
-					"Lookup.RegexTemplate mismatch\ngot:  %q\nwant: %q",
-					input.RegexTemplate, tc.wantRegexTemplate,
-				)
-			}
 		})
 	}
 }

@@ -193,6 +193,16 @@ func TestLookup_CheckValues(t *testing.T) {
 			wantMethod: http.MethodGet,
 		},
 		{
+			name: "regex/invalid, truncated",
+			data: test.TrimYAML(`
+				method: ` + http.MethodGet + `
+				url: "https://example.com"
+				regex: '[` + strings.Repeat("0", 120) + `'
+			`),
+			errRegex:   `^regex: "\[0{99}\.\.\." <invalid> \(missing closing \]\)$`,
+			wantMethod: http.MethodGet,
+		},
+		{
 			name: "regex_template, with no regex",
 			data: test.TrimYAML(`
 				method: ` + http.MethodGet + `
