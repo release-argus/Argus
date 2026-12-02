@@ -26,10 +26,19 @@ import (
 	"github.com/release-argus/Argus/util"
 )
 
-// ParseVersion returns the version from text, extracted with regex and template when regex
-// is set (see [extractVersion]), and checked as a semantic version when the receiver's
-// options require it. Each failure is logged before it is returned.
-func (l *Lookup) ParseVersion(text, regex, template string, logFrom logx.LogFrom) (string, error) {
+// ParseVersion returns the version in text, extracted with regex and template when regex is set
+// and verified as semantic when the options require it, logging any failure. source identifies
+// text in the error when text is blank.
+func (l *Lookup) ParseVersion(
+	text, source, regex, template string,
+	logFrom logx.LogFrom,
+) (string, error) {
+	if strings.TrimSpace(text) == "" {
+		err := fmt.Errorf("no version found in %q", source)
+		logx.Warn(err, logFrom, true)
+		return "", err
+	}
+
 	version := text
 	if regex != "" {
 		var err error
@@ -54,32 +63,24 @@ func (l *Lookup) ParseVersion(text, regex, template string, logFrom logx.LogFrom
 	return version, nil
 }
 
-// extractVersion returns the version from text using regex and template.
-//
-// The first match of regex is formatted with template (see [util.RegexTemplate]).
-// An error is returned if regex doesn't match, or gives a blank version or one over
-// [MaxVersionLength].
+// extractVersion returns the first match of regex in text, formatted with template.
 func extractVersion(text, regex, template string) (string, error) {
-	matches := regexp.MustCompile(regex).FindAllStringSubmatch(text, 1)
-	if len(matches) == 0 {
-		return "", fmt.Errorf(
-			"regex %q didn't return any matches on %q",
-			regex, util.TruncateMessage(text, util.MaxQuotedLength),
-		)
+	match := regexp.MustCompile(regex).FindStringSubmatch(text)
+	quotedRegex := util.TruncateMessage(regex, util.MaxQuotedLength)
+	quotedText := util.TruncateMessage(text, util.MaxQuotedLength)
+	if match == nil {
+		return "", fmt.Errorf("regex %q didn't return any matches on %q", quotedRegex, quotedText)
 	}
 
-	version, err := util.RegexTemplateWithLimit(matches[0], template, MaxVersionLength)
+	version, err := util.RegexTemplateWithLimit(match, template, MaxVersionLength)
 	if err != nil {
 		return "", fmt.Errorf(
 			"regex %q returned a version over the %d-byte limit on %q",
-			regex, MaxVersionLength, util.TruncateMessage(text, util.MaxQuotedLength),
+			quotedRegex, MaxVersionLength, quotedText,
 		)
 	}
 	if strings.TrimSpace(version) == "" {
-		return "", fmt.Errorf(
-			"regex %q returned an empty version on %q",
-			regex, util.TruncateMessage(text, util.MaxQuotedLength),
-		)
+		return "", fmt.Errorf("regex %q returned an empty version on %q", quotedRegex, quotedText)
 	}
 	return version, nil
 }

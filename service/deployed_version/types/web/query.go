@@ -153,14 +153,8 @@ func (l *Lookup) getVersion(body []byte, logFrom logx.LogFrom) (string, error) {
 		version = string(body)
 	}
 
-	if strings.TrimSpace(version) == "" {
-		err := fmt.Errorf(
-			"no version found in %q",
-			util.TruncateMessage(string(body), util.MaxQuotedLength),
-		)
-		logx.Warn(err, logFrom, true)
-		return "", err
-	}
-
-	return l.ParseVersion(version, l.Regex, l.RegexTemplate, logFrom) //nolint:wrapcheck
+	// Only the quoted head is copied, as body may be up to httpx.MaxBodyBytes.
+	head := body[:min(len(body), util.MaxQuotedLength+1)]
+	source := util.TruncateMessage(string(head), util.MaxQuotedLength)
+	return l.ParseVersion(version, source, l.Regex, l.RegexTemplate, logFrom) //nolint:wrapcheck
 }

@@ -140,6 +140,19 @@ func TestLookup_Track(t *testing.T) {
 			}
 			_ = releaseStdout()
 
+			fails := testutil.ToFloat64(metric.DeployedVersionQueryResultTotal.WithLabelValues(
+				serviceID, lookup.GetType(), metric.ActionResultFail,
+			))
+			if tc.missingFile && fails == 0 {
+				t.Error("DeployedVersionQueryResultTotal fail count mismatch\ngot:  0\nwant: NOT 0")
+			}
+			if !tc.missingFile && fails != 0 {
+				t.Errorf(
+					"DeployedVersionQueryResultTotal fail count mismatch\ngot:  %v\nwant: 0",
+					fails,
+				)
+			}
+
 			if got := lookup.Status.DeployedVersion(); got != tc.wantDeployedVersion {
 				t.Errorf(
 					"Status.DeployedVersion() mismatch\ngot:  %q\nwant: %q",
@@ -168,19 +181,34 @@ func TestLookup_Query__envVarPath(t *testing.T) {
 	tests := []struct {
 		name        string
 		file        string
+		content     string
 		wantVersion string
 		errRegex    string
 	}{
 		{
 			name:        "expanded to read the file",
 			file:        "VERSION",
+			content:     "1.2.3\n",
 			wantVersion: "1.2.3",
 			errRegex:    `^$`,
 		},
 		{
-			name:     "error gives the path as configured",
+			name:     "read error gives the path as configured",
 			file:     "missing",
+			content:  "1.2.3\n",
 			errRegex: `^failed to read deployed version from "\$\{ARGUS_TEST_DV_FILE_DIR\}/missing":`,
+		},
+		{
+			name:     "blank file gives the path as configured",
+			file:     "VERSION",
+			content:  " \n",
+			errRegex: `^no version found in "\$\{ARGUS_TEST_DV_FILE_DIR\}/VERSION"$`,
+		},
+		{
+			name:     "over-length version gives the path as configured",
+			file:     "VERSION",
+			content:  strings.Repeat("1", base.MaxVersionLength+1),
+			errRegex: `^version in "\$\{ARGUS_TEST_DV_FILE_DIR\}/VERSION" is over the 1024-byte limit$`,
 		},
 	}
 
@@ -188,7 +216,7 @@ func TestLookup_Query__envVarPath(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Serial: sets env vars.
 
-			lookup := testLookup(t, "1.2.3\n")
+			lookup := testLookup(t, tc.content)
 			test.IsolateEnv(t, map[string]string{
 				"ARGUS_TEST_DV_FILE_DIR": filepath.Dir(lookup.Path),
 			})
@@ -353,15 +381,6 @@ func TestLookup_Query(t *testing.T) {
 			wantAnnounces: 0,
 		},
 		{
-			name:             "regex/empty version without semantic versioning",
-			content:          `productversion=""` + "\n",
-			overrides:        `regex: 'productversion="([^"]*)"'`,
-			optionsOverrides: `semantic_versioning: false`,
-			wantVersion:      `^$`,
-			errRegex:         `^regex .* returned an empty version on .*$`,
-			wantAnnounces:    0,
-		},
-		{
 			name:        "file/missing",
 			overrides:   "path: " + filepath.Join(allowedDir, "missing", "VERSION"),
 			wantVersion: `^$`,
@@ -386,8 +405,9 @@ func TestLookup_Query(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
+			// Serial: captures stdout.
 
+			releaseStdout := test.CaptureLog(t, logx.Default())
 			lookup := testLookup(t, tc.content)
 			if err := lookup.ApplyOverrides("yaml", []byte(tc.overrides)); err != nil {
 				t.Fatalf("Lookup.ApplyOverrides() failed: %v", err)
@@ -403,10 +423,14 @@ func TestLookup_Query(t *testing.T) {
 			oneMinuteAgo := time.Now().Add(-1 * time.Minute).Format(time.RFC3339)
 			lookup.Status.SetDeployedVersion(tc.previousDeployedVersion, oneMinuteAgo, false)
 
-			err := lookup.Query(true, logx.LogFrom{})
+			err := lookup.Query(false, logx.LogFrom{})
+			stdout := releaseStdout()
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {
 				t.Fatalf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+			}
+			if err != nil && !strings.Contains(stdout, e) {
+				t.Errorf("stdout mismatch\ngot:  %q\nwant: %q", stdout, e)
 			}
 
 			if got := lookup.Status.DeployedVersion(); !util.RegexCheck(tc.wantVersion, got) {
@@ -420,6 +444,12 @@ func TestLookup_Query(t *testing.T) {
 				t.Errorf(
 					"Status.AnnounceChannel message count mismatch\ngot:  %d\nwant: %d",
 					got, tc.wantAnnounces,
+				)
+			}
+			if got, want := len(lookup.Status.DatabaseChannel), 0; got != want {
+				t.Errorf(
+					"Status.DatabaseChannel message count mismatch\ngot:  %d\nwant: %d",
+					got, want,
 				)
 			}
 		})

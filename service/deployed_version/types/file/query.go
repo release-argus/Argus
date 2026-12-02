@@ -62,13 +62,7 @@ func (l *Lookup) query(writeToDB bool, logFrom logx.LogFrom) error {
 			return err
 		}
 	}
-	if version == "" {
-		err = fmt.Errorf("no version found in %q", l.Path)
-		logx.Warn(err, logFrom, true)
-		return err
-	}
-
-	version, err = l.ParseVersion(version, l.Regex, l.RegexTemplate, logFrom)
+	version, err = l.ParseVersion(version, l.Path, l.Regex, l.RegexTemplate, logFrom)
 	if err != nil {
 		return err //nolint:wrapcheck
 	}

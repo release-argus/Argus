@@ -21,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/release-argus/Argus/internal/logx"
+	"github.com/release-argus/Argus/internal/test"
 	opt "github.com/release-argus/Argus/service/option"
 	"github.com/release-argus/Argus/util"
 	"github.com/release-argus/Argus/util/errfmt"
@@ -64,6 +65,12 @@ func TestExtractVersion(t *testing.T) {
 			errRegex: `^regex "v\(\[0-9\]\+\)" didn't return any matches on "nothing here"$`,
 		},
 		{
+			name:     "long regex is truncated",
+			text:     "nothing here",
+			regex:    "x" + strings.Repeat("a", util.MaxQuotedLength),
+			errRegex: `^regex "xa{99}\.\.\." didn't return any matches on "nothing here"$`,
+		},
+		{
 			name:     "empty result",
 			text:     "version=",
 			regex:    `version=(.*)`,
@@ -83,10 +90,17 @@ func TestExtractVersion(t *testing.T) {
 			errRegex: `^regex .* returned an empty version on "v1"$`,
 		},
 		{
+			name:     "match at the limit",
+			text:     strings.Repeat("1", MaxVersionLength),
+			regex:    `(?s).+`,
+			want:     strings.Repeat("1", MaxVersionLength),
+			errRegex: `^$`,
+		},
+		{
 			name:     "match over the limit",
 			text:     strings.Repeat("1", MaxVersionLength+1),
 			regex:    `(?s).+`,
-			errRegex: `^regex .* returned a version over the 1024-byte limit on .*$`,
+			errRegex: `^regex "\(\?s\)\.\+" returned a version over the 1024-byte limit on "1{100}\.\.\."$`,
 		},
 		{
 			name:     "template over the limit",
@@ -122,6 +136,11 @@ func TestLookup_ParseVersion(t *testing.T) {
 		want               string
 		errRegex           string
 	}{
+		{
+			name:     "blank text",
+			text:     " \n",
+			errRegex: `^no version found in "src"$`,
+		},
 		{
 			name:     "no regex returns the text",
 			text:     "1.2.3",
@@ -178,16 +197,21 @@ func TestLookup_ParseVersion(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
+			// Serial: captures stdout.
 
+			releaseStdout := test.CaptureLog(t, logx.Default())
 			options := &opt.Options{Base: opt.Base{SemanticVersioning: &tc.semanticVersioning}}
 			options.SetDefaults(&opt.Defaults{}, &opt.Defaults{})
 			l := &Lookup{Options: options}
 
-			got, err := l.ParseVersion(tc.text, tc.regex, tc.template, logx.LogFrom{})
+			got, err := l.ParseVersion(tc.text, "src", tc.regex, tc.template, logx.LogFrom{})
+			stdout := releaseStdout()
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {
 				t.Fatalf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+			}
+			if err != nil && !strings.Contains(stdout, e) {
+				t.Errorf("stdout mismatch\ngot:  %q\nwant: %q", stdout, e)
 			}
 			if got != tc.want {
 				t.Errorf("version mismatch\ngot:  %q\nwant: %q", got, tc.want)
