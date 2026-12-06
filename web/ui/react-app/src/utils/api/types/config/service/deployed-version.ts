@@ -20,10 +20,10 @@ export const deployedVersionLookupTypeOptions = Object.values(
 export const hasDeployedVersionSource = (
 	dv:
 		| {
-				type?: string | null;
-				path?: string | null;
-				url?: string | null;
-				version?: string | null;
+				type?: string;
+				path?: string;
+				url?: string;
+				version?: string;
 		  }
 		| null
 		| undefined,

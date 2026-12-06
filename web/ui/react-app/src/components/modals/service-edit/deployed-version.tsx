@@ -1,3 +1,4 @@
+import type { FC } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { FieldSelect } from '@/components/generic/field';
 import DeployedVersionFile from '@/components/modals/service-edit/deployed-version-file';
@@ -16,6 +17,12 @@ import {
 	deployedVersionLookupTypeOptions,
 } from '@/utils/api/types/config/service/deployed-version';
 
+const RENDER_TYPE_COMPONENTS: Record<DeployedVersionLookupType, FC> = {
+	file: DeployedVersionFile,
+	manual: DeployedVersionManual,
+	url: DeployedVersionURL,
+};
+
 /**
  * The `deployed_version` form fields.
  */
@@ -30,6 +37,8 @@ const EditServiceDeployedVersion = () => {
 			name: `${name}.type`,
 		}) as DeployedVersionLookupType | '') ||
 		(defaultType as DeployedVersionLookupType);
+	const TypeComponent =
+		RENDER_TYPE_COMPONENTS[selectedType] ?? DeployedVersionURL;
 	const { data: serviceData } = useServiceSummary(serviceID);
 
 	// URL type: fill the row with type+method.
@@ -60,13 +69,7 @@ const EditServiceDeployedVersion = () => {
 					}}
 					options={deployedVersionLookupTypeOptions}
 				/>
-				{selectedType === DEPLOYED_VERSION_LOOKUP_TYPE.FILE.value ? (
-					<DeployedVersionFile />
-				) : selectedType === DEPLOYED_VERSION_LOOKUP_TYPE.MANUAL.value ? (
-					<DeployedVersionManual />
-				) : (
-					<DeployedVersionURL />
-				)}
+				<TypeComponent />
 			</AccordionContent>
 		</AccordionItem>
 	);

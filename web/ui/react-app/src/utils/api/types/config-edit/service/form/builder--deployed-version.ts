@@ -2,7 +2,6 @@ import { type RefinementCtx, z } from 'zod';
 import {
 	DEPLOYED_VERSION_LOOKUP_TYPE,
 	type DeployedVersionLookup,
-	type DeployedVersionLookupType,
 	type DeployedVersionLookupURL,
 } from '@/utils/api/types/config/service/deployed-version';
 import {
@@ -33,7 +32,7 @@ import {
  * @param ctx - Zod refinement context for reporting validation issues.
  */
 const requireRegexForTemplate = (
-	arg: { regex?: string | null; template_toggle?: boolean | null },
+	arg: { regex?: string; template_toggle?: boolean },
 	ctx: RefinementCtx,
 ) => {
 	if (arg.template_toggle && !arg.regex) {
@@ -156,7 +155,7 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 		fallback: {
 			headers: headersSchemaDataDefaults,
 			method: null,
-			type: DEPLOYED_VERSION_LOOKUP_TYPE.URL.value as DeployedVersionLookupType,
+			type: DEPLOYED_VERSION_LOOKUP_TYPE.URL.value,
 		},
 		path: `${path} (defaults)`,
 		schema: deployedVersionLookupSchemaDefault,

@@ -51,7 +51,7 @@ import (
 	"github.com/release-argus/Argus/webhook"
 )
 
-// dialNoLinger dials with SetLinger(0) so closed connections skip TCP TIME_WAIT                                       │
+// dialNoLinger dials with SetLinger(0) so closed connections skip TCP TIME_WAIT
 // and don't exhaust ports.
 func dialNoLinger(ctx context.Context, network, addr string) (net.Conn, error) {
 	conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)

@@ -112,6 +112,7 @@ const FieldText: FC<FieldTextProps> = ({
 								{...fieldRest}
 								aria-invalid={fieldState.invalid}
 								aria-label={`Value field for ${label ?? name}`}
+								aria-required={!!required}
 								id={name}
 								onBlur={handleBlur}
 								placeholder={defaultVal ?? placeholder}
