@@ -22,19 +22,17 @@ import (
 	"path/filepath"
 	"testing"
 
-	dbtype "github.com/release-argus/Argus/db/types"
 	"github.com/release-argus/Argus/internal/fileaccess"
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/internal/test"
 	logtest "github.com/release-argus/Argus/internal/test/log"
-	"github.com/release-argus/Argus/service/dashboard"
 	"github.com/release-argus/Argus/service/deployed_version/types/base"
 	opt "github.com/release-argus/Argus/service/option"
 	opttest "github.com/release-argus/Argus/service/option/test"
-	"github.com/release-argus/Argus/service/status"
+	statustest "github.com/release-argus/Argus/service/status/test"
 )
 
-// allowedDir is the package's only file_read_paths entry, shared so tests can run in parallel.
+// allowedDir is the package's only file_read_paths entry.
 var allowedDir string
 
 func TestMain(m *testing.M) {
@@ -71,27 +69,8 @@ func testLookup(t *testing.T, content string) *Lookup {
 	if err != nil {
 		t.Fatalf("opt.Decode() failed: %v", err)
 	}
-	announceChannel := make(chan []byte, 24)
-	saveChannel := make(chan bool, 5)
-	databaseChannel := make(chan dbtype.Message, 5)
-	svcDashboard := &dashboard.Options{
-		WebURL: "https://example.com",
-	}
-	svcStatus := status.New(
-		announceChannel, databaseChannel, saveChannel,
-		"",
-		"", "",
-		"", "",
-		"",
-		svcDashboard,
-	)
-	svcStatus.Init(
-		0, 0, 0,
-		status.ServiceInfo{
-			ID: "file-testLookup",
-		},
-		svcDashboard,
-	)
+	svcStatus, _ := statustest.New("yaml", nil)
+	svcStatus.ServiceInfo.ID = "file-testLookup"
 
 	dir, err := os.MkdirTemp(allowedDir, "")
 	if err != nil {
@@ -113,7 +92,7 @@ func testLookup(t *testing.T, content string) *Lookup {
 	return lookup
 }
 
-// plainDefaultsConfig returns plain defaults and hardDefaults for testing.
+// plainDefaultsConfig returns plain defaults and hardDefaults.
 func plainDefaultsConfig() base.DefaultsConfig {
 	hardDefaults := &base.Defaults{Options: &opt.Defaults{}}
 	hardDefaults.Default()

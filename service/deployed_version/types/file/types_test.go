@@ -106,7 +106,8 @@ func TestLookup_Unmarshal(t *testing.T) {
 			data:   `path: ["/VERSION"]`,
 			errRegex: test.TrimYAML(`
 				^[^\s]+ .*unmarshal.*
-				\>  \d | .+$`,
+				[^\s]+.* path:.*
+				\s+\^$`,
 			),
 		},
 	}
@@ -241,14 +242,9 @@ func TestLookup_String(t *testing.T) {
 		want   string
 	}{
 		{
-			name: "empty",
-			lookup: test.Must(t, func() (*Lookup, error) {
-				l := Lookup{}
-				l.Status = &status.Status{}
-				l.Status.ServiceInfo.ID = "empty"
-				return &l, nil
-			}),
-			want: "{}\n",
+			name:   "empty",
+			lookup: &Lookup{},
+			want:   "{}\n",
 		},
 		{
 			name: "filled",
@@ -260,10 +256,7 @@ func TestLookup_String(t *testing.T) {
 				if err != nil {
 					return nil, err
 				}
-				svcStatus, err := statustest.New("yaml", nil)
-				if err != nil {
-					return nil, err
-				}
+				svcStatus, _ := statustest.New("yaml", nil)
 				return Decode("yaml", []byte(test.TrimYAML(`
 						type: file
 						path: /VERSION

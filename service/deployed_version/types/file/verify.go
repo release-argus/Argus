@@ -30,13 +30,13 @@ const maxRegexSize = 128
 // CheckValues validates the fields of the receiver.
 func (l *Lookup) CheckValues() error {
 	var errs []error
-	path := l.path()
-	if path == "" {
+	expandedPath := l.path()
+	if expandedPath == "" {
 		errs = append(errs, &decode.ErrField{
 			Key:         "path",
 			Description: "absolute path to a file allowed by settings.data.file_read_paths",
 		})
-	} else if err := fileaccess.CheckPath(path); err != nil {
+	} else if err := fileaccess.CheckPath(expandedPath); err != nil {
 		errs = append(errs, &decode.ErrField{
 			Key:         "path",
 			Value:       l.Path,

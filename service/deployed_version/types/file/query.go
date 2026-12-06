@@ -29,7 +29,7 @@ func (l *Lookup) Track() {
 	base.Track(l)
 }
 
-// Query reads the file and updates the deployed version.
+// Query reads the file, updates the deployed version and sets Prometheus metrics if requested.
 func (l *Lookup) Query(metrics bool, logFrom logx.LogFrom) error {
 	err := l.query(metrics, logFrom)
 
@@ -42,8 +42,8 @@ func (l *Lookup) Query(metrics bool, logFrom logx.LogFrom) error {
 
 // query reads the file and updates DeployedVersion if changed.
 func (l *Lookup) query(writeToDB bool, logFrom logx.LogFrom) error {
-	path := l.path()
-	content, err := fileaccess.Read(path)
+	expandedPath := l.path()
+	content, err := fileaccess.Read(expandedPath)
 	if err != nil {
 		err = fmt.Errorf("failed to read deployed version from %q: %w", l.Path, err)
 		logx.Error(err, logFrom, true)

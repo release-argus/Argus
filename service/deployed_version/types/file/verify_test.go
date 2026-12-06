@@ -21,6 +21,8 @@ import (
 	"testing"
 
 	"github.com/release-argus/Argus/internal/test"
+	opttest "github.com/release-argus/Argus/service/option/test"
+	"github.com/release-argus/Argus/service/status"
 )
 
 func TestLookup_CheckValues(t *testing.T) {
@@ -161,7 +163,7 @@ func TestLookup_CheckValues(t *testing.T) {
 				regex_template: $1.$2.$3
 			`),
 			errRegex: test.TrimYAML(`
-				path: "[^"]+" <invalid>.*
+				^path: "[^"]+" <invalid>.*
 				regex: "[^"]+" <invalid>.*$`,
 			),
 		},
@@ -179,11 +181,10 @@ func TestLookup_CheckValues(t *testing.T) {
 			test.IsolateEnv(t, env)
 			data := strings.ReplaceAll(tc.data, "{ALLOWED}", allowedDir)
 
-			lookup := testLookup(t, "")
 			input, err := Decode(
 				"yaml", []byte(data),
-				lookup.Options,
-				lookup.Status,
+				opttest.PlainOptions(opttest.PlainDefaultsConfig()),
+				&status.Status{},
 				plainDefaultsConfig(),
 			)
 			if err != nil {

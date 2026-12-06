@@ -176,9 +176,18 @@ func TestLookup_ApplyOverrides(t *testing.T) {
 			args: Args{
 				format: "json",
 				data:   "",
-				target: &Lookup{},
+				target: &Lookup{
+					Path:          "/VERSION",
+					Regex:         "re",
+					RegexTemplate: "$1",
+				},
 			},
 			errRegex: `^$`,
+			want: test.TrimYAML(`
+				path: /VERSION
+				regex: re
+				regex_template: $1
+			`),
 		},
 		{
 			name: "invalid payload causes decode error",
@@ -258,9 +267,6 @@ func TestLookup_ApplyOverrides(t *testing.T) {
 			options := opttest.PlainOptions(optCfg)
 			svcStatus := &status.Status{}
 			tc.args.target.Init(options, svcStatus, dvCfg)
-			if tc.want == "" {
-				tc.want = decode.ToYAMLString(tc.args.target, "")
-			}
 
 			lookup, err, testErr := test.AssertApplyOverrides(
 				t,
