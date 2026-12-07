@@ -24,7 +24,7 @@ import (
 )
 
 // SetAllowedPaths sets the process-wide allowed paths, and clears them after the test.
-func SetAllowedPaths(t *testing.T, paths ...string) {
+func SetAllowedPaths(t testing.TB, paths ...string) {
 	t.Helper()
 
 	if err := fileaccess.SetAllowedPaths(paths); err != nil {

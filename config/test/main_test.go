@@ -20,6 +20,8 @@ import (
 	"testing"
 
 	"github.com/release-argus/Argus/config"
+	"github.com/release-argus/Argus/internal/test"
+	"github.com/release-argus/Argus/util"
 )
 
 func TestBareConfig(t *testing.T) {
@@ -125,5 +127,40 @@ func TestBareConfig(t *testing.T) {
 			"after BareConfig: Settings.FromFlags.Web.BasicAuth mismatch\n" +
 				"got:  non-nil\nwant: nil",
 		)
+	}
+}
+
+func TestBareConfig__panics(t *testing.T) {
+	tests := []struct {
+		name       string
+		env        map[string]string
+		panicRegex string
+	}{
+		{
+			name:       "invalid env var/defaults",
+			env:        map[string]string{"ARGUS_SERVICE_OPTIONS_SEMANTIC_VERSIONING": "foo"},
+			panicRegex: `^Defaults\.Default\(\) failed: ARGUS_SERVICE_OPTIONS_SEMANTIC_VERSIONING: "foo" <invalid>`,
+		},
+		{
+			name:       "invalid env var/settings",
+			env:        map[string]string{"ARGUS_LOG_TIMESTAMPS": "abc"},
+			panicRegex: `^Settings\.Default\(\) failed: ARGUS_LOG_TIMESTAMPS: "abc" <invalid>`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: sets env vars.
+
+			test.IsolateEnv(t, tc.env)
+
+			defer func() {
+				msg, _ := recover().(string)
+				if !util.RegexCheck(tc.panicRegex, msg) {
+					t.Errorf("panic mismatch\ngot:  %q\nwant: %q", msg, tc.panicRegex)
+				}
+			}()
+			BareConfig(false)
+		})
 	}
 }

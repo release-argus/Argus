@@ -17,11 +17,29 @@
 package test
 
 import (
+	"fmt"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/release-argus/Argus/internal/fileaccess"
+	"github.com/release-argus/Argus/util"
 )
+
+// fatalTB records Fatalf calls, then stops the caller as testing.T does.
+type fatalTB struct {
+	testing.TB
+	fatals []string
+}
+
+func (f *fatalTB) Helper() {}
+
+func (f *fatalTB) Cleanup(func()) {}
+
+func (f *fatalTB) Fatalf(format string, args ...any) {
+	f.fatals = append(f.fatals, fmt.Sprintf(format, args...))
+	runtime.Goexit()
+}
 
 func TestSetAllowedPaths(t *testing.T) {
 	// Serial: sets the process-wide allowed paths.
@@ -39,5 +57,22 @@ func TestSetAllowedPaths(t *testing.T) {
 	// The subtest's cleanup has run by now.
 	if err := fileaccess.CheckPath(file); err == nil {
 		t.Error("after cleanup: fileaccess.CheckPath() mismatch\ngot:  nil\nwant: non-nil")
+	}
+}
+
+func TestSetAllowedPaths__invalidPaths(t *testing.T) {
+	t.Parallel()
+
+	tb := &fatalTB{}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		SetAllowedPaths(tb, "relative")
+	}()
+	<-done
+
+	want := `^fileaccess\.SetAllowedPaths\(\["relative"\]\) failed: path 0: path must be absolute$`
+	if len(tb.fatals) != 1 || !util.RegexCheck(want, tb.fatals[0]) {
+		t.Errorf("Fatalf calls mismatch\ngot:  %q\nwant: %q", tb.fatals, want)
 	}
 }
