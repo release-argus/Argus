@@ -17,6 +17,8 @@
 package test
 
 import (
+	"fmt"
+
 	"github.com/release-argus/Argus/config"
 )
 
@@ -58,8 +60,12 @@ func BareConfig(nilFlags bool) (cfg *config.Config) {
 		NilFlags(cfg)
 	}
 
-	cfg.HardDefaults.Default()
-	cfg.Settings.Default()
+	if err := cfg.HardDefaults.Default(); err != nil {
+		panic(fmt.Sprintf("Defaults.Default() failed: %v", err))
+	}
+	if err := cfg.Settings.Default(); err != nil {
+		panic(fmt.Sprintf("Settings.Default() failed: %v", err))
+	}
 
 	announceChannel := make(chan []byte, 16)
 	cfg.HardDefaults.Service.Status.AnnounceChannel = announceChannel

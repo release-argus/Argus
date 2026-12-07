@@ -1,3 +1,7 @@
+settings:
+  data:
+    file_read_paths:
+      - ${PLAYWRIGHT_FILES_DIR}
 defaults:
   service:
     latest_version:

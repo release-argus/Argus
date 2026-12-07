@@ -19,9 +19,11 @@ package base
 
 import (
 	"testing"
+	"time"
 
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/service/dashboard"
+	opt "github.com/release-argus/Argus/service/option"
 	opttest "github.com/release-argus/Argus/service/option/test"
 	"github.com/release-argus/Argus/service/status"
 )
@@ -143,5 +145,72 @@ func TestLookup_HandleNewVersion(t *testing.T) {
 				)
 			}
 		})
+	}
+}
+
+// queryCounter is a lookup that counts its queries, and has its service deleted after deleteAfter.
+type queryCounter struct {
+	lookupImpl
+	queries, deleteAfter int
+}
+
+func (l *queryCounter) Query(bool, logx.LogFrom) error {
+	l.queries++
+	if l.queries == l.deleteAfter {
+		l.Status.SetDeleting()
+	}
+	return nil
+}
+
+// trackWithin runs Track(l), failing if it doesn't return within 10s.
+func trackWithin(t *testing.T, l Interface) {
+	t.Helper()
+
+	done := make(chan struct{})
+	go func() {
+		Track(l)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Track() didn't return within 10s")
+	}
+}
+
+func TestTrack(t *testing.T) {
+	interval := 10 * time.Millisecond
+	options, err := opt.Decode(
+		"yaml", []byte("interval: "+interval.String()),
+		opttest.PlainDefaultsConfig(),
+	)
+	if err != nil {
+		t.Fatalf("opt.Decode() failed: %v", err)
+	}
+	lookup := &queryCounter{
+		lookupImpl:  lookupImpl{Lookup: Lookup{Options: options, Status: &status.Status{}}},
+		deleteAfter: 3,
+	}
+
+	start := time.Now()
+	trackWithin(t, lookup)
+	elapsed := time.Since(start)
+
+	if got, want := lookup.queries, 3; got != want {
+		t.Errorf("queryCounter.queries mismatch\ngot:  %d\nwant: %d", got, want)
+	}
+	if want := 3 * interval; elapsed < want {
+		t.Errorf("elapsed time mismatch\ngot:  %s\nwant: >= %s", elapsed, want)
+	}
+}
+
+func TestTrack__deleting(t *testing.T) {
+	lookup := &queryCounter{lookupImpl: lookupImpl{Lookup: Lookup{Status: &status.Status{}}}}
+	lookup.Status.SetDeleting()
+
+	trackWithin(t, lookup)
+
+	if got, want := lookup.queries, 0; got != want {
+		t.Errorf("queryCounter.queries mismatch\ngot:  %d\nwant: %d", got, want)
 	}
 }

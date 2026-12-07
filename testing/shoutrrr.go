@@ -84,7 +84,8 @@ func findShoutrrr(
 	if notify == nil {
 		if cfg.Notify != nil && cfg.Notify[name] != nil {
 			hardDefaults := config.Defaults{}
-			hardDefaults.Default()
+			// Config.Load has already rejected invalid ARGUS_* environment variables.
+			_ = hardDefaults.Default()
 			emptyShoutrrrs := shoutrrr.Defaults{}
 			emptyShoutrrrs.InitMaps()
 			main := cfg.Notify[name]

@@ -17,9 +17,14 @@
 package config
 
 import (
+	"fmt"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/release-argus/Argus/internal/fileaccess"
+	fileaccesstest "github.com/release-argus/Argus/internal/fileaccess/test"
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/internal/test"
 	"github.com/release-argus/Argus/notify/shoutrrr"
@@ -43,7 +48,9 @@ func testVerify(t *testing.T) *Config {
 
 	defaults, hardDefaults := plainDefaults()
 	cfg.Defaults = *defaults
-	cfg.Defaults.Default()
+	if err := cfg.Defaults.Default(); err != nil {
+		t.Fatalf("Defaults.Default() failed: %v", err)
+	}
 	cfg.HardDefaults = *hardDefaults
 
 	cfg.Notify = shoutrrr.ShoutrrrsDefaults{
@@ -91,6 +98,33 @@ func TestConfig_CheckValues(t *testing.T) {
 	svcCfg := svctest.PlainDefaultsConfig()
 	notifyCfg := shoutrrrtest.PlainConfig()
 	whCfg := whtest.PlainConfig()
+	fileReadPaths := []string{
+		filepath.Join(t.TempDir(), "path1"),
+		filepath.Join(t.TempDir(), "path2"),
+		filepath.Join(t.TempDir(), "longer", "path3"),
+	}
+	allowedDir := t.TempDir()
+	test.WriteFile(t, filepath.Join(allowedDir, "VERSION"), "1.2.3")
+	// fileLookupConfig gives a Config with a file deployed_version at path, allowing allowedDir.
+	fileLookupConfig := func(path string) *Config {
+		cfg := testVerify(t)
+		cfg.Settings.Data.FileReadPaths = []string{allowedDir}
+		cfg.Service["fileService"] = test.Must(t, func() (*service.Service, error) {
+			return service.DecodeService(
+				"yaml", []byte(test.TrimYAML(`
+					latest_version:
+						type: github
+						url: `+test.ArgusGitHubRepo+`
+					deployed_version:
+						type: file
+						path: `+path+`
+				`)),
+				"fileService",
+				svcCfg, notifyCfg, whCfg,
+			)
+		})
+		return cfg
+	}
 
 	tests := []struct {
 		name     string
@@ -119,6 +153,61 @@ func TestConfig_CheckValues(t *testing.T) {
 				^settings:
 					web:
 						cert_file: .*does_not_exist.pem.* no such file.*`,
+			),
+		},
+		{
+			name: "invalid file_read_paths",
+			cfg: &Config{
+				Settings: Settings{
+					Data: DataSettings{
+						FileReadPaths: fileReadPaths,
+					},
+				},
+			},
+			errRegex: fmt.Sprintf(
+				"^settings:\n  data:\n"+
+					"    file_read_paths:\n"+
+					"      %s <invalid> \\(failed to resolve path: .*\\)\n"+
+					"      %s <invalid> \\(failed to resolve path: .*\\)\n"+
+					"      %s <invalid> \\(failed to resolve path: .*\\)\n$",
+				regexp.QuoteMeta(fmt.Sprintf("%q", fileReadPaths[0])),
+				regexp.QuoteMeta(fmt.Sprintf("%q", fileReadPaths[1])),
+				regexp.QuoteMeta(fmt.Sprintf("%q", fileReadPaths[2])),
+			),
+		},
+		{
+			name:     "file deployed_version within file_read_paths",
+			cfg:      fileLookupConfig(filepath.Join(allowedDir, "VERSION")),
+			ok:       true,
+			errRegex: `^$`,
+		},
+		{
+			name: "file deployed_version outside file_read_paths",
+			cfg:  fileLookupConfig(filepath.Join(t.TempDir(), "VERSION")),
+			errRegex: test.TrimYAML(`
+				^service:
+					fileService:
+						deployed_version:
+							path: .* \(file path is outside the configured settings\.data\.file_read_paths\)\s*$`,
+			),
+		},
+		{
+			name: "invalid data and web settings",
+			cfg: &Config{
+				Settings: Settings{
+					Data: DataSettings{FileReadPaths: fileReadPaths},
+					Web:  WebSettings{CertFile: "does_not_exist.pem"},
+				},
+			},
+			errRegex: test.TrimYAML(`
+				^settings:
+					data:
+						file_read_paths:
+							".*/path1" .*
+							".*/path2" .*
+							".*/path3" .*
+					web:
+						cert_file: .*`,
 			),
 		},
 		{
@@ -371,8 +460,9 @@ func TestConfig_CheckValues(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// Serial: captures stdout.
+			// Serial: captures stdout and sets the process-wide allowed paths.
 
+			fileaccesstest.SetAllowedPaths(t)
 			releaseLog := test.CaptureLog(t, logx.Default())
 			releaseStdout := test.CaptureStdout(t)
 
@@ -408,6 +498,90 @@ func TestConfig_CheckValues(t *testing.T) {
 			saveQueued := len(tc.cfg.SaveChannel) > 0
 			if saveQueued != tc.wantSave {
 				t.Errorf("save queue mismatch\ngot:  %t\nwant: %t", saveQueued, tc.wantSave)
+			}
+		})
+	}
+}
+
+func TestConfig_CheckValues__appliesFileReadPaths(t *testing.T) {
+	allowedDir := t.TempDir()
+
+	tests := []struct {
+		name        string
+		settings    Settings
+		ok          bool
+		wantAllowed bool
+	}{
+		{
+			name: "from the config",
+			settings: Settings{
+				SettingsBase: SettingsBase{
+					Data: DataSettings{
+						FileReadPaths: []string{allowedDir},
+					},
+				},
+			},
+			ok:          true,
+			wantAllowed: true,
+		},
+		{
+			name: "from the hard defaults (env vars)",
+			settings: Settings{
+				HardDefaults: SettingsBase{
+					Data: DataSettings{
+						FileReadPaths: []string{allowedDir},
+					},
+				},
+			},
+			ok:          true,
+			wantAllowed: true,
+		},
+		{
+			name: "invalid hard defaults",
+			settings: Settings{HardDefaults: SettingsBase{
+				// MapEnvToStruct (not called here) reports these, so they are neither reported
+				// again nor applied.
+				Data: DataSettings{
+					FileReadPaths: []string{allowedDir, filepath.Join(allowedDir, "missing")},
+				}}},
+			ok: true,
+		},
+		{
+			name: "another setting invalid",
+			settings: Settings{
+				SettingsBase: SettingsBase{
+					Data: DataSettings{
+						FileReadPaths: []string{allowedDir},
+					},
+					Web: WebSettings{
+						CertFile: "does_not_exist.pem",
+					},
+				},
+			},
+			ok:          false,
+			wantAllowed: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: captures stdout and sets the process-wide allowed paths.
+
+			fileaccesstest.SetAllowedPaths(t)
+			cfg := Config{Settings: tc.settings}
+			releaseLog := test.CaptureLog(t, logx.Default())
+			releaseStdout := test.CaptureStdout(t)
+
+			test.AssertCallLog(t, tc.ok, cfg.CheckValues, logx.ExitCodeChannel(), nil, "")
+			releaseStdout()
+			releaseLog()
+
+			err := fileaccess.CheckPath(filepath.Join(allowedDir, "VERSION"))
+			if gotAllowed := err == nil; gotAllowed != tc.wantAllowed {
+				t.Errorf(
+					"fileaccess.CheckPath() mismatch\ngot:  %t (%v)\nwant: %t",
+					gotAllowed, err, tc.wantAllowed,
+				)
 			}
 		})
 	}

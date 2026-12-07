@@ -130,7 +130,6 @@ func (l *Lookup) getVersion(body string, logFrom logx.LogFrom) (string, error) {
 		// Sorting won't catch non-semver if there's only one version.
 		if len(filteredVersions) == 1 {
 			if _, err := l.Options.VerifySemanticVersioning(filteredVersions[0], logFrom); err != nil {
-				logx.Warn(err, logFrom, true)
 				return "", err //nolint:wrapcheck
 			}
 		} else {

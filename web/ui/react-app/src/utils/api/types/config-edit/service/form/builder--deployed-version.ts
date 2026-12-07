@@ -1,11 +1,11 @@
-import { z } from 'zod';
+import { type RefinementCtx, z } from 'zod';
 import {
 	DEPLOYED_VERSION_LOOKUP_TYPE,
 	type DeployedVersionLookup,
-	type DeployedVersionLookupType,
 	type DeployedVersionLookupURL,
 } from '@/utils/api/types/config/service/deployed-version';
 import {
+	deployedVersionFileSchema,
 	type deployedVersionLookupSchema,
 	deployedVersionLookupSchemaDefault,
 	deployedVersionManualSchema,
@@ -17,11 +17,32 @@ import { safeParse } from '@/utils/api/types/config-edit/shared/safeparse';
 import type { BuilderResponse } from '@/utils/api/types/config-edit/shared/types';
 import { applyDefaultsRecursive } from '@/utils/api/types/config-edit/util';
 import {
+	absoluteFilePathValidator,
 	CUSTOM_ISSUE_CODE,
 	REQUIRED_MESSAGE,
+	regexStringWithFallback,
 	stringWithFallback,
 	urlPrefixValidator,
 } from '@/utils/api/types/config-edit/validators';
+
+/**
+ * Requires `regex` when `template_toggle` is `true`.
+ *
+ * @param arg - The lookup being validated.
+ * @param ctx - Zod refinement context for reporting validation issues.
+ */
+const requireRegexForTemplate = (
+	arg: { regex?: string; template_toggle?: boolean },
+	ctx: RefinementCtx,
+) => {
+	if (arg.template_toggle && !arg.regex) {
+		ctx.addIssue({
+			code: CUSTOM_ISSUE_CODE,
+			message: REQUIRED_MESSAGE,
+			path: ['regex'],
+		});
+	}
+};
 
 /**
  * Builds a schema for deployed version lookup.
@@ -47,6 +68,14 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 		? combinedDefaults.type
 		: undefined;
 
+	// File schema.
+	const dvFileSchema = deployedVersionFileSchema
+		.extend({
+			path: stringWithFallback(absoluteFilePathValidator, false),
+			regex: regexStringWithFallback(false),
+		})
+		.superRefine(requireRegexForTemplate);
+
 	// Manual schema.
 	const dvManualSchema = deployedVersionManualSchema;
 
@@ -62,33 +91,35 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 	const dvURLSchema = deployedVersionURLSchema
 		.extend({
 			headers: headersSchema,
+			regex: regexStringWithFallback(false),
 			url: stringWithFallback(
 				urlPrefixValidator,
 				false,
 				'url' in combinedDefaults ? combinedDefaults.url : undefined,
 			),
 		})
-		.superRefine((arg, ctx) => {
-			// `regex` required if `template_toggle` is `true`.
-			if (arg.template_toggle && !arg.regex) {
-				ctx.addIssue({
-					code: CUSTOM_ISSUE_CODE,
-					message: REQUIRED_MESSAGE,
-					path: ['regex'],
-				});
-			}
-		});
+		.superRefine(requireRegexForTemplate);
 
+	// template_toggle starts true if `regex_template` not empty.
+	const withTemplateToggle = <
+		T extends { regex_template: string; template_toggle: boolean },
+	>(
+		data: T,
+	) => ({
+		...data,
+		template_toggle: data.template_toggle || !!data.regex_template,
+	});
 	// Deployed version schema.
 	const schemaRaw = z.discriminatedUnion('type', [
+		deployedVersionFileSchema.transform(withTemplateToggle),
 		deployedVersionManualSchema,
-		deployedVersionURLSchema.transform((data) => ({
-			...data,
-			// template_toggle starts true if `regex_template` not empty.
-			template_toggle: data.template_toggle || !!data.regex_template,
-		})),
+		deployedVersionURLSchema.transform(withTemplateToggle),
 	]);
-	const schema = z.discriminatedUnion('type', [dvManualSchema, dvURLSchema]);
+	const schema = z.discriminatedUnion('type', [
+		dvFileSchema,
+		dvManualSchema,
+		dvURLSchema,
+	]);
 
 	// Initial type.
 	const schemaDataType = isDeployedVersionType(data?.type)
@@ -124,7 +155,7 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 		fallback: {
 			headers: headersSchemaDataDefaults,
 			method: null,
-			type: fallbackData.type as DeployedVersionLookupType,
+			type: DEPLOYED_VERSION_LOOKUP_TYPE.URL.value,
 		},
 		path: `${path} (defaults)`,
 		schema: deployedVersionLookupSchemaDefault,

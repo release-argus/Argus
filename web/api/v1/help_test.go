@@ -45,6 +45,7 @@ import (
 	"github.com/release-argus/Argus/config"
 	"github.com/release-argus/Argus/config/decode"
 	dbtype "github.com/release-argus/Argus/db/types"
+	fileaccesstest "github.com/release-argus/Argus/internal/fileaccess/test"
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/internal/test"
 	logtest "github.com/release-argus/Argus/internal/test/log"
@@ -157,7 +158,9 @@ func plainDefaults() (*config.Defaults, *config.Defaults) {
 		},
 	}
 	hardDefaults := config.Defaults{}
-	hardDefaults.Default()
+	if err := hardDefaults.Default(); err != nil {
+		panic(fmt.Sprintf("Defaults.Default() failed: %v", err))
+	}
 	hardDefaults.Service.LatestVersion.GitHub.AccessToken = dummyGitHubToken
 	defaults.SetDefaults(&hardDefaults)
 
@@ -204,6 +207,24 @@ func testAPI(t *testing.T, path string) API {
 	})
 
 	return API{Config: cfg}
+}
+
+// testFileReadPaths returns VERSION files in and outside a dir it sets as the only allowed path.
+// The allowed paths are process-wide, so call it before a test's parallel subtests start, and
+// after [testAPI], as [config.Config.Load] replaces them.
+func testFileReadPaths(t *testing.T) (allowedFile, outsideFile string) {
+	t.Helper()
+
+	allowedDir := t.TempDir()
+	allowedFile = filepath.Join(allowedDir, "VERSION")
+	outsideFile = filepath.Join(t.TempDir(), "VERSION")
+	for _, path := range []string{allowedFile, outsideFile} {
+		test.WriteFile(t, path, "1.2.3\n")
+	}
+
+	fileaccesstest.SetAllowedPaths(t, allowedDir)
+
+	return allowedFile, outsideFile
 }
 
 func testService(

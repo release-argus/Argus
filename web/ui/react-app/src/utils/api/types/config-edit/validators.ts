@@ -364,6 +364,12 @@ export const urlPrefixValidator: RegexValidation = {
 	regex: /^https?:\/\//,
 };
 
+/* Absolute POSIX, Windows drive, UNC or `${ENV_VAR}`-prefixed path validator. */
+export const absoluteFilePathValidator: RegexValidation = {
+	message: 'Must be an absolute path.',
+	regex: /^(?:\/|[A-Za-z]:[\\/]|\\\\|\$\{[A-Za-z]\w*\})/,
+};
+
 type IsUsingDefaultsParams<T> = {
 	/* The input data */
 	arg: T;

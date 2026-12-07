@@ -33,6 +33,9 @@ var (
 	once   sync.Once
 )
 
+// maxDetailLength is where a VERBOSE or DEBUG line is cut, before the "..." marker.
+const maxDetailLength = 997
+
 func formatMsg(msg any) string {
 	if err, ok := msg.(error); ok {
 		return errfmt.FormatError(err)
@@ -207,7 +210,8 @@ func (l *Logger) GetOutput() io.Writer {
 	return l.out
 }
 
-// Fatal logs the message with a FATAL prefix and signals a shutdown via the exit code channel.
+// Fatal logs the message with a FATAL prefix and signals a shutdown via the exit code channel,
+// unless a shutdown is already pending there.
 func (l *Logger) Fatal(msg any, from LogFrom) {
 	fullMsg := fmt.Sprintf(
 		"FATAL: %s%s",
@@ -216,7 +220,10 @@ func (l *Logger) Fatal(msg any, from LogFrom) {
 	l.logMessage(fullMsg)
 
 	if l.exitCodeChannel != nil {
-		l.exitCodeChannel <- fullMsg
+		select {
+		case l.exitCodeChannel <- fullMsg:
+		default:
+		}
 	}
 }
 
@@ -278,7 +285,7 @@ func (l *Logger) Verbose(msg any, from LogFrom, otherCondition bool) {
 				"VERBOSE: %s%v",
 				from, formatMsg(msg),
 			),
-			997,
+			maxDetailLength,
 		),
 	)
 }
@@ -296,7 +303,7 @@ func (l *Logger) Debug(msg any, from LogFrom, otherCondition bool) {
 				"DEBUG: %s%v",
 				from, formatMsg(msg),
 			),
-			997,
+			maxDetailLength,
 		),
 	)
 }

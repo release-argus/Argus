@@ -1,5 +1,7 @@
+import type { FC } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { FieldSelect } from '@/components/generic/field';
+import DeployedVersionFile from '@/components/modals/service-edit/deployed-version-file';
 import DeployedVersionManual from '@/components/modals/service-edit/deployed-version-manual';
 import DeployedVersionURL from '@/components/modals/service-edit/deployed-version-url';
 import {
@@ -15,25 +17,40 @@ import {
 	deployedVersionLookupTypeOptions,
 } from '@/utils/api/types/config/service/deployed-version';
 
+const RENDER_TYPE_COMPONENTS: Record<DeployedVersionLookupType, FC> = {
+	file: DeployedVersionFile,
+	manual: DeployedVersionManual,
+	url: DeployedVersionURL,
+};
+
 /**
  * The `deployed_version` form fields.
  */
 const EditServiceDeployedVersion = () => {
 	const name = 'deployed_version';
-	const { serviceID } = useSchemaContext();
-	const { setValue } = useFormContext();
+	const { serviceID, schemaDataDefaults } = useSchemaContext();
+	const defaultType = schemaDataDefaults?.deployed_version?.type;
+	const { clearErrors, setValue } = useFormContext();
 
-	const selectedType = useWatch({
-		name: `${name}.type`,
-	}) as DeployedVersionLookupType;
+	const selectedType =
+		(useWatch({
+			name: `${name}.type`,
+		}) as DeployedVersionLookupType | '') ||
+		(defaultType as DeployedVersionLookupType);
+	const TypeComponent =
+		RENDER_TYPE_COMPONENTS[selectedType] ?? DeployedVersionURL;
 	const { data: serviceData } = useServiceSummary(serviceID);
+
+	// URL type: fill the row with type+method.
+	const typeColSize =
+		selectedType === DEPLOYED_VERSION_LOOKUP_TYPE.URL.value ? 6 : 4;
 
 	return (
 		<AccordionItem value="deployed_version">
 			<AccordionTrigger>Deployed Version:</AccordionTrigger>
 			<AccordionContent className="grid grid-cols-12 gap-2">
 				<FieldSelect
-					colSize={{ lg: 2, xs: 6 }}
+					colSize={{ lg: 3, sm: typeColSize, xs: typeColSize }}
 					label="Type"
 					name={`${name}.type`}
 					onChange={(opt) => {
@@ -46,16 +63,13 @@ const EditServiceDeployedVersion = () => {
 									'',
 							);
 						}
+						// Errors on the previous type's fields no longer apply.
+						if (opt?.value !== selectedType) clearErrors(name);
 						return opt;
 					}}
 					options={deployedVersionLookupTypeOptions}
 				/>
-				{(selectedType ?? DEPLOYED_VERSION_LOOKUP_TYPE.MANUAL.value) ===
-				DEPLOYED_VERSION_LOOKUP_TYPE.MANUAL.value ? (
-					<DeployedVersionManual />
-				) : (
-					<DeployedVersionURL />
-				)}
+				<TypeComponent />
 			</AccordionContent>
 		</AccordionItem>
 	);

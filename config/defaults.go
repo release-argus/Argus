@@ -20,7 +20,6 @@ import (
 	"fmt"
 
 	"github.com/release-argus/Argus/config/decode"
-	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/notify/shoutrrr"
 	"github.com/release-argus/Argus/service"
 	"github.com/release-argus/Argus/webhook"
@@ -59,8 +58,9 @@ func (d *Defaults) String(prefix string) string {
 	return decode.ToYAMLString(d, prefix)
 }
 
-// Default sets the values of the receiver to their default values.
-func (d *Defaults) Default() bool {
+// Default sets the values of the receiver to their default values, returning an error describing
+// any invalid ARGUS_* environment variables.
+func (d *Defaults) Default() error {
 	d.Service.Default()
 
 	// Notify defaults.
@@ -70,8 +70,8 @@ func (d *Defaults) Default() bool {
 	d.Webhook.Default()
 
 	// Overwrite defaults with environment variables.
-	if ok := d.MapEnvToStruct(); !ok {
-		return false
+	if err := d.MapEnvToStruct(); err != nil {
+		return err
 	}
 
 	// Notify Types.
@@ -79,7 +79,7 @@ func (d *Defaults) Default() bool {
 		notify.Type = notifyType
 	}
 
-	return true
+	return nil
 }
 
 // MigrateDeprecated renames deprecated fields to their new locations.
@@ -96,24 +96,12 @@ func (d *Defaults) SetDefaults(dflts *Defaults) {
 }
 
 // MapEnvToStruct maps environment variables to the receiver.
-func (d *Defaults) MapEnvToStruct() bool {
-	err := mapEnvToStruct(d, "", nil)
-	if err == nil {
-		// env vars parsed correctly, check the values are valid in the struct.
-		// (ignore changed as we can't persist environment variable changes)
-		if err, _ = d.CheckValues(); err != nil {
-			err = convertToEnvErrors(err)
-		}
+func (d *Defaults) MapEnvToStruct() error {
+	if err := mapEnvToStruct(d, "", nil); err != nil {
+		return err
 	}
-
-	if err != nil {
-		logx.Fatal(
-			"One or more 'ARGUS_' environment variables are invalid:\n"+err.Error(),
-			logx.LogFrom{},
-		)
-		return false
-	}
-	return true
+	err, _ := d.CheckValues()
+	return convertToEnvErrors(err)
 }
 
 // CheckValues validates each entry and reports whether any values were modified.

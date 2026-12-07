@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import {
 	DASHBOARD_SHOW_ALL,
@@ -6,7 +7,13 @@ import {
 	waitForDeployedVersionRefresh,
 } from './dashboard';
 import { bareEndpoint } from './test-endpoints';
-import { openSection, selectInputFor, selectOrCreate } from './validation';
+import {
+	openSection,
+	selectInputFor,
+	selectLookupType,
+	selectOrCreate,
+	valueInputFor,
+} from './validation';
 
 export type KeyVal = { key: string; value: string };
 
@@ -46,6 +53,16 @@ export type LatestVersionOptions = {
 };
 
 export type DeployedVersionOptions =
+	| {
+			/** `deployed_version.type` = 'file'. */
+			type: 'file';
+			/** `deployed_version.path`. */
+			path: string;
+			/** `deployed_version.regex`. */
+			regex: string;
+			/** `deployed_version.regex_template`. */
+			regexTemplate?: string;
+	  }
 	| {
 			/** `deployed_version.type` = 'manual'. */
 			type: 'manual';
@@ -114,6 +131,11 @@ export type CreateServiceOptions = {
 	notifiers?: NotifyFieldsOptions[];
 	webhooks?: WebhookOptions[];
 };
+
+/** A version file within the Playwright instance's `settings.data.file_read_paths`. */
+export const VERSION_FILE = fileURLToPath(
+	new URL('./files/VERSION', import.meta.url),
+);
 
 // A `url` latest-version lookup against the JSON fixture, extracting its
 // version via a regex url_command.
@@ -247,10 +269,7 @@ const fillLatestVersion = async (
 		.locator('[data-slot="accordion-item"]', { hasText: 'Latest Version' })
 		.first();
 
-	await section.locator('#latest_version\\.type').click();
-	await dialog
-		.getByRole('option', { name: new RegExp(`^${type}$`, 'i') })
-		.click();
+	await selectLookupType(dialog, 'latest_version', type);
 
 	if (type === 'forgejo' || type === 'github') {
 		await section
@@ -319,13 +338,24 @@ const fillDeployedVersion = async (
 		.locator('[data-slot="accordion-item"]', { hasText: 'Deployed Version' })
 		.first();
 
-	await section.locator('#deployed_version\\.type').click();
-	await dialog.getByRole('option', { name: options.type }).click();
+	await selectLookupType(dialog, 'deployed_version', options.type);
 
 	if (options.type === 'manual') {
 		await section
 			.locator('input[name="deployed_version.version"]')
 			.fill(options.version);
+		return;
+	}
+
+	if (options.type === 'file') {
+		await valueInputFor(section, 'Path', { exact: true }).fill(options.path);
+		await valueInputFor(section, 'RegEx', { exact: true }).fill(options.regex);
+		if (options.regexTemplate) {
+			await section.locator('#deployed_version\\.template_toggle').click();
+			await valueInputFor(section, 'RegEx Template', { exact: true }).fill(
+				options.regexTemplate,
+			);
+		}
 		return;
 	}
 
@@ -515,7 +545,7 @@ const fillNotify = async (
  *
  * @param create - Sends the create request and returns its response.
  */
-export const retryCreate = async (
+const retryCreate = async (
 	create: () => Promise<{ ok(): boolean; text(): Promise<string> }>,
 ) => {
 	let lastError = '';
@@ -534,6 +564,37 @@ export const retryCreate = async (
 		);
 		throw err;
 	}
+};
+
+/**
+ * Creates a service through the API with the `LOOKUP_LATEST_VERSION_JSON` lookup, merging `extra`
+ * into the request body.
+ *
+ * @param page - The dashboard page.
+ * @param id - The service ID.
+ * @param extra - Further service fields, as the API takes them.
+ */
+export const createServiceViaAPI = async (
+	page: Page,
+	id: string,
+	extra: Record<string, unknown>,
+) => {
+	const { url, urlCommandRegex } = LOOKUP_LATEST_VERSION_JSON;
+	await retryCreate(() =>
+		page.request.put('api/v1/service/new', {
+			data: {
+				...extra,
+				id,
+				latest_version: {
+					type: 'url',
+					url,
+					url_commands: [
+						{ index: 0, regex: urlCommandRegex?.regex, type: 'regex' },
+					],
+				},
+			},
+		}),
+	);
 };
 
 /**

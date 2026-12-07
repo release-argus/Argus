@@ -23,7 +23,9 @@ import (
 	"strings"
 
 	"github.com/release-argus/Argus/config/decode"
+	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/service/deployed_version/types/web/constants"
+	"github.com/release-argus/Argus/util"
 	"github.com/release-argus/Argus/util/polymorphic"
 )
 
@@ -83,14 +85,21 @@ func (l *Lookup) CheckValues() error {
 				errs,
 				&decode.ErrField{
 					Key:         "regex",
-					Value:       l.Regex,
-					Description: "RegEx to extract the version from the response",
+					Value:       util.TruncateMessage(l.Regex, util.MaxQuotedLength),
+					Description: util.RegexErrorReason(err),
 				},
 			)
 		}
 	}
 	// Remove the RegExTemplate if no RegEx.
 	if l.Regex == "" {
+		if l.RegexTemplate != "" {
+			logx.Warn(
+				"regex_template ignored as no regex is set, this will error in a future release",
+				logx.LogFrom{Primary: l.GetServiceID(), Secondary: "deployed_version"},
+				true,
+			)
+		}
 		l.RegexTemplate = ""
 	}
 

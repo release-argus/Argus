@@ -9,9 +9,9 @@ import { useSchemaContext } from '@/contexts/service-edit-zod-type';
 import { useErrors } from '@/hooks/use-error';
 import useValuesRefetch from '@/hooks/values-refetch';
 import { QUERY_KEYS } from '@/lib/query-keys';
-import { cn } from '@/lib/utils';
 import { beautifyGoErrors, removeEmptyValues } from '@/utils';
 import { mapRequest } from '@/utils/api/types/api-request-handler';
+import { hasDeployedVersionSource } from '@/utils/api/types/config/service/deployed-version';
 import type { ServiceSummary } from '@/utils/api/types/config/summary';
 import {
 	type URLCommandsSchemaWithValidation,
@@ -24,21 +24,15 @@ const TEST_THROTTLE_MS = 1000;
 type VersionWithRefreshProps = {
 	/* The version to display/fetch. */
 	vType: 'latest_version' | 'deployed_version';
-	/* Optional additional CSS class names for styling the component. */
-	className?: string;
 };
 
 /**
  * The version with a button to refetch.
  *
  * @param vType - latest_version/deployed_version.
- * @param className - Extra class names for the component.
  * @returns The current version with a button to trigger a refetch.
  */
-const VersionWithRefresh: FC<VersionWithRefreshProps> = ({
-	vType,
-	className,
-}) => {
+const VersionWithRefresh: FC<VersionWithRefreshProps> = ({ vType }) => {
 	const queryClient = useQueryClient();
 	const { clearErrors, setValue, trigger } = useFormContext();
 	const {
@@ -53,6 +47,12 @@ const VersionWithRefresh: FC<VersionWithRefreshProps> = ({
 	const schema = schemaFull.shape[vType];
 
 	const url = useWatch({ name: `${vType}.url` }) as string;
+	const type = useWatch({ name: `${vType}.type` }) as string | undefined;
+	const path = useWatch({ name: `${vType}.path` }) as string | undefined;
+	const hasSource =
+		vType === 'deployed_version'
+			? hasDeployedVersionSource({ path, type, url })
+			: !!url;
 
 	const vTypeErrors = useErrors(vType, true);
 	const { data, refetchData } = useValuesRefetch(vType);
@@ -128,7 +128,7 @@ const VersionWithRefresh: FC<VersionWithRefreshProps> = ({
 		refetchData();
 		// setTimeout to allow time for refetch setStates ^
 		const timeout = setTimeout(() => {
-			if (url) {
+			if (hasSource) {
 				fetchVersion();
 				setLastFetched(currentTime);
 			}
@@ -137,14 +137,14 @@ const VersionWithRefresh: FC<VersionWithRefreshProps> = ({
 	};
 
 	return (
-		<span className={cn('col-span-full', className)}>
+		<span className="col-span-full">
 			<span className="flex pt-1 pb-2">
 				{vType === 'latest_version' ? 'Latest' : 'Deployed'} version: {version}
 				{isFetching && <Skeleton className="ml-1 h-4 w-16 max-w-full" />}
 				<Button
 					aria-label="Refresh the version"
 					className="ml-auto"
-					disabled={isFetching || !url}
+					disabled={isFetching || !hasSource}
 					onClick={refetch}
 					variant="secondary"
 				>

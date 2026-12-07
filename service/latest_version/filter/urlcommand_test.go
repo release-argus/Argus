@@ -854,8 +854,8 @@ func TestURLCommands_Run(t *testing.T) {
 			urlCommands: &URLCommands{
 				{Type: "regex", Regex: `([h-z]+)[0-9]+`, Index: new(1)},
 			},
-			errRegex: `regex .* didn't return any matches on "[^"]+"$`,
-			text:     strings.Repeat("a123", 5),
+			errRegex: `regex .* didn't return any matches on "(a123){25}\.\.\."$`,
+			text:     strings.Repeat("a123", 50),
 			want:     nil,
 		},
 		{

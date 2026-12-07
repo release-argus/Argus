@@ -43,6 +43,18 @@ func EvalEnvVars(input string) string {
 	return input
 }
 
+// EmptyEnvVars returns the names of the environment variables in input that are set but empty,
+// which [EvalEnvVars] would silently remove.
+func EmptyEnvVars(input string) []string {
+	var empty []string
+	for _, match := range envVarRegex.FindAllStringSubmatch(input, -1) {
+		if value, ok := os.LookupEnv(match[1]); ok && value == "" {
+			empty = append(empty, match[1])
+		}
+	}
+	return empty
+}
+
 // TryExpandEnv tries to expand environment variables in the data string.
 //
 // If the data string contains no environment variables, it returns nil.

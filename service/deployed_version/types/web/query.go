@@ -19,33 +19,18 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"strings"
-	"time"
 
 	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/internal/httpx"
 	"github.com/release-argus/Argus/internal/logx"
+	"github.com/release-argus/Argus/service/deployed_version/types/base"
 	"github.com/release-argus/Argus/util"
 )
 
 // Track polls the URL at the configured interval, updating the deployed version on each query.
 func (l *Lookup) Track() {
-	logFrom := logx.LogFrom{Primary: l.GetServiceID()}
-
-	// Track forever.
-	for {
-		// If we are deleting this Service, stop tracking it.
-		if l.Status.Deleting() {
-			return
-		}
-
-		// Query the deployed version.
-		_ = l.Query(true, logFrom) //nolint:errcheck
-
-		// Sleep interval between queries.
-		time.Sleep(l.Options.GetIntervalDuration())
-	}
+	base.Track(l)
 }
 
 // Query fetches the deployed version, sets Prometheus metrics if requested, and returns any error.
@@ -168,49 +153,8 @@ func (l *Lookup) getVersion(body []byte, logFrom logx.LogFrom) (string, error) {
 		version = string(body)
 	}
 
-	if strings.TrimSpace(version) == "" {
-		err := fmt.Errorf(
-			"no version found in %q",
-			util.TruncateMessage(string(body), 100),
-		)
-		logx.Warn(err, logFrom, true)
-		return "", err
-	}
-
-	// If a regex is provided, use it to extract the version.
-	if l.Regex != "" {
-		re := regexp.MustCompile(l.Regex)
-		texts := re.FindAllStringSubmatch(version, 1)
-
-		if len(texts) == 0 {
-			err := fmt.Errorf(
-				"regex %q didn't return any matches on %q",
-				l.Regex, util.TruncateMessage(version, 100),
-			)
-			logx.Warn(err, logFrom, true)
-			return "", err
-		}
-
-		regexMatches := texts[0]
-		text := version
-		version = util.RegexTemplate(regexMatches, l.RegexTemplate)
-		if strings.TrimSpace(version) == "" {
-			err := fmt.Errorf(
-				"regex %q returned an empty version on %q",
-				l.Regex, util.TruncateMessage(text, 100),
-			)
-			logx.Warn(err, logFrom, true)
-			return "", err
-		}
-	}
-
-	// If semantic versioning is enabled, check the version is in the correct format.
-	if l.Options.GetSemanticVersioning() {
-		if _, err := l.Options.VerifySemanticVersioning(version, logFrom); err != nil {
-			logx.Warn(err, logFrom, true)
-			return "", err //nolint:wrapcheck
-		}
-	}
-
-	return version, nil
+	// Only the quoted head is copied, as body may be up to httpx.MaxBodyBytes.
+	head := body[:min(len(body), util.MaxQuotedLength+1)]
+	source := util.TruncateMessage(string(head), util.MaxQuotedLength)
+	return l.ParseVersion(version, source, l.Regex, l.RegexTemplate, logFrom) //nolint:wrapcheck
 }

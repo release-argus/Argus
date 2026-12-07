@@ -18,11 +18,74 @@ package web
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
+	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/internal/test"
 	"github.com/release-argus/Argus/service/deployed_version/types/base"
 )
+
+func TestLookup_CheckValues__warnsOnIgnoredRegexTemplate(t *testing.T) {
+	tests := []struct {
+		name     string
+		data     string
+		wantWarn bool
+	}{
+		{
+			name: "regex_template without regex warns",
+			data: test.TrimYAML(`
+				url: "https://example.com"
+				regex_template: "$1.$2.$3"
+			`),
+			wantWarn: true,
+		},
+		{
+			name: "regex_template with regex is quiet",
+			data: test.TrimYAML(`
+				url: "https://example.com"
+				regex: 'v([0-9]+)\.([0-9]+)\.([0-9]+)'
+				regex_template: "$1.$2.$3"
+			`),
+			wantWarn: false,
+		},
+		{
+			name: "neither is quiet",
+			data: test.TrimYAML(`
+				url: "https://example.com"
+			`),
+			wantWarn: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: captures stdout.
+
+			releaseStdout := test.CaptureLog(t, logx.Default())
+
+			input := testLookup(t)
+			if err := input.UnmarshalYAML([]byte(tc.data)); err != nil {
+				t.Fatalf("Lookup.UnmarshalYAML() failed: %v", err)
+			}
+
+			err := input.CheckValues()
+			if err != nil {
+				t.Fatalf("Lookup.CheckValues() failed: %v", err)
+			}
+
+			stdout := releaseStdout()
+			text := "web-testLookup (deployed_version), regex_template ignored as no regex is set"
+			if tc.wantWarn != strings.Contains(stdout, text) {
+				var textPrefix string
+				if !tc.wantWarn {
+					textPrefix = "NOT "
+				}
+				t.Errorf("stdout mismatch\ngot:  %q\nwant: %s%q", stdout, textPrefix, text)
+			}
+		})
+	}
+}
 
 func TestLookup_CheckValues(t *testing.T) {
 	tests := []struct {
@@ -127,6 +190,16 @@ func TestLookup_CheckValues(t *testing.T) {
 				regex: '[0-'
 			`),
 			errRegex:   `^regex: .* <invalid>.*$`,
+			wantMethod: http.MethodGet,
+		},
+		{
+			name: "regex/invalid, truncated",
+			data: test.TrimYAML(`
+				method: ` + http.MethodGet + `
+				url: "https://example.com"
+				regex: '[` + strings.Repeat("0", 120) + `'
+			`),
+			errRegex:   `^regex: "\[0{99}\.\.\." <invalid> \(missing closing \]\)$`,
 			wantMethod: http.MethodGet,
 		},
 		{

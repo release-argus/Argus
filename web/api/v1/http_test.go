@@ -51,7 +51,7 @@ import (
 	"github.com/release-argus/Argus/webhook"
 )
 
-// dialNoLinger dials with SetLinger(0) so closed connections skip TCP TIME_WAIT                                       │
+// dialNoLinger dials with SetLinger(0) so closed connections skip TCP TIME_WAIT
 // and don't exhaust ports.
 func dialNoLinger(ctx context.Context, network, addr string) (net.Conn, error) {
 	conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
@@ -276,7 +276,9 @@ func TestHTTP_SetupRoutesAPI__disableRoutes(t *testing.T) {
 					// Serial: bounds concurrency to one server per group.
 
 					cfg := config_test.BareConfig(false)
-					cfg.Defaults.Default()
+					if err := cfg.Defaults.Default(); err != nil {
+						t.Fatalf("Defaults.Default() failed: %v", err)
+					}
 					cfg.Webhook = make(webhook.WebhooksDefaults)
 					whDefaults, _ := webhook.DecodeDefaults("yaml", nil)
 					cfg.Webhook["test"] = whDefaults

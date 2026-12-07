@@ -4,15 +4,19 @@ import {
 	expectVersions,
 	openDashboardInEditMode,
 	serviceCard,
+	waitForDeployedVersionRefresh,
 } from './fixtures/dashboard';
 import {
 	type CreateServiceOptions,
 	createService,
+	createServiceViaAPI,
 	deleteService,
 	LOOKUP_LATEST_VERSION_JSON,
+	openEditModalFromBackend,
 	screenshot,
 	screenshotsUnder,
 	trackCreatedServices,
+	VERSION_FILE,
 	withProject,
 } from './fixtures/service';
 import {
@@ -24,6 +28,8 @@ import {
 	expectError,
 	expectValid,
 	MUST_BE_UNIQUE,
+	openSection,
+	valueInputFor,
 } from './fixtures/validation';
 
 /**
@@ -147,6 +153,60 @@ test.describe('Service creation', () => {
 		});
 	});
 
+	test('deployed-version=file reads and extracts the version', async ({
+		page,
+	}, testInfo) => {
+		const baseID = 'DEPLOYED_VERSION=FILE';
+		const id = withProject(baseID, testInfo.project.name);
+		createdIDs.push(id);
+		await openDashboardInEditMode(page);
+
+		await createService(page, id, {
+			deployedVersion: {
+				path: VERSION_FILE,
+				regex: 'productversion="([0-9.]+)-([0-9]+)"',
+				regexTemplate: '$1+$2',
+				type: 'file',
+			},
+		});
+		await expectVersions(page, id, {
+			deployed: '1.2.3+54321',
+			latest: '1.2.3',
+		});
+
+		const dialog = await openEditModalFromBackend(page, id);
+		const section = await openSection(dialog, 'Deployed Version');
+		await expect(section.locator('#deployed_version\\.type')).toContainText(
+			/^file$/i,
+		);
+		await expect(valueInputFor(section, 'Path', { exact: true })).toHaveValue(
+			VERSION_FILE,
+		);
+		await expect(valueInputFor(section, 'RegEx', { exact: true })).toHaveValue(
+			'productversion="([0-9.]+)-([0-9]+)"',
+		);
+		await expect(
+			section.locator('#deployed_version\\.template_toggle'),
+		).toBeChecked();
+		await expect(
+			valueInputFor(section, 'RegEx Template', { exact: true }),
+		).toHaveValue('$1+$2');
+		// A changed template makes the refreshed version differ from the cached one.
+		await valueInputFor(section, 'RegEx Template', { exact: true }).fill(
+			'$2.0.0',
+		);
+		const [refreshResponse] = await Promise.all([
+			waitForDeployedVersionRefresh(page, id),
+			section.getByRole('button', { name: 'Refresh the version' }).click(),
+		]);
+		expect(refreshResponse.ok()).toBeTruthy();
+		await expect(section).toContainText('Deployed version: 54321.0.0');
+		await page.keyboard.press('Escape');
+		await expect(dialog).not.toBeVisible();
+
+		await deleteService(page, id);
+	});
+
 	test('deployed-version=url (basic auth)', async ({ page }, testInfo) => {
 		const baseID = 'DEPLOYED_VERSION=URL BASIC-AUTH';
 		const id = withProject(baseID, testInfo.project.name);
@@ -181,6 +241,62 @@ test.describe('Service creation', () => {
 				url: LOOKUP_WITH_HEADER_AUTH.urlValid,
 			},
 		});
+	});
+});
+
+// Created through the API, as the form's JS RegExp check rejects Go-only regex syntax.
+test.describe('Service edit - Go-only deployed_version regex', () => {
+	const createdIDs = trackCreatedServices();
+
+	test('deployed-version=url opens with its type, URL and Go-only regex', async ({
+		page,
+	}, testInfo) => {
+		const id = withProject('DV_GO_REGEX=URL', testInfo.project.name);
+		const url = bareEndpoint('v1.2.3');
+		const regex = 'v(?P<v>[0-9.]+)';
+		createdIDs.push(id);
+		await openDashboardInEditMode(page);
+		await createServiceViaAPI(page, id, {
+			deployed_version: { regex, type: 'url', url },
+		});
+
+		const dialog = await openEditModalFromBackend(page, id);
+		const section = await openSection(dialog, 'Deployed Version');
+
+		await expect(section.locator('#deployed_version\\.type')).toContainText(
+			/^url$/i,
+		);
+		await expect(valueInputFor(section, 'URL', { exact: true })).toHaveValue(
+			url,
+		);
+		await expect(valueInputFor(section, 'RegEx', { exact: true })).toHaveValue(
+			regex,
+		);
+	});
+
+	test('deployed-version=file opens with its type, path and Go-only regex', async ({
+		page,
+	}, testInfo) => {
+		const id = withProject('DV_GO_REGEX=FILE', testInfo.project.name);
+		const regex = 'productversion="(?P<v>[^"]+)"';
+		createdIDs.push(id);
+		await openDashboardInEditMode(page);
+		await createServiceViaAPI(page, id, {
+			deployed_version: { path: VERSION_FILE, regex, type: 'file' },
+		});
+
+		const dialog = await openEditModalFromBackend(page, id);
+		const section = await openSection(dialog, 'Deployed Version');
+
+		await expect(section.locator('#deployed_version\\.type')).toContainText(
+			/^file$/i,
+		);
+		await expect(valueInputFor(section, 'Path', { exact: true })).toHaveValue(
+			VERSION_FILE,
+		);
+		await expect(valueInputFor(section, 'RegEx', { exact: true })).toHaveValue(
+			regex,
+		);
 	});
 });
 

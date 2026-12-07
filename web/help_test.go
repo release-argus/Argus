@@ -126,7 +126,9 @@ func plainDefaults() (*config.Defaults, *config.Defaults) {
 	defaults.Notify = shoutrrr.ShoutrrrsDefaults{}
 
 	hardDefaults, _ := config.DecodeDefaults("yaml", nil)
-	hardDefaults.Default()
+	if err := hardDefaults.Default(); err != nil {
+		panic(fmt.Sprintf("Defaults.Default() failed: %v", err))
+	}
 	defaults.SetDefaults(hardDefaults)
 
 	hardDefaults.Service.Status.DatabaseChannel = make(chan dbtype.Message, 32)

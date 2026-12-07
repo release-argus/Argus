@@ -18,6 +18,7 @@ package util
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/release-argus/Argus/internal/test"
@@ -221,6 +222,61 @@ func TestEvalEnvVars(t *testing.T) {
 			got := EvalEnvVars(tc.input)
 
 			if got != tc.want {
+				t.Errorf("mismatch\ngot:  %q\nwant: %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestEmptyEnvVars(t *testing.T) {
+	envVarNameBase := "TEST_EMPTY_ENV_VARS_"
+
+	tests := []struct {
+		name  string
+		input string
+		env   map[string]string
+		want  []string
+	}{
+		{
+			name:  "no env vars",
+			input: "/data/app",
+		},
+		{
+			name:  "set env var",
+			env:   map[string]string{"ONE": "app"},
+			input: fmt.Sprintf(`/data/${%s_ONE}`, envVarNameBase),
+		},
+		{
+			name:  "unset env var",
+			input: fmt.Sprintf(`/data/${%s_UNSET}`, envVarNameBase),
+		},
+		{
+			name:  "empty env var",
+			env:   map[string]string{"TWO": ""},
+			input: fmt.Sprintf(`${%s_TWO}/`, envVarNameBase),
+			want:  []string{envVarNameBase + "_TWO"},
+		},
+		{
+			name: "only the empty of several",
+			env: map[string]string{
+				"THREE": "data",
+				"FOUR":  "",
+			},
+			input: fmt.Sprintf(`/${%s_THREE}/${%s_FOUR}`, envVarNameBase, envVarNameBase),
+			want:  []string{envVarNameBase + "_FOUR"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			tc.env = prefixMapKeys(tc.env, envVarNameBase)
+			test.IsolateEnv(t, tc.env)
+
+			got := EmptyEnvVars(tc.input)
+
+			if !slices.Equal(got, tc.want) {
 				t.Errorf("mismatch\ngot:  %q\nwant: %q", got, tc.want)
 			}
 		})

@@ -117,7 +117,9 @@ func (c *Config) Decode(raw []byte) error {
 	c.Defaults.MigrateDeprecated()
 
 	// Set defaults/hardDefaults.
-	c.InitDefaults()
+	if err := c.InitDefaults(); err != nil {
+		return err
+	}
 
 	// Extract "service" subtree.
 	serviceRaw, err := extractServiceSubtree("yaml", raw, "service")

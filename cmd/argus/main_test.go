@@ -62,7 +62,7 @@ func TestRun(t *testing.T) {
 			name: "config fails to load - exits immediately without starting the server",
 			file: testYAML_Invalid,
 			outputContains: []string{
-				"failed to decode",
+				"failed to load",
 			},
 			outputExcludes: []string{
 				"services to monitor",

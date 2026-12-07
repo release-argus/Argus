@@ -18,7 +18,6 @@ package config
 import (
 	"errors"
 	"flag"
-	"fmt"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -28,7 +27,7 @@ import (
 
 	"github.com/release-argus/Argus/auth/session"
 	"github.com/release-argus/Argus/config/decode"
-	"github.com/release-argus/Argus/internal/logx"
+	"github.com/release-argus/Argus/internal/fileaccess"
 	"github.com/release-argus/Argus/util"
 )
 
@@ -123,7 +122,6 @@ func (s SettingsBase) IsZero() bool {
 func (s *SettingsBase) CheckValues() error {
 	var errs []error
 
-	// Auth.
 	if err := s.Auth.CheckValues(); err != nil {
 		errs = append(
 			errs,
@@ -134,7 +132,16 @@ func (s *SettingsBase) CheckValues() error {
 		)
 	}
 
-	// Web.
+	if err := s.Data.CheckValues(); err != nil {
+		errs = append(
+			errs,
+			&decode.ErrKeyField{
+				Key: "data",
+				Err: err,
+			},
+		)
+	}
+
 	if err := s.Web.CheckValues(); err != nil {
 		errs = append(
 			errs,
@@ -154,7 +161,7 @@ func (s *SettingsBase) CheckValues() error {
 // MapEnvToStruct maps environment variables to this struct.
 func (s *SettingsBase) MapEnvToStruct() error {
 	if err := mapEnvToStruct(s, "", nil); err != nil {
-		return fmt.Errorf("one or more 'ARGUS_' environment variables are incorrect: %w", err)
+		return err
 	}
 
 	var errs []error
@@ -295,14 +302,39 @@ func (a AuthLocalSettings) IsZero() bool {
 
 // DataSettings holds data-related settings for the binary.
 type DataSettings struct {
-	DatabaseFile string `json:"database_file,omitzero" yaml:"database_file,omitzero"` // Database path.
-	Readonly     *bool  `json:"readonly,omitzero" yaml:"readonly,omitzero"`           // Disable saving config changes to disk.
+	DatabaseFile  string   `json:"database_file,omitzero" yaml:"database_file,omitzero"`       // Database path.
+	FileReadPaths []string `json:"file_read_paths,omitempty" yaml:"file_read_paths,omitempty"` // Absolute directories or individual files local-file lookups may read.
+	Readonly      *bool    `json:"readonly,omitzero" yaml:"readonly,omitzero"`                 // Disable saving config changes to disk.
 }
 
 // IsZero implements the yaml.IsZeroer interface.
 func (s DataSettings) IsZero() bool {
 	return s.DatabaseFile == "" &&
+		len(s.FileReadPaths) == 0 &&
 		s.Readonly == nil
+}
+
+// CheckValues validates the fields of the receiver.
+func (s *DataSettings) CheckValues() error {
+	var errs []error
+	for _, path := range s.FileReadPaths {
+		// An empty env var would silently widen an entry (e.g. "${APP_DIR}/" to "/").
+		if empty := util.EmptyEnvVars(path); len(empty) > 0 {
+			errs = append(errs, &decode.ErrField{
+				Value:       path,
+				Description: "uses empty environment variables: " + strings.Join(empty, ", "),
+			})
+			continue
+		}
+		if err := fileaccess.ValidateAllowedPath(util.EvalEnvVars(path)); err != nil {
+			errs = append(errs, &decode.ErrField{Value: path, Description: err.Error()})
+		}
+	}
+
+	if len(errs) == 0 {
+		return nil
+	}
+	return &decode.ErrKeyField{Key: "file_read_paths", Err: errors.Join(errs...)}
 }
 
 // LogSettings holds log-related settings for the binary.
@@ -645,8 +677,9 @@ func (s *Settings) NilUndefinedFlags(flagset *map[string]bool) {
 	}
 }
 
-// Default sets the values of the receiver to their default values.
-func (s *Settings) Default() bool {
+// Default sets the values of the receiver to their default values, returning an error describing
+// any invalid ARGUS_* environment variables.
+func (s *Settings) Default() error {
 	// ########
 	// # AUTH #
 	// ########
@@ -721,13 +754,7 @@ func (s *Settings) Default() bool {
 	}
 
 	// Overwrite defaults with environment variables.
-	if err := s.HardDefaults.MapEnvToStruct(); err != nil {
-		//nolint:wrapcheck
-		logx.Fatal(err, logx.LogFrom{})
-		return false
-	}
-
-	return true
+	return s.HardDefaults.MapEnvToStruct()
 }
 
 // AuthEnabled reports whether user/RBAC authentication is enabled.
@@ -823,6 +850,16 @@ func (s *Settings) DataDatabaseFile() string {
 		s.Data.DatabaseFile,
 		s.HardDefaults.Data.DatabaseFile,
 	)
+}
+
+// DataFileReadPaths resolves the allowed local-file lookup paths.
+func (s *Settings) DataFileReadPaths() []string {
+	paths := util.FirstNonEmptySlice(s.Data.FileReadPaths, s.HardDefaults.Data.FileReadPaths)
+	resolved := make([]string, len(paths))
+	for i, path := range paths {
+		resolved[i] = util.EvalEnvVars(path)
+	}
+	return resolved
 }
 
 // DataReadonly resolves whether config changes should be withheld from disk.
