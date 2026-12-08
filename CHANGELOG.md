@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.41.0](https://github.com/release-argus/Argus/compare/0.40.2...0.41.0) (2026-12-08)
+
+
+### Features
+
+* **dv:** add `file` type ([#1091](https://github.com/release-argus/Argus/issues/1091)) ([668c37a](https://github.com/release-argus/Argus/commit/668c37aed630be95c0a08a3fb9c4356af77193c5))
+
+
+### Bug Fixes
+
+* **api,ui:** refuse release actions before a latest version is found ([92f6133](https://github.com/release-argus/Argus/commit/92f613325d570bd5008a469d3121e6741f5cbdfc))
+* **api:** keep a DeployedVersion awaiting approval on edit ([a779ca3](https://github.com/release-argus/Argus/commit/a779ca3b3b855c2ccf5bb2bfac46466d3429d161))
+* **api:** stop version refreshes of unsaved services leaving metrics ([04909d5](https://github.com/release-argus/Argus/commit/04909d58d49125002747dd8044877852d875d0f1))
+* **config:** report every invalid `ARGUS_*` env var at once ([668c37a](https://github.com/release-argus/Argus/commit/668c37aed630be95c0a08a3fb9c4356af77193c5))
+* **dv-url:** warn when `regex_template` is set without `regex` ([668c37a](https://github.com/release-argus/Argus/commit/668c37aed630be95c0a08a3fb9c4356af77193c5))
+* **logx:** don't block on repeated `Fatal` calls ([668c37a](https://github.com/release-argus/Argus/commit/668c37aed630be95c0a08a3fb9c4356af77193c5))
+* **lv,dv:** make writeToDB=false queries side-effect free ([d3aaf25](https://github.com/release-argus/Argus/commit/d3aaf25110a917df22c28dee17119f3845b50a19))
+* **service:** keep versions across edits that keep the lookup ([58bee5a](https://github.com/release-argus/Argus/commit/58bee5ac413b816f88781d37238431bbae6b4547))
+* **service:** leave DeployedVersion to its lookup ([c319989](https://github.com/release-argus/Argus/commit/c319989ecee58e2e4578a30fb759a1ebb8b4174f))
+* **service:** stop CheckFetches overwriting existing versions ([d3f3859](https://github.com/release-argus/Argus/commit/d3f3859630c1ca718c009d96bcfdb09ac6494c94))
+
 ## [0.40.2](https://github.com/release-argus/Argus/compare/0.40.1...0.40.2) (2026-11-27)
 
 
