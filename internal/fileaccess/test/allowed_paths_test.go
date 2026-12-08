@@ -17,7 +17,9 @@
 package test
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -74,5 +76,34 @@ func TestSetAllowedPaths__invalidPaths(t *testing.T) {
 	want := `^fileaccess\.SetAllowedPaths\(\["relative"\]\) failed: path 0: path must be absolute$`
 	if len(tb.fatals) != 1 || !util.RegexCheck(want, tb.fatals[0]) {
 		t.Errorf("Fatalf calls mismatch\ngot:  %q\nwant: %q", tb.fatals, want)
+	}
+}
+
+func TestSetProtectedPaths(t *testing.T) {
+	// Serial: sets the process-wide allowed and protected paths.
+
+	file := filepath.Join(t.TempDir(), "config.yml")
+	if err := os.WriteFile(file, []byte("secret"), 0o600); err != nil {
+		t.Fatalf("os.WriteFile() failed: %v", err)
+	}
+	SetAllowedPaths(t, filepath.Dir(file))
+
+	t.Run("set", func(t *testing.T) {
+		// Serial: sets the process-wide protected paths.
+
+		SetProtectedPaths(t, file)
+
+		_, err := fileaccess.Read(file)
+		if !errors.Is(err, fileaccess.ErrProtected) {
+			t.Errorf(
+				"set: fileaccess.Read() error type mismatch\ngot:  %v\nwant: %v",
+				err, fileaccess.ErrProtected,
+			)
+		}
+	})
+
+	// The subtest's cleanup has run by now.
+	if _, err := fileaccess.Read(file); err != nil {
+		t.Errorf("after cleanup: fileaccess.Read() error mismatch\ngot:  %v\nwant: nil", err)
 	}
 }

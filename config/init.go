@@ -38,8 +38,7 @@ func (c *Config) Load(
 	logx.Init("ERROR", false)
 
 	// Load the .env file (if it exists).
-	envFile := filepath.Join(filepath.Dir(file), ".env")
-	err := loadEnvFile(envFile)
+	err := loadEnvFile(envFilePath(file))
 	logx.Warn(err, logx.LogFrom{}, err != nil)
 
 	c.File = file
@@ -69,6 +68,11 @@ func (c *Config) Load(
 	})
 
 	return c.CheckValues()
+}
+
+// envFilePath returns the path of the .env file that accompanies the config file.
+func envFilePath(configFile string) string {
+	return filepath.Join(filepath.Dir(configFile), ".env")
 }
 
 // InitDefaults initialises configuration state by assigning hard defaults to the defaults.

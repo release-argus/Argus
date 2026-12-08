@@ -315,3 +315,32 @@ func plainDefaults() (*Defaults, *Defaults) {
 
 	return defaults, hardDefaults
 }
+
+// mkdir creates the directory root/elem..., and returns its path.
+func mkdir(t *testing.T, root string, elem ...string) string {
+	t.Helper()
+	dir := filepath.Join(append([]string{root}, elem...)...)
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatalf("os.MkdirAll(%q) failed: %v", dir, err)
+	}
+	return dir
+}
+
+// symlink creates link pointing at target, creating link's parent directories.
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
+	mkdir(t, filepath.Dir(link))
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatalf("os.Symlink(%q) failed: %v", link, err)
+	}
+}
+
+// resolvedTempDir returns t.TempDir() with symlinks resolved, as it may itself be behind one.
+func resolvedTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatalf("filepath.EvalSymlinks() failed: %v", err)
+	}
+	return dir
+}
