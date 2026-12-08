@@ -19,6 +19,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 
 	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/internal/fileaccess"
@@ -31,6 +33,51 @@ import (
 // (overridable for tests).
 // see [os.Exit].
 var exitAfterPrint = os.Exit
+
+// protectedPaths returns the files that local-file lookups must not read: the database with its
+// SQLite sidecars, the config file and its .env, and the TLS certificate and key.
+func (c *Config) protectedPaths() []string {
+	database := c.Settings.DataDatabaseFile()
+	var paths []string
+	// SQLite names its sidecars after the resolved path on Unix, and after the configured one on
+	// Windows.
+	for _, base := range slices.Compact([]string{database, sidecarBase(database)}) {
+		paths = append(paths, base, base+"-journal", base+"-wal", base+"-shm")
+	}
+	if c.File != "" {
+		paths = append(paths, c.File, envFilePath(c.File))
+	}
+	for _, path := range []string{c.Settings.WebCertFile(), c.Settings.WebKeyFile()} {
+		if path != "" {
+			paths = append(paths, path)
+		}
+	}
+	return paths
+}
+
+// sidecarBase returns path with the symlinks at its final component followed, even to a file not
+// yet created, as SQLite names the database's sidecars after that path.
+func sidecarBase(path string) string {
+	for range 200 { // SQLITE_MAX_SYMLINK.
+		target, err := os.Readlink(path)
+		if err != nil {
+			return path
+		}
+		if !filepath.IsAbs(target) {
+			linkDir, _ := filepath.Split(path)
+			target = linkDir + target
+		}
+		// SQLite follows a symlinked directory before applying "..", so resolve the directory
+		// where it exists rather than cleaning the text.
+		path = filepath.Clean(target)
+		if dir, file := filepath.Split(target); dir != "" {
+			if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+				path = filepath.Join(resolved, file)
+			}
+		}
+	}
+	return path
+}
 
 // CheckValues validates the fields of the receiver.
 func (c *Config) CheckValues() bool {
@@ -48,6 +95,7 @@ func (c *Config) CheckValues() bool {
 	}
 	// Set before the services are checked against them. Any invalid path is already reported.
 	_ = fileaccess.SetAllowedPaths(c.Settings.DataFileReadPaths())
+	fileaccess.SetProtectedPaths(c.protectedPaths())
 	// defaults.
 	defaultsErr, defaultsChanged := c.Defaults.CheckValues()
 	if defaultsErr != nil {

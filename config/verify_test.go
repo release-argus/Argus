@@ -17,9 +17,12 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -460,9 +463,10 @@ func TestConfig_CheckValues(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// Serial: captures stdout and sets the process-wide allowed paths.
+			// Serial: captures stdout and sets the process-wide allowed and protected paths.
 
 			fileaccesstest.SetAllowedPaths(t)
+			fileaccesstest.SetProtectedPaths(t)
 			releaseLog := test.CaptureLog(t, logx.Default())
 			releaseStdout := test.CaptureStdout(t)
 
@@ -565,9 +569,10 @@ func TestConfig_CheckValues__appliesFileReadPaths(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// Serial: captures stdout and sets the process-wide allowed paths.
+			// Serial: captures stdout and sets the process-wide allowed and protected paths.
 
 			fileaccesstest.SetAllowedPaths(t)
+			fileaccesstest.SetProtectedPaths(t)
 			cfg := Config{Settings: tc.settings}
 			releaseLog := test.CaptureLog(t, logx.Default())
 			releaseStdout := test.CaptureStdout(t)
@@ -582,6 +587,350 @@ func TestConfig_CheckValues__appliesFileReadPaths(t *testing.T) {
 					"fileaccess.CheckPath() mismatch\ngot:  %t (%v)\nwant: %t",
 					gotAllowed, err, tc.wantAllowed,
 				)
+			}
+		})
+	}
+}
+
+func TestConfig_ProtectedPaths(t *testing.T) {
+	root := t.TempDir()
+	configFile := filepath.Join(root, "argus", "config.yml")
+	envFile := filepath.Join(root, "argus", ".env")
+	database := filepath.Join(root, "data", "argus.db")
+	hardDefaultDatabase := filepath.Join(root, "data", "hard-default.db")
+	certFile := filepath.Join(root, "tls", "cert.pem")
+	keyFile := filepath.Join(root, "tls", "key.pem")
+	tests := []struct {
+		name     string
+		file     string
+		settings Settings
+		want     []string
+	}{
+		{
+			name: "config file and database",
+			file: configFile,
+			settings: Settings{
+				SettingsBase: SettingsBase{Data: DataSettings{DatabaseFile: database}},
+			},
+			want: []string{
+				database,
+				database + "-journal",
+				database + "-wal",
+				database + "-shm",
+				configFile,
+				envFile,
+			},
+		},
+		{
+			name: "no config file",
+			settings: Settings{
+				SettingsBase: SettingsBase{Data: DataSettings{DatabaseFile: database}},
+			},
+			want: []string{
+				database,
+				database + "-journal",
+				database + "-wal",
+				database + "-shm",
+			},
+		},
+		{
+			name: "database from the hard defaults",
+			file: configFile,
+			settings: Settings{
+				HardDefaults: SettingsBase{Data: DataSettings{DatabaseFile: hardDefaultDatabase}},
+			},
+			want: []string{
+				hardDefaultDatabase,
+				hardDefaultDatabase + "-journal",
+				hardDefaultDatabase + "-wal",
+				hardDefaultDatabase + "-shm",
+				configFile,
+				envFile,
+			},
+		},
+		{
+			name: "TLS certificate and key",
+			file: configFile,
+			settings: Settings{
+				SettingsBase: SettingsBase{
+					Data: DataSettings{DatabaseFile: database},
+					Web:  WebSettings{CertFile: certFile, KeyFile: keyFile},
+				},
+			},
+			want: []string{
+				database,
+				database + "-journal",
+				database + "-wal",
+				database + "-shm",
+				configFile,
+				envFile,
+				certFile,
+				keyFile,
+			},
+		},
+		{
+			name: "TLS key from the flags",
+			file: configFile,
+			settings: Settings{
+				SettingsBase: SettingsBase{Data: DataSettings{DatabaseFile: database}},
+				FromFlags:    SettingsBase{Web: WebSettings{KeyFile: keyFile}},
+			},
+			want: []string{
+				database,
+				database + "-journal",
+				database + "-wal",
+				database + "-shm",
+				configFile,
+				envFile,
+				keyFile,
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := Config{File: tc.file, Settings: tc.settings}
+
+			got := cfg.protectedPaths()
+
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("mismatch\ngot:  %q\nwant: %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSidecarBase(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation may require elevated privileges")
+	}
+	tests := []struct {
+		name string
+		// setup builds the layout under root and returns the database path and the base wanted.
+		setup func(t *testing.T, root string) (path, want string)
+	}{
+		{
+			name: "regular file",
+			setup: func(t *testing.T, root string) (string, string) {
+				path := filepath.Join(root, "argus.db")
+				test.WriteFile(t, path, "")
+				return path, path
+			},
+		},
+		{
+			name: "missing file",
+			setup: func(t *testing.T, root string) (string, string) {
+				path := filepath.Join(root, "argus.db")
+				return path, path
+			},
+		},
+		{
+			name: "absolute symlink to a file not yet created",
+			setup: func(t *testing.T, root string) (string, string) {
+				// root/
+				// └── argus.db -> root/vol/real.db  # path; want the missing target
+				link, target := filepath.Join(root, "argus.db"), filepath.Join(root, "vol", "real.db")
+				symlink(t, target, link)
+				return link, target
+			},
+		},
+		{
+			name: "relative symlink",
+			setup: func(t *testing.T, root string) (string, string) {
+				// root/
+				// └── data/
+				//     └── argus.db -> ../vol/real.db  # path; want root/vol/real.db
+				link := filepath.Join(root, "data", "argus.db")
+				symlink(t, filepath.Join("..", "vol", "real.db"), link)
+				return link, filepath.Join(root, "vol", "real.db")
+			},
+		},
+		{
+			name: "chain of symlinks",
+			setup: func(t *testing.T, root string) (string, string) {
+				// root/
+				// ├── data/
+				// │   └── argus.db -> ../mid/hop.db   # path
+				// └── mid/
+				//     └── hop.db -> root/vol/real.db  # want the final target
+				link, hop := filepath.Join(root, "data", "argus.db"), filepath.Join(root, "mid", "hop.db")
+				target := filepath.Join(root, "vol", "real.db")
+				symlink(t, filepath.Join("..", "mid", "hop.db"), link)
+				symlink(t, target, hop)
+				return link, target
+			},
+		},
+		{
+			name: "symlinked parent directory",
+			setup: func(t *testing.T, root string) (string, string) {
+				// root/
+				// ├── data -> vol
+				// └── vol/
+				//     └── argus.db  # path and want, as root/data/argus.db
+				test.WriteFile(t, filepath.Join(mkdir(t, root, "vol"), "argus.db"), "")
+				symlink(t, "vol", filepath.Join(root, "data"))
+				path := filepath.Join(root, "data", "argus.db")
+				return path, path
+			},
+		},
+		{
+			name: "relative symlink under a symlinked directory",
+			setup: func(t *testing.T, root string) (string, string) {
+				// root/
+				// ├── alias -> root/a/b
+				// └── a/
+				//     ├── real.db                     # want, missing
+				//     └── b/
+				//         └── argus.db -> ../real.db  # path, as root/alias/argus.db
+				symlink(t, mkdir(t, root, "a", "b"), filepath.Join(root, "alias"))
+				link := filepath.Join(root, "alias", "argus.db")
+				symlink(t, filepath.Join("..", "real.db"), link)
+				// ".." leaves the directory alias resolves to, not the alias itself.
+				return link, filepath.Join(root, "a", "real.db")
+			},
+		},
+		{
+			name: "relative symlink through a symlinked directory",
+			setup: func(t *testing.T, root string) (string, string) {
+				// root/
+				// ├── a/
+				// │   ├── real.db                      # want, missing
+				// │   └── b/
+				// └── data/
+				//     ├── sub -> root/a/b
+				//     └── argus.db -> sub/../real.db  # path
+				symlink(t, mkdir(t, root, "a", "b"), filepath.Join(root, "data", "sub"))
+				link := filepath.Join(root, "data", "argus.db")
+				// Concatenated, as filepath.Join would clean it first.
+				sep := string(filepath.Separator)
+				symlink(t, "sub"+sep+".."+sep+"real.db", link)
+				// ".." leaves the directory sub resolves to, which cleaning the text cannot see.
+				return link, filepath.Join(root, "a", "real.db")
+			},
+		},
+		{
+			name: "symlink loop",
+			setup: func(t *testing.T, root string) (string, string) {
+				// root/
+				// ├── a.db -> b.db  # path and want
+				// └── b.db -> a.db
+				a, b := filepath.Join(root, "a.db"), filepath.Join(root, "b.db")
+				symlink(t, b, a)
+				symlink(t, a, b)
+				// An even number of hops ends where it started.
+				return a, a
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			path, want := tc.setup(t, resolvedTempDir(t))
+
+			got := sidecarBase(path)
+
+			if got != want {
+				t.Errorf("mismatch\ngot:  %q\nwant: %q", got, want)
+			}
+		})
+	}
+}
+
+func TestConfig_ProtectedPaths__symlinkedDatabase(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation may require elevated privileges")
+	}
+	t.Parallel()
+
+	// root/
+	// └── data/
+	//     └── argus.db -> root/vol/real.db  # database_file; target not yet created
+	root := resolvedTempDir(t)
+	link, target := filepath.Join(root, "data", "argus.db"), filepath.Join(root, "vol", "real.db")
+	symlink(t, target, link)
+	cfg := Config{
+		Settings: Settings{SettingsBase: SettingsBase{Data: DataSettings{DatabaseFile: link}}},
+	}
+
+	got := cfg.protectedPaths()
+
+	// SQLite names its sidecars after the target on Unix, even before it exists, and after the
+	// link on Windows.
+	want := []string{
+		link, link + "-journal", link + "-wal", link + "-shm",
+		target, target + "-journal", target + "-wal", target + "-shm",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("mismatch\ngot:  %q\nwant: %q", got, want)
+	}
+}
+
+func TestConfig_CheckValues__protectsOwnFiles(t *testing.T) {
+	// Serial: captures stdout and sets the process-wide allowed and protected paths.
+
+	dir := t.TempDir()
+	mkdir(t, dir, "data")
+	certFile, keyFile := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+	// CheckValues refuses a certificate or key it cannot read.
+	test.WriteFile(t, certFile, "secret")
+	test.WriteFile(t, keyFile, "secret")
+	fileaccesstest.SetAllowedPaths(t)
+	fileaccesstest.SetProtectedPaths(t)
+	cfg := Config{
+		File: filepath.Join(dir, "config.yml"),
+		Settings: Settings{
+			SettingsBase: SettingsBase{
+				Data: DataSettings{
+					DatabaseFile:  filepath.Join(dir, "data", "argus.db"),
+					FileReadPaths: []string{dir},
+				},
+				Web: WebSettings{CertFile: certFile, KeyFile: keyFile},
+			},
+		},
+	}
+	releaseLog := test.CaptureLog(t, logx.Default())
+	releaseStdout := test.CaptureStdout(t)
+	test.AssertCallLog(t, true, cfg.CheckValues, logx.ExitCodeChannel(), nil, "")
+	releaseStdout()
+	releaseLog()
+
+	tests := []struct {
+		name    string
+		path    string
+		want    string
+		wantErr error
+	}{
+		{name: "refused/config file", path: "config.yml", wantErr: fileaccess.ErrProtected},
+		{name: "refused/.env", path: ".env", wantErr: fileaccess.ErrProtected},
+		{name: "refused/database", path: filepath.Join("data", "argus.db"), wantErr: fileaccess.ErrProtected},
+		{name: "refused/database/journal", path: filepath.Join("data", "argus.db-journal"), wantErr: fileaccess.ErrProtected},
+		{name: "refused/database/WAL", path: filepath.Join("data", "argus.db-wal"), wantErr: fileaccess.ErrProtected},
+		{name: "refused/database/shared memory", path: filepath.Join("data", "argus.db-shm"), wantErr: fileaccess.ErrProtected},
+		{name: "refused/TLS certificate", path: "cert.pem", wantErr: fileaccess.ErrProtected},
+		{name: "refused/TLS key", path: "key.pem", wantErr: fileaccess.ErrProtected},
+		{name: "read/unprotected sibling", path: "VERSION", want: "1.2.3"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: reads the process-wide allowed and protected paths the parent set.
+
+			path := filepath.Join(dir, tc.path)
+			test.WriteFile(t, path, "1.2.3")
+
+			got, err := fileaccess.Read(path)
+			if !errors.Is(err, tc.wantErr) {
+				t.Errorf(
+					"fileaccess.Read() error type mismatch\ngot:  %v\nwant: %v",
+					err, tc.wantErr,
+				)
+			}
+			if string(got) != tc.want {
+				t.Errorf("fileaccess.Read() mismatch\ngot:  %q\nwant: %q", got, tc.want)
 			}
 		})
 	}

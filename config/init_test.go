@@ -279,6 +279,41 @@ func TestConfig_Load(t *testing.T) {
 	}
 }
 
+func TestEnvFilePath(t *testing.T) {
+	root := string(filepath.Separator)
+	tests := []struct {
+		name, configFile, want string
+	}{
+		{
+			name:       "bare file name",
+			configFile: "config.yml",
+			want:       ".env",
+		},
+		{
+			name:       "relative path",
+			configFile: filepath.Join("conf", "config.yml"),
+			want:       filepath.Join("conf", ".env"),
+		},
+		{
+			name:       "absolute path",
+			configFile: filepath.Join(root, "etc", "argus", "config.yml"),
+			want:       filepath.Join(root, "etc", "argus", ".env"),
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := envFilePath(tc.configFile)
+
+			if got != tc.want {
+				t.Errorf("mismatch\ngot:  %q\nwant: %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestConfig_InitDefaults(t *testing.T) {
 	var cfg Config
 	defaults, _ := DecodeDefaults("yaml", nil)

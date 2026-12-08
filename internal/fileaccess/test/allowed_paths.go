@@ -32,3 +32,9 @@ func SetAllowedPaths(t testing.TB, paths ...string) {
 	}
 	t.Cleanup(func() { _ = fileaccess.SetAllowedPaths(nil) })
 }
+
+// SetProtectedPaths sets the process-wide protected paths, and clears them after the test.
+func SetProtectedPaths(t testing.TB, paths ...string) {
+	fileaccess.SetProtectedPaths(paths)
+	t.Cleanup(func() { fileaccess.SetProtectedPaths(nil) })
+}

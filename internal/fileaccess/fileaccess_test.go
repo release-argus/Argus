@@ -45,6 +45,7 @@ const (
 	notRegularRegex  = `^file path must refer to a regular file$`
 	tooLargeRegex    = `^file exceeds the 1 MiB limit$`
 	disabledRegex    = `^local file access is disabled; configure settings\.data\.file_read_paths$`
+	protectedRegex   = `^file path refers to one of Argus's own files$`
 )
 
 // setAllowedPaths configures the allowed paths for the test and clears them afterwards.
@@ -54,6 +55,12 @@ func setAllowedPaths(t *testing.T, paths ...string) {
 		t.Fatalf("SetAllowedPaths(%q) failed: %v", paths, err)
 	}
 	t.Cleanup(func() { _ = SetAllowedPaths(nil) })
+}
+
+// setProtectedPaths configures the protected paths for the test and clears them afterwards.
+func setProtectedPaths(t *testing.T, paths ...string) {
+	SetProtectedPaths(paths)
+	t.Cleanup(func() { SetProtectedPaths(nil) })
 }
 
 // writeFile writes content to path, creating parent directories.
@@ -1285,6 +1292,284 @@ func TestRead__absoluteSymlinkInDirectoryEntry(t *testing.T) {
 	}
 }
 
+func TestIsProtected(t *testing.T) {
+	tests := []struct {
+		name string
+		// setup sets the protected paths and returns the path to check.
+		setup func(t *testing.T, root string) string
+		want  bool
+	}{
+		{
+			name: "not protected/never set",
+			setup: func(t *testing.T, root string) string {
+				protectedPaths.Store(nil)
+				return filepath.Join(root, "config.yml")
+			},
+			want: false,
+		},
+		{
+			name: "not protected/cleared with nil",
+			setup: func(t *testing.T, root string) string {
+				config := filepath.Join(root, "config.yml")
+				SetProtectedPaths([]string{config})
+				SetProtectedPaths(nil)
+				return config
+			},
+			want: false,
+		},
+		{
+			name: "not protected/different file",
+			setup: func(t *testing.T, root string) string {
+				other := filepath.Join(root, "VERSION")
+				writeFile(t, other, "1.2.3")
+				SetProtectedPaths([]string{filepath.Join(root, "config.yml")})
+				return other
+			},
+			want: false,
+		},
+		{
+			name: "not protected/protected path missing",
+			setup: func(t *testing.T, root string) string {
+				SetProtectedPaths([]string{filepath.Join(root, "argus.db")})
+				return filepath.Join(root, "config.yml")
+			},
+			want: false,
+		},
+		{
+			name: "protected/same file",
+			setup: func(t *testing.T, root string) string {
+				config := filepath.Join(root, "config.yml")
+				SetProtectedPaths([]string{config})
+				return config
+			},
+			want: true,
+		},
+		{
+			name: "protected/after a missing protected path",
+			setup: func(t *testing.T, root string) string {
+				config := filepath.Join(root, "config.yml")
+				SetProtectedPaths([]string{filepath.Join(root, "argus.db"), config})
+				return config
+			},
+			want: true,
+		},
+		{
+			name: "protected/protected path is a symlink to it",
+			setup: func(t *testing.T, root string) string {
+				// root/
+				// ├── config.yml              # checked
+				// └── link.yml -> config.yml  # protected
+				config := filepath.Join(root, "config.yml")
+				link := filepath.Join(root, "link.yml")
+				symlink(t, config, link)
+				SetProtectedPaths([]string{link})
+				return config
+			},
+			want: true,
+		},
+		{
+			name: "protected/hard link to it",
+			setup: func(t *testing.T, root string) string {
+				// root/
+				// ├── config.yml  # protected
+				// └── VERSION     # checked, hard link to config.yml
+				config := filepath.Join(root, "config.yml")
+				link := filepath.Join(root, "VERSION")
+				if err := os.Link(config, link); err != nil {
+					t.Fatalf("os.Link(%q) failed: %v", link, err)
+				}
+				SetProtectedPaths([]string{config})
+				return link
+			},
+			want: true,
+		},
+		{
+			name: "protected/new target of a repointed symlink",
+			setup: func(t *testing.T, root string) string {
+				// root/
+				// ├── config.yml
+				// ├── renewed.yml              # checked
+				// └── live.yml -> renewed.yml  # protected, was -> config.yml
+				link := filepath.Join(root, "live.yml")
+				symlink(t, filepath.Join(root, "config.yml"), link)
+				SetProtectedPaths([]string{link})
+				renewed := filepath.Join(root, "renewed.yml")
+				writeFile(t, renewed, "renewed")
+				retarget(t, link, renewed)
+				return renewed
+			},
+			want: true,
+		},
+		{
+			name: "protected/caller's slice changed after set",
+			setup: func(t *testing.T, root string) string {
+				config := filepath.Join(root, "config.yml")
+				paths := []string{config}
+				SetProtectedPaths(paths)
+				paths[0] = filepath.Join(root, "other")
+				return config
+			},
+			want: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: sets the process-wide protected paths.
+
+			root := t.TempDir()
+			writeFile(t, filepath.Join(root, "config.yml"), "secret")
+			t.Cleanup(func() { SetProtectedPaths(nil) })
+			checked := tc.setup(t, root)
+			info, err := os.Stat(checked)
+			if err != nil {
+				t.Fatalf("os.Stat() failed: %v", err)
+			}
+
+			if got := isProtected(info); got != tc.want {
+				t.Errorf("mismatch\ngot:  %t\nwant: %t", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRead__protectedPaths(t *testing.T) {
+	tests := []struct {
+		name string
+		// setup configures the allowed paths around the protected file and returns the path to read.
+		setup    func(t *testing.T, root, protected string) string
+		want     string
+		errRegex string
+	}{
+		{
+			name: "refused/file entry naming it",
+			setup: func(t *testing.T, root, protected string) string {
+				setAllowedPaths(t, protected)
+				return protected
+			},
+			errRegex: protectedRegex,
+		},
+		{
+			name: "refused/in an allowed directory",
+			setup: func(t *testing.T, root, protected string) string {
+				setAllowedPaths(t, root)
+				return protected
+			},
+			errRegex: protectedRegex,
+		},
+		{
+			name: "refused/relative symlink to it",
+			setup: func(t *testing.T, root, protected string) string {
+				// root/                 # allowed directory
+				// ├── argus/config.yml  # protected
+				// └── public/VERSION -> ../argus/config.yml
+				link := filepath.Join(root, "public", "VERSION")
+				symlink(t, filepath.Join("..", "argus", "config.yml"), link)
+				setAllowedPaths(t, root)
+				return link
+			},
+			errRegex: protectedRegex,
+		},
+		{
+			name: "refused/absolute symlink to it",
+			setup: func(t *testing.T, root, protected string) string {
+				// root/                 # allowed directory
+				// ├── argus/config.yml  # protected
+				// └── public/VERSION -> root/argus/config.yml
+				link := filepath.Join(root, "public", "VERSION")
+				symlink(t, protected, link)
+				setAllowedPaths(t, root)
+				return link
+			},
+			errRegex: protectedRegex,
+		},
+		{
+			name: "refused/hard link to it",
+			setup: func(t *testing.T, root, protected string) string {
+				// root/
+				// ├── argus/config.yml  # protected
+				// └── public/           # allowed directory
+				//     └── VERSION       # hard link to argus/config.yml
+				dir := filepath.Join(root, "public")
+				if err := os.Mkdir(dir, 0o750); err != nil {
+					t.Fatalf("os.Mkdir(%q) failed: %v", dir, err)
+				}
+				link := filepath.Join(dir, "VERSION")
+				if err := os.Link(protected, link); err != nil {
+					t.Fatalf("os.Link(%q) failed: %v", link, err)
+				}
+				setAllowedPaths(t, dir)
+				return link
+			},
+			errRegex: protectedRegex,
+		},
+		{
+			name: "refused/replaced after protecting",
+			setup: func(t *testing.T, root, protected string) string {
+				// root/               # allowed directory
+				// └── argus/
+				//     └── config.yml  # protected, renamed over from config.yml.new
+				replacement := filepath.Join(root, "argus", "config.yml.new")
+				writeFile(t, replacement, "secret")
+				if err := os.Rename(replacement, protected); err != nil {
+					t.Fatalf("os.Rename(%q) failed: %v", replacement, err)
+				}
+				setAllowedPaths(t, root)
+				return protected
+			},
+			errRegex: protectedRegex,
+		},
+		{
+			name: "refused/created after protecting",
+			setup: func(t *testing.T, root, protected string) string {
+				// root/               # allowed directory
+				// └── argus/
+				//     ├── config.yml  # protected
+				//     └── argus.db    # protected, created after protecting
+				database := filepath.Join(filepath.Dir(protected), "argus.db")
+				writeFile(t, database, "secret")
+				setAllowedPaths(t, root)
+				return database
+			},
+			errRegex: protectedRegex,
+		},
+		{
+			name: "read/unprotected sibling",
+			setup: func(t *testing.T, root, protected string) string {
+				sibling := filepath.Join(filepath.Dir(protected), "VERSION")
+				writeFile(t, sibling, "1.2.3")
+				setAllowedPaths(t, root)
+				return sibling
+			},
+			want:     "1.2.3",
+			errRegex: `^$`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: sets the process-wide allowed and protected paths.
+
+			root := t.TempDir()
+			protected := filepath.Join(root, "argus", "config.yml")
+			writeFile(t, protected, "secret")
+			// argus.db is protected before it exists, as the database is on first run.
+			setProtectedPaths(t, protected, filepath.Join(root, "argus", "argus.db"))
+
+			path := tc.setup(t, root, protected)
+
+			got, err := Read(path)
+			e := errfmt.FormatError(err)
+			if !util.RegexCheck(tc.errRegex, e) {
+				t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+			}
+			if string(got) != tc.want {
+				t.Errorf("content mismatch\ngot:  %.20q\nwant: %.20q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestReadFirst(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "VERSION"), "1.2.3")
@@ -1411,6 +1696,28 @@ func TestReadOpenedFile(t *testing.T) {
 				t.Errorf("content mismatch\ngot:  %.20q\nwant: nil", got)
 			}
 		})
+	}
+}
+
+func TestReadOpenedFile__protected(t *testing.T) {
+	// Serial: sets the process-wide protected paths.
+
+	path := filepath.Join(t.TempDir(), "config.yml")
+	writeFile(t, path, "secret")
+	setProtectedPaths(t, path)
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatalf("os.Open() failed: %v", err)
+	}
+	defer file.Close()
+
+	got, err := readOpenedFile(file)
+	e := errfmt.FormatError(err)
+	if !util.RegexCheck(protectedRegex, e) {
+		t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, protectedRegex)
+	}
+	if got != nil {
+		t.Errorf("content mismatch\ngot:  %.20q\nwant: nil", got)
 	}
 }
 

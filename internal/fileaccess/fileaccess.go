@@ -36,6 +36,9 @@ const maxFileSize = 1 << 20 // 1MiB.
 // errTooLarge is returned when a file exceeds [maxFileSize].
 var errTooLarge = fmt.Errorf("file exceeds the %d MiB limit", maxFileSize>>20)
 
+// ErrProtected is returned for a protected file, without saying which.
+var ErrProtected = errors.New("file path refers to one of Argus's own files")
+
 // allowedPath is a single directory or file entry of file_read_paths.
 type allowedPath struct {
 	// matchPaths are the configured path first, followed by any path it resolved to.
@@ -88,6 +91,30 @@ func SetAllowedPaths(paths []string) error {
 	}
 	allowedPaths.Store(&allowed)
 	return nil
+}
+
+// protectedPaths holds the paths of the files that [Read] refuses.
+var protectedPaths atomic.Pointer[[]string]
+
+// SetProtectedPaths sets the files that [Read] refuses whichever path reaches them, such as
+// Argus's own config and database. Each is looked up on every read, so it need not exist yet.
+func SetProtectedPaths(paths []string) {
+	paths = slices.Clone(paths)
+	protectedPaths.Store(&paths)
+}
+
+// isProtected reports whether info describes the same file as a protected path.
+func isProtected(info fs.FileInfo) bool {
+	paths := protectedPaths.Load()
+	if paths == nil {
+		return false
+	}
+	for _, path := range *paths {
+		if protected, err := os.Stat(path); err == nil && os.SameFile(info, protected) {
+			return true
+		}
+	}
+	return false
 }
 
 // statPath returns the FileInfo describing a path (overridable for tests).
@@ -282,7 +309,8 @@ func readUnder(baseDir, relative string) ([]byte, error) {
 	return readOpenedFile(file)
 }
 
-// readOpenedFile reads file, refusing anything that is not a regular file within [maxFileSize].
+// readOpenedFile reads file, refusing anything that is not a regular file within [maxFileSize],
+// or that is protected.
 func readOpenedFile(file fs.File) ([]byte, error) {
 	info, err := file.Stat()
 	if err != nil {
@@ -290,6 +318,9 @@ func readOpenedFile(file fs.File) ([]byte, error) {
 	}
 	if !info.Mode().IsRegular() {
 		return nil, errors.New("file path must refer to a regular file")
+	}
+	if isProtected(info) {
+		return nil, ErrProtected
 	}
 
 	data, err := readlimit.ReadAll(file, maxFileSize)
