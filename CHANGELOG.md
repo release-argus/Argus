@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.41.1](https://github.com/release-argus/Argus/compare/0.41.0...0.41.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **dv-file:** refuse lookups of Argus's own files ([#1127](https://github.com/release-argus/Argus/issues/1127)) ([ae1c32d](https://github.com/release-argus/Argus/commit/ae1c32d8bafd4dba61d8ef746b909845b97ca32b))
+
 ## [0.41.0](https://github.com/release-argus/Argus/compare/0.40.2...0.41.0) (2026-12-08)
 
 
