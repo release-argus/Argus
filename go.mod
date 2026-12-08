@@ -9,8 +9,8 @@ require (
 	github.com/flosch/pongo2/v6 v6.1.0
 	github.com/goccy/go-yaml v1.19.2
 	github.com/gorilla/mux v1.8.1
-	github.com/gorilla/websocket v1.5.3
-	github.com/nicholas-fedor/shoutrrr v0.25.1
+	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
+	github.com/nicholas-fedor/shoutrrr v0.26.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/client_model v0.6.3
 	github.com/vearutop/statigz v1.5.0
