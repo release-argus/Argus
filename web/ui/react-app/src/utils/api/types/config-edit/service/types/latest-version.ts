@@ -14,7 +14,7 @@ import { stringDefault } from '@/utils/api/types/config-edit/shared/preprocess.t
 import {
 	NUMBER_REQUIRED_MESSAGE,
 	REQUIRED_MESSAGE,
-	regexStringWithFallback,
+	stringWithFallback,
 } from '@/utils/api/types/config-edit/validators';
 
 export const LatestVersionTypeEnum = z.enum(
@@ -26,7 +26,7 @@ export const LatestVersionTypeEnum = z.enum(
 /* type: 'regex' */
 export const urlCommandRegexSchemaWithValidation = z.object({
 	index: zodStringToNumber(z.number().optional()),
-	regex: regexStringWithFallback(true),
+	regex: stringWithFallback(),
 	template: stringDefault,
 	template_toggle: z.boolean(),
 	type: z.literal(LATEST_VERSION__URL_COMMAND_TYPE.REGEX.value),
@@ -43,7 +43,7 @@ export const urlCommandRegexSchema = urlCommandRegexSchemaWithValidation
 	}));
 const urlCommandRegexSchemaOutgoing = z.object({
 	index: zodStringToNumber(z.number().optional()),
-	regex: regexStringWithFallback(true),
+	regex: stringWithFallback(),
 	template: stringDefault,
 	type: z.literal(LATEST_VERSION__URL_COMMAND_TYPE.REGEX.value),
 });

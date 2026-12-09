@@ -20,7 +20,6 @@ import {
 	absoluteFilePathValidator,
 	CUSTOM_ISSUE_CODE,
 	REQUIRED_MESSAGE,
-	regexStringWithFallback,
 	stringWithFallback,
 	urlPrefixValidator,
 } from '@/utils/api/types/config-edit/validators';
@@ -72,7 +71,6 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 	const dvFileSchema = deployedVersionFileSchema
 		.extend({
 			path: stringWithFallback(absoluteFilePathValidator, false),
-			regex: regexStringWithFallback(false),
 		})
 		.superRefine(requireRegexForTemplate);
 
@@ -91,7 +89,6 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 	const dvURLSchema = deployedVersionURLSchema
 		.extend({
 			headers: headersSchema,
-			regex: regexStringWithFallback(false),
 			url: stringWithFallback(
 				urlPrefixValidator,
 				false,

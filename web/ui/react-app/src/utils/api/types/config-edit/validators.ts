@@ -284,42 +284,6 @@ const hasNonEmptyField = (
 	return false;
 };
 
-/**
- * Creates a Zod string schema that validates a value as a regular expression,
- * using optional fallback defaults and enforcing requirement if specified.
- *
- * @param required - Whether a value must be provided.
- * @param defaults - Optional fallback strings to use if the field value is empty.
- * @returns A Zod string schema that checks for a valid RegExp and adds custom issues on failure.
- */
-export const regexStringWithFallback = (
-	required: boolean,
-	...defaults: (string | undefined)[]
-) =>
-	stringDefault.superRefine((arg, ctx) => {
-		const value = arg || defaults.find((d) => d?.trim());
-		// No value.
-		if (!value) {
-			if (required) {
-				ctx.addIssue({
-					code: CUSTOM_ISSUE_CODE,
-					message: REQUIRED_MESSAGE,
-				});
-			}
-			return;
-		}
-
-		// RegEx validation.
-		try {
-			new RegExp(value);
-		} catch {
-			ctx.addIssue({
-				code: CUSTOM_ISSUE_CODE,
-				message: 'Invalid regular expression.',
-			});
-		}
-	});
-
 /* RegEx validation for a field */
 type RegexValidation<T extends boolean = true> = T extends true
 	? { regex: RegExp; message: string }
