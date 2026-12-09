@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.41.2](https://github.com/release-argus/Argus/compare/0.41.1...0.41.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ui:** leave regex syntax checks to the server ([#1134](https://github.com/release-argus/Argus/issues/1134)) ([9b01e34](https://github.com/release-argus/Argus/commit/9b01e34cabf6b509df92987827b61e8328a9e86f))
+
 ## [0.41.1](https://github.com/release-argus/Argus/compare/0.41.0...0.41.1) (2026-12-08)
 
 
