@@ -215,7 +215,9 @@ func (l *Lookup) handleStatusOK(resp *http.Response, body []byte, page int, logF
 
 	// []byte{91, 93} == []byte("[]") == empty JSON array.
 	if len(body) == 2 && bytes.Equal(body, []byte{91, 93}) {
-		defaultAccessToken := util.FirstNonDefaultWithEnv(l.typeDefaults.AccessToken, l.typeHardDefaults.AccessToken)
+		defaults, hardDefaults :=
+			util.DerefOrZero(l.typeDefaults), util.DerefOrZero(l.typeHardDefaults)
+		defaultAccessToken := util.FirstNonDefaultWithEnv(defaults.AccessToken, hardDefaults.AccessToken)
 		firstPage := page <= 1
 		// Update the default empty list ETag if we used the default access_token.
 		if firstPage && (l.AccessToken == "" || l.AccessToken == defaultAccessToken) {

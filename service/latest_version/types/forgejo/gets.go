@@ -92,10 +92,14 @@ func (l *Lookup) allowInvalidCerts() bool {
 
 // usePreRelease resolves whether to consider PreReleases for new versions.
 func (l *Lookup) usePreRelease() bool {
-	return *util.FirstNonDefault(
-		l.UsePreRelease,
-		l.typeDefaults.Common.UsePreRelease,
-		l.typeHardDefaults.Common.UsePreRelease,
+	defaults, hardDefaults := util.DerefOrZero(l.typeDefaults), util.DerefOrZero(l.typeHardDefaults)
+	return util.DerefOr(
+		util.FirstNonDefault(
+			l.UsePreRelease,
+			defaults.Common.UsePreRelease,
+			hardDefaults.Common.UsePreRelease,
+		),
+		false,
 	)
 }
 

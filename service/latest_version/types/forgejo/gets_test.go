@@ -354,11 +354,25 @@ func TestLookup_HostDefaults__EnvVarName(t *testing.T) {
 func TestLookup_AccessToken(t *testing.T) {
 	tests := []struct {
 		name                   string
+		nilTypeDefaults        bool
 		host                   string
 		serviceValue           string
 		defaults, hardDefaults map[string]HostDefaults
 		want                   string
 	}{
+		{
+			name:            "nil type defaults/no service value",
+			host:            "Codeberg",
+			nilTypeDefaults: true,
+			want:            "",
+		},
+		{
+			name:            "nil type defaults/service value",
+			host:            "Codeberg",
+			nilTypeDefaults: true,
+			serviceValue:    "service-token",
+			want:            "service-token",
+		},
 		{
 			name:         "root overrides all",
 			host:         "Codeberg",
@@ -434,10 +448,12 @@ func TestLookup_AccessToken(t *testing.T) {
 				Host:        tc.host,
 				AccessToken: tc.serviceValue,
 			}
-			typeDefaults := &Defaults{Host: tc.defaults}
-			typeHardDefaults := &Defaults{Host: tc.hardDefaults}
-			typeDefaults.SetDefaults(typeHardDefaults)
-			lookup.SetTypeDefaults(typeDefaults, typeHardDefaults)
+			if !tc.nilTypeDefaults {
+				typeDefaults := &Defaults{Host: tc.defaults}
+				typeHardDefaults := &Defaults{Host: tc.hardDefaults}
+				typeDefaults.SetDefaults(typeHardDefaults)
+				lookup.SetTypeDefaults(typeDefaults, typeHardDefaults)
+			}
 
 			got := lookup.accessToken()
 
@@ -451,11 +467,25 @@ func TestLookup_AccessToken(t *testing.T) {
 func TestLookup_AllowInvalidCerts(t *testing.T) {
 	tests := []struct {
 		name                   string
+		nilTypeDefaults        bool
 		host                   string
 		serviceValue           *bool
 		defaults, hardDefaults map[string]HostDefaults
 		want                   bool
 	}{
+		{
+			name:            "nil type defaults/no service value",
+			host:            "Codeberg",
+			nilTypeDefaults: true,
+			want:            false,
+		},
+		{
+			name:            "nil type defaults/service value",
+			host:            "Codeberg",
+			nilTypeDefaults: true,
+			serviceValue:    new(true),
+			want:            true,
+		},
 		{
 			name:         "root overrides all",
 			host:         "https://git.example.com",
@@ -504,10 +534,12 @@ func TestLookup_AllowInvalidCerts(t *testing.T) {
 				Host:              tc.host,
 				AllowInvalidCerts: tc.serviceValue,
 			}
-			typeDefaults := &Defaults{Host: tc.defaults}
-			typeHardDefaults := &Defaults{Host: tc.hardDefaults}
-			typeDefaults.SetDefaults(typeHardDefaults)
-			lookup.SetTypeDefaults(typeDefaults, typeHardDefaults)
+			if !tc.nilTypeDefaults {
+				typeDefaults := &Defaults{Host: tc.defaults}
+				typeHardDefaults := &Defaults{Host: tc.hardDefaults}
+				typeDefaults.SetDefaults(typeHardDefaults)
+				lookup.SetTypeDefaults(typeDefaults, typeHardDefaults)
+			}
 
 			got := lookup.allowInvalidCerts()
 
@@ -521,9 +553,21 @@ func TestLookup_AllowInvalidCerts(t *testing.T) {
 func TestLookup_UsePreRelease(t *testing.T) {
 	tests := []struct {
 		name                                      string
+		nilTypeDefaults                           bool
 		rootValue, defaultValue, hardDefaultValue *bool
 		want                                      bool
 	}{
+		{
+			name:            "nil type defaults/no root value",
+			nilTypeDefaults: true,
+			want:            false,
+		},
+		{
+			name:            "nil type defaults/root value",
+			nilTypeDefaults: true,
+			rootValue:       new(true),
+			want:            true,
+		},
 		{
 			name:             "root overrides all",
 			rootValue:        new(false),
@@ -549,10 +593,12 @@ func TestLookup_UsePreRelease(t *testing.T) {
 			t.Parallel()
 
 			lookup := &Lookup{UsePreRelease: tc.rootValue}
-			lookup.SetTypeDefaults(
-				&Defaults{Common: CommonDefaults{UsePreRelease: tc.defaultValue}},
-				&Defaults{Common: CommonDefaults{UsePreRelease: tc.hardDefaultValue}},
-			)
+			if !tc.nilTypeDefaults {
+				lookup.SetTypeDefaults(
+					&Defaults{Common: CommonDefaults{UsePreRelease: tc.defaultValue}},
+					&Defaults{Common: CommonDefaults{UsePreRelease: tc.hardDefaultValue}},
+				)
+			}
 
 			got := lookup.usePreRelease()
 

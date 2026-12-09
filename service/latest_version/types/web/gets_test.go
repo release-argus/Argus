@@ -35,9 +35,21 @@ func TestLookup_GetType(t *testing.T) {
 func TestLookup_AllowInvalidCerts(t *testing.T) {
 	tests := []struct {
 		name                                      string
+		nilTypeDefaults                           bool
 		rootValue, defaultValue, hardDefaultValue *bool
 		want                                      bool
 	}{
+		{
+			name:            "nil type defaults/no root value",
+			nilTypeDefaults: true,
+			want:            false,
+		},
+		{
+			name:            "nil type defaults/root value",
+			nilTypeDefaults: true,
+			rootValue:       new(true),
+			want:            true,
+		},
 		{
 			name:             "root overrides all",
 			want:             true,
@@ -77,8 +89,12 @@ func TestLookup_AllowInvalidCerts(t *testing.T) {
 
 			lookup := testLookup(t, false)
 			lookup.AllowInvalidCerts = tc.rootValue
-			lookup.typeDefaults.AllowInvalidCerts = tc.defaultValue
-			lookup.typeHardDefaults.AllowInvalidCerts = tc.hardDefaultValue
+			if tc.nilTypeDefaults {
+				lookup.SetTypeDefaults(nil, nil)
+			} else {
+				lookup.typeDefaults.AllowInvalidCerts = tc.defaultValue
+				lookup.typeHardDefaults.AllowInvalidCerts = tc.hardDefaultValue
+			}
 
 			got := lookup.allowInvalidCerts()
 
