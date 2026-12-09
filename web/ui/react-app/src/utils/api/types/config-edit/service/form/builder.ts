@@ -79,6 +79,7 @@ export const buildServiceSchemaWithFallbacks = (
 		schemaData: deployedVersionSchemaData,
 		schemaDataDefaults: deployedVersionSchemaDataDefaults,
 		schemaDataTypeDefaults: deployedVersionTypeDataDefaults,
+		schemaDataTypeDefaultsHollow: deployedVersionTypeDataDefaultsHollow,
 	} = buildDeployedVersionLookupSchemaWithFallbacks(
 		data?.deployed_version,
 		defaults?.service?.deployed_version,
@@ -240,6 +241,7 @@ export const buildServiceSchemaWithFallbacks = (
 	};
 	// Hollow type-specific defaults.
 	const typeDataDefaultsHollow = {
+		deployed_version: deployedVersionTypeDataDefaultsHollow,
 		webhook: webhookTypeDataDefaultsHollow,
 	};
 	// 'Main' defaults.

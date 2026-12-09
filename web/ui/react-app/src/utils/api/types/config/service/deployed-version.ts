@@ -51,6 +51,7 @@ export type DeployedVersionLookupFileDefaults = {
 export type DeployedVersionLookupURLDefaults = {
 	allow_invalid_certs?: boolean | null;
 	method?: DeployedVersionLookupURLMethod;
+	headers?: Headers;
 };
 export type DeployedVersionLookupDefaults = {
 	type?: DeployedVersionLookupType | null;

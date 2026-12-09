@@ -34,6 +34,7 @@ import (
 	"github.com/release-argus/Argus/service/dashboard"
 	opt "github.com/release-argus/Argus/service/option"
 	opttest "github.com/release-argus/Argus/service/option/test"
+	"github.com/release-argus/Argus/service/shared"
 	"github.com/release-argus/Argus/service/status"
 	"github.com/release-argus/Argus/util"
 	"github.com/release-argus/Argus/util/errfmt"
@@ -647,13 +648,18 @@ func TestLookup_Query(t *testing.T) {
 
 func TestLookup_HTTPRequest(t *testing.T) {
 	headerAuthURL := test.HeaderAuthServer(t, "1.2.3")
+	headersPass := shared.Headers{{
+		Key:   test.LookupWithHeaderAuth.HeaderKey,
+		Value: test.LookupWithHeaderAuth.HeaderValuePass,
+	}}
 	tests := []struct {
-		name        string
-		env         map[string]string
-		serverSetup func() *httptest.Server
-		overrides   string
-		bodyRegex   string
-		errRegex    string
+		name           string
+		env            map[string]string
+		serverSetup    func() *httptest.Server
+		overrides      string
+		defaultHeaders shared.Headers
+		bodyRegex      string
+		errRegex       string
 	}{
 		{
 			name:      "url/invalid",
@@ -722,6 +728,29 @@ func TestLookup_HTTPRequest(t *testing.T) {
 			`),
 			bodyRegex: `Hook rules were not satisfied\.`,
 			errRegex:  `^$`,
+		},
+		{
+			name: "headers/from defaults",
+			overrides: test.TrimYAML(`
+				method: POST
+				url: ` + headerAuthURL + `
+			`),
+			defaultHeaders: headersPass,
+			bodyRegex:      `^[\d.]+$`,
+			errRegex:       `^$`,
+		},
+		{
+			name: "headers/own replace the defaults",
+			overrides: test.TrimYAML(`
+				method: POST
+				url: ` + headerAuthURL + `
+				headers:
+					- key: ` + test.LookupWithHeaderAuth.HeaderKey + `
+						value: ` + test.LookupWithHeaderAuth.HeaderValueFail + `
+			`),
+			defaultHeaders: headersPass,
+			bodyRegex:      `Hook rules were not satisfied\.`,
+			errRegex:       `^$`,
 		},
 		{
 			name: "basic auth/pass",
@@ -802,6 +831,7 @@ func TestLookup_HTTPRequest(t *testing.T) {
 			if err := lookup.UnmarshalYAML([]byte(overrides)); err != nil {
 				t.Fatalf("Lookup.UnmarshalYAML() failed: %v", err)
 			}
+			lookup.typeDefaults.Headers = tc.defaultHeaders
 
 			body, err := lookup.httpRequest(logx.LogFrom{})
 			e := errfmt.FormatError(err)

@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"github.com/release-argus/Argus/internal/test"
+	"github.com/release-argus/Argus/service/shared"
 )
 
 func TestDefaults_IsZero(t *testing.T) {
@@ -46,10 +47,16 @@ func TestDefaults_IsZero(t *testing.T) {
 			want: false,
 		},
 		{
+			name: "non-empty/Headers",
+			opt:  Defaults{Headers: shared.Headers{{Key: "X-Foo", Value: "bar"}}},
+			want: false,
+		},
+		{
 			name: "non-empty/all",
 			opt: Defaults{
 				AllowInvalidCerts: new(true),
 				Method:            http.MethodPost,
+				Headers:           shared.Headers{{Key: "X-Foo", Value: "bar"}},
 			},
 			want: false,
 		},

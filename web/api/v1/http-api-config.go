@@ -86,7 +86,7 @@ func (api *API) httpConfig(w http.ResponseWriter, r *http.Request) {
 				Interval:           api.Config.Defaults.Service.Options.Interval,
 				SemanticVersioning: api.Config.Defaults.Service.Options.SemanticVersioning,
 			},
-			DeployedVersionLookup: convertDeployedVersionDefaults(&api.Config.Defaults.Service.DeployedVersionLookup),
+			DeployedVersionLookup: convertAndCensorDeployedVersionDefaults(&api.Config.Defaults.Service.DeployedVersionLookup),
 			Dashboard: apitype.DashboardOptions{
 				AutoApprove: api.Config.Defaults.Service.Dashboard.AutoApprove,
 			},

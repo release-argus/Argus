@@ -142,6 +142,7 @@ const ServiceEditModalWithData: FC<ServiceEditModalWithDataProps> = ({
 		schemaDataDefaults,
 		mainDataDefaults,
 		typeDataDefaults,
+		typeDataDefaultsHollow,
 		serviceID: sID,
 	} = useSchemaContext();
 
@@ -186,6 +187,7 @@ const ServiceEditModalWithData: FC<ServiceEditModalWithDataProps> = ({
 				schemaDataDefaults,
 				mainDataDefaults,
 				typeDataDefaults,
+				typeDataDefaultsHollow,
 			);
 
 			await mutateAsync({ data: dataPayload, serviceID: serviceID ?? null })

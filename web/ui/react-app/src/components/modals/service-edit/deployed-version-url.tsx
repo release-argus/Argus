@@ -107,7 +107,7 @@ const DeployedVersionURL = () => {
 					name={`${name}.basic_auth.password`}
 				/>
 			</div>
-			<FieldKeyValMap name={`${name}.headers`} />
+			<FieldKeyValMap defaults={defaults?.headers} name={`${name}.headers`} />
 			{selectedMethod === 'POST' && (
 				<FieldTextArea
 					colSize={{ sm: 12 }}

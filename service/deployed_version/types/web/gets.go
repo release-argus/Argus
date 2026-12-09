@@ -19,6 +19,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/release-argus/Argus/service/shared"
 	"github.com/release-argus/Argus/util"
 )
 
@@ -46,6 +47,16 @@ func (l *Lookup) body() io.Reader {
 		return nil
 	}
 	return strings.NewReader(l.Body)
+}
+
+// headers resolves the request headers - the receiver's own, otherwise those of the defaults.
+func (l *Lookup) headers() shared.Headers {
+	defaults, hardDefaults := util.DerefOrZero(l.typeDefaults), util.DerefOrZero(l.typeHardDefaults)
+	return util.FirstNonEmptySlice(
+		l.Headers,
+		defaults.Headers,
+		hardDefaults.Headers,
+	)
 }
 
 // method resolves the HTTP method to use for requests.
