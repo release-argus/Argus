@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
 	openDashboardInEditMode,
 	serviceCard,
-	waitForDeployedVersionRefresh,
+	waitForVersionRefresh,
 } from './fixtures/dashboard';
 import {
 	createService,
@@ -67,7 +67,7 @@ test.describe('deployed_version=manual approve/skip actions', () => {
 			await expect(confirmButton).toHaveText(/^Approve$/i);
 			await shot('02-approve-modal', card);
 			const [response] = await Promise.all([
-				waitForDeployedVersionRefresh(page),
+				waitForVersionRefresh(page, 'deployed_version'),
 				confirmButton.click(),
 			]);
 			expect(response.ok()).toBeTruthy();
@@ -273,7 +273,7 @@ test.describe('deployed_version=manual approve/skip actions', () => {
 			expect(async () => {
 				await versionInput.fill(version);
 				const [response] = await Promise.all([
-					waitForDeployedVersionRefresh(page),
+					waitForVersionRefresh(page, 'deployed_version'),
 					saveButton.click(),
 				]);
 				expect(response.ok()).toBeTruthy();

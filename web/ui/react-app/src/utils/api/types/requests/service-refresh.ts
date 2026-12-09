@@ -25,6 +25,8 @@ type RefreshMap = {
 	deployed_version: DeployedVersionType;
 };
 
+export type VersionTarget = keyof RefreshMap;
+
 export type ServiceRefreshRequestBuilder = {
 	[K in keyof RefreshMap]: RequestBuilderBase & {
 		/* Refresh this target version of the service. */
