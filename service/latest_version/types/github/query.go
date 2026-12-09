@@ -299,7 +299,7 @@ func (l *Lookup) handleStatusForbidden(body []byte, logFrom logx.LogFrom) (int, 
 	switch {
 	// Check for rate limit.
 	case strings.Contains(bodyStr, "rate limit"):
-		err = errors.New("rate limit reached for GitHub")
+		err = fmt.Errorf("%w for GitHub", forge.ErrRateLimited)
 		logx.Warn(err, logFrom, true)
 
 		// Missing tag_name.
@@ -327,10 +327,10 @@ func (l *Lookup) handleStatusTooManyRequests(body []byte, logFrom logx.LogFrom) 
 	if err := decode.Unmarshal("json", body, &message); err != nil {
 		err = fmt.Errorf("unmarshal of GitHub API data failed: %w", err)
 		logx.Error(err, logFrom, true)
-		return 0, errors.New("too many requests made to GitHub")
+		return 0, fmt.Errorf("%w for GitHub", forge.ErrRateLimited)
 	}
 
-	return 0, fmt.Errorf("too many requests made to GitHub - %q", message.Message)
+	return 0, fmt.Errorf("%w for GitHub - %q", forge.ErrRateLimited, message.Message)
 }
 
 // getVersion returns the version and date of the first stored release

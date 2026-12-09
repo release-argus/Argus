@@ -1522,30 +1522,6 @@ func TestHandleResponse(t *testing.T) {
 			errRegex:    `^rate limit reached for codeberg.org$`,
 		},
 		{
-			name:        "429/retry window named",
-			status:      http.StatusTooManyRequests,
-			headers:     map[string]string{"Retry-After": "120"},
-			body:        `<!DOCTYPE html>`,
-			accessToken: "a-token",
-			page:        1,
-			errRegex:    `^rate limit reached for codeberg.org - retry after 120$`,
-		},
-		{
-			name:     "429/unauthenticated query names the absent credential",
-			status:   http.StatusTooManyRequests,
-			body:     `<!DOCTYPE html>`,
-			page:     1,
-			errRegex: `^rate limit reached for codeberg.org - no access_token was sent$`,
-		},
-		{
-			name:     "429/retry window and the absent credential both named",
-			status:   http.StatusTooManyRequests,
-			headers:  map[string]string{"Retry-After": "120"},
-			body:     `<!DOCTYPE html>`,
-			page:     1,
-			errRegex: `^rate limit reached for codeberg.org - retry after 120 - no access_token was sent$`,
-		},
-		{
 			name:     "unmapped/status reported with an excerpt of its body",
 			status:   http.StatusInternalServerError,
 			body:     "proxy error",
@@ -1845,6 +1821,60 @@ func TestIsRateLimited(t *testing.T) {
 
 			if got != tc.want {
 				t.Fatalf("mismatch\ngot:  %t\nwant: %t", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestHandleRateLimited(t *testing.T) {
+	tests := []struct {
+		name        string
+		headers     map[string]string
+		accessToken string
+		errRegex    string
+	}{
+		{
+			name:        "host named",
+			accessToken: "a-token",
+			errRegex:    `^rate limit reached for codeberg.org$`,
+		},
+		{
+			name:        "retry window named",
+			headers:     map[string]string{"Retry-After": "120"},
+			accessToken: "a-token",
+			errRegex:    `^rate limit reached for codeberg.org - retry after 120$`,
+		},
+		{
+			name:     "absent credential named",
+			errRegex: `^rate limit reached for codeberg.org - no access_token was sent$`,
+		},
+		{
+			name:     "retry window and absent credential both named",
+			headers:  map[string]string{"Retry-After": "120"},
+			errRegex: `^rate limit reached for codeberg.org - retry after 120 - no access_token was sent$`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			response := newResponse(
+				t,
+				"https://codeberg.org/api/v1/repos/o/r/releases",
+				http.StatusTooManyRequests,
+				tc.headers,
+				"",
+				tc.accessToken,
+			)
+
+			_, _, err := handleRateLimited(response, logx.LogFrom{Primary: t.Name()})
+			e := errfmt.FormatError(err)
+			if !util.RegexCheck(tc.errRegex, e) {
+				t.Fatalf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+			}
+			if !errors.Is(err, forge.ErrRateLimited) {
+				t.Errorf("error type mismatch\ngot:  %q\nwant: %q", e, forge.ErrRateLimited)
 			}
 		})
 	}

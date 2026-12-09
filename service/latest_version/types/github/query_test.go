@@ -18,6 +18,7 @@
 package github
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -780,39 +781,12 @@ func TestLookup_HandleResponse(t *testing.T) {
 			},
 		},
 		{
-			name:       "403 Forbidden/missing tag_name",
-			statusCode: http.StatusForbidden,
-			body:       []byte(`{"message":"some other error"}`),
-			want: wants{
-				etag:     "old",
-				errRegex: `tag_name not found at`,
-			},
-		},
-		{
-			name:       "403 Forbidden/unknown",
-			statusCode: http.StatusForbidden,
-			body:       []byte(`[{"tag_name":"v1.0.0"}]`),
-			want: wants{
-				etag:     "old",
-				errRegex: `unknown 403 response`,
-			},
-		},
-		{
 			name:       "429 Too Many Requests/rate limit",
 			statusCode: http.StatusTooManyRequests,
 			body:       []byte(`{"message":"something from GitHub"}`),
 			want: wants{
 				etag:     "old",
-				errRegex: `^too many requests made to GitHub - "something from GitHub"$`,
-			},
-		},
-		{
-			name:       "429 Too Many Requests/unmarshal fail",
-			statusCode: http.StatusTooManyRequests,
-			body:       []byte(`{"message":}`),
-			want: wants{
-				etag:     "old",
-				errRegex: `^too many requests made to GitHub$`,
+				errRegex: `^rate limit reached for GitHub - "something from GitHub"$`,
 			},
 		},
 		{
@@ -908,6 +882,88 @@ func TestLookup_HandleResponse(t *testing.T) {
 					"Data.TagFallback() mismatch\ngot:  %t\nwant: %t",
 					got, tc.want.tagFallback,
 				)
+			}
+		})
+	}
+}
+
+func TestLookup_HandleStatusForbidden(t *testing.T) {
+	tests := []struct {
+		name            string
+		body            string
+		errRegex        string
+		wantRateLimited bool
+	}{
+		{
+			name:            "rate limit",
+			body:            `{"message":"API rate limit exceeded"}`,
+			errRegex:        `^rate limit reached for GitHub$`,
+			wantRateLimited: true,
+		},
+		{
+			name:     "missing tag_name",
+			body:     `{"message":"some other error"}`,
+			errRegex: `^tag_name not found at `,
+		},
+		{
+			name:     "unknown",
+			body:     `[{"tag_name":"v1.0.0"}]`,
+			errRegex: `^unknown 403 response`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			lookup := testLookup(t)
+
+			_, err := lookup.handleStatusForbidden([]byte(tc.body), logx.LogFrom{Primary: t.Name()})
+			e := errfmt.FormatError(err)
+			if !util.RegexCheck(tc.errRegex, e) {
+				t.Fatalf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+			}
+			if got := errors.Is(err, forge.ErrRateLimited); got != tc.wantRateLimited {
+				t.Errorf("error type mismatch\ngot:  %t\nwant: %t", got, tc.wantRateLimited)
+			}
+		})
+	}
+}
+
+func TestLookup_HandleStatusTooManyRequests(t *testing.T) {
+	tests := []struct {
+		name     string
+		body     string
+		errRegex string
+	}{
+		{
+			name:     "message from GitHub",
+			body:     `{"message":"something from GitHub"}`,
+			errRegex: `^rate limit reached for GitHub - "something from GitHub"$`,
+		},
+		{
+			name:     "unmarshal fail",
+			body:     `{"message":}`,
+			errRegex: `^rate limit reached for GitHub$`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			lookup := testLookup(t)
+
+			_, err := lookup.handleStatusTooManyRequests(
+				[]byte(tc.body),
+				logx.LogFrom{Primary: t.Name()},
+			)
+			e := errfmt.FormatError(err)
+			if !util.RegexCheck(tc.errRegex, e) {
+				t.Fatalf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+			}
+			if !errors.Is(err, forge.ErrRateLimited) {
+				t.Errorf("error type mismatch\ngot:  %q\nwant: %q", e, forge.ErrRateLimited)
 			}
 		})
 	}

@@ -358,11 +358,11 @@ func isRateLimited(resp *http.Response) bool {
 // handleRateLimited processes a rate-limited response.
 func handleRateLimited(resp *http.Response, logFrom logx.LogFrom) ([]byte, int, error) {
 	note := unauthenticatedNote(resp)
-	err := fmt.Errorf("rate limit reached for %s%s", resp.Request.URL.Host, note)
+	err := fmt.Errorf("%w for %s%s", forge.ErrRateLimited, resp.Request.URL.Host, note)
 	if retryAfter := resp.Header.Get("Retry-After"); retryAfter != "" {
 		err = fmt.Errorf(
-			"rate limit reached for %s - retry after %s%s",
-			resp.Request.URL.Host, retryAfter, note,
+			"%w for %s - retry after %s%s",
+			forge.ErrRateLimited, resp.Request.URL.Host, retryAfter, note,
 		)
 	}
 	logx.Warn(err, logFrom, true)
