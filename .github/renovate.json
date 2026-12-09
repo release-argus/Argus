@@ -3,10 +3,22 @@
   "commitMessageAction": "update",
   "commitMessageExtra": "from {{currentVersion}} to {{newVersion}}",
   "commitMessageTopic": "{{depName}}",
-  "enabledManagers": ["dockerfile", "github-actions", "gomod", "npm"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "datasourceTemplate": "docker",
+      "description": "QEMU image for multi-platform Docker builds",
+      "managerFilePatterns": [".github/workflows/build-docker.yml"],
+      "matchStrings": [
+        "image: (?<depName>tonistiigi/binfmt):(?<currentValue>qemu-v[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"
+      ],
+      "versioningTemplate": "regex:^qemu-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    }
+  ],
+  "enabledManagers": ["custom.regex", "dockerfile", "github-actions", "gomod", "npm"],
   "extends": ["config:best-practices"],
   "lockFileMaintenance": {
-    "enabled": false
+    "enabled": true
   },
   "packageRules": [
     {
@@ -20,6 +32,13 @@
     {
       "groupName": "Docker base images",
       "matchManagers": ["dockerfile"],
+      "semanticCommitScope": "docker",
+      "semanticCommitType": "build"
+    },
+    {
+      "groupName": "Docker base images",
+      "labels": ["dependencies", "docker"],
+      "matchDepNames": ["tonistiigi/binfmt"],
       "semanticCommitScope": "docker",
       "semanticCommitType": "build"
     },
