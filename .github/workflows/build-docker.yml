@@ -12,6 +12,7 @@ jobs:
   build-docker:
     name: Docker Build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
@@ -30,6 +31,8 @@ jobs:
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+        with:
+          image: tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
 
       - name: Set up Docker Buildx
         id: buildx
@@ -73,8 +76,8 @@ jobs:
             quay.io/argus-io/argus:${{ github.event.release.tag_name }}
             quay.io/argus-io/argus:latest
             quay.io/argus-io/argus:master
-          cache-from: type=local,src=/tmp/.buildx-cache
-          cache-to: type=local,dest=/tmp/.buildx-cache
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
           platforms: linux/amd64,linux/arm64
           provenance: false
           build-args: |
@@ -92,8 +95,8 @@ jobs:
             releaseargus/argus:master
             ghcr.io/${{ env.repository }}:master
             quay.io/argus-io/argus:master
-          cache-from: type=local,src=/tmp/.buildx-cache
-          cache-to: type=local,dest=/tmp/.buildx-cache
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
           platforms: linux/amd64,linux/arm64
           provenance: false
           build-args: |
