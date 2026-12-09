@@ -18,6 +18,7 @@ package v1
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -39,6 +40,7 @@ import (
 	"github.com/release-argus/Argus/service"
 	"github.com/release-argus/Argus/service/dashboard"
 	dvweb "github.com/release-argus/Argus/service/deployed_version/types/web"
+	"github.com/release-argus/Argus/service/latest_version/types/forge"
 	"github.com/release-argus/Argus/service/shared"
 	svctest "github.com/release-argus/Argus/service/test"
 	"github.com/release-argus/Argus/util"
@@ -347,6 +349,12 @@ func TestHTTP_LatestVersionRefresh(t *testing.T) {
 	api := testAPI(t, file)
 	apiMu := sync.RWMutex{}
 	headerAuthURL := test.HeaderAuthServer(t, "1.2.3")
+	rateLimitedServer := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusTooManyRequests)
+		},
+	))
+	t.Cleanup(rateLimitedServer.Close)
 
 	tests := []struct {
 		name      string
@@ -609,6 +617,27 @@ func TestHTTP_LatestVersionRefresh(t *testing.T) {
 				announce:   false,
 			},
 		},
+		{
+			name:   "rate-limited source",
+			params: map[string]string{},
+			svc: test.Must(t, func() (*service.Service, error) {
+				svcCfg := svctest.PlainDefaultsConfig()
+				return service.DecodeService(
+					"yaml", []byte(test.TrimYAML(`
+						latest_version:
+							type: forgejo
+							host: `+rateLimitedServer.URL+`
+							url: owner/repo
+					`)),
+					"__name__",
+					svcCfg, notifyCfg, whCfg,
+				)
+			}),
+			wants: wants{
+				bodyRegex:  `^{"message":"rate limit reached for 127\.0\.0\.1:\d+ - no access_token was sent"}$`,
+				statusCode: http.StatusTooManyRequests,
+			},
+		},
 	}
 
 	for _, tc := range tests {
@@ -683,6 +712,37 @@ func TestHTTP_LatestVersionRefresh(t *testing.T) {
 					"Status.AnnounceChannel message count mismatch\ngot:  %d\nwant: %d",
 					gotAnnounces, wantAnnounces,
 				)
+			}
+		})
+	}
+}
+
+func TestLatestVersionRefreshStatus(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want int
+	}{
+		{
+			name: "rate limited",
+			err:  fmt.Errorf("%w for GitHub", forge.ErrRateLimited),
+			want: http.StatusTooManyRequests,
+		},
+		{
+			name: "other error",
+			err:  errors.New("unknown status code 500"),
+			want: http.StatusBadRequest,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := latestVersionRefreshStatus(tc.err)
+
+			if got != tc.want {
+				t.Errorf("mismatch\ngot:  %d\nwant: %d", got, tc.want)
 			}
 		})
 	}

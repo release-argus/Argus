@@ -33,6 +33,7 @@ import (
 	deployedver "github.com/release-argus/Argus/service/deployed_version"
 	dvbase "github.com/release-argus/Argus/service/deployed_version/types/base"
 	latestver "github.com/release-argus/Argus/service/latest_version"
+	"github.com/release-argus/Argus/service/latest_version/types/forge"
 	opt "github.com/release-argus/Argus/service/option"
 	"github.com/release-argus/Argus/service/shared"
 	"github.com/release-argus/Argus/service/status"
@@ -302,6 +303,7 @@ func (api *API) httpDeployedVersionRefreshUncreated(w http.ResponseWriter, r *ht
 //	200 OK: JSON object containing the refreshed version and the current UTC datetime.
 //	400 Bad Request: Error message.
 //	403 Forbidden: with 'overrides' set, but no service:update on the service.
+//	429 Too Many Requests: the source rate-limited the query.
 func (api *API) httpLatestVersionRefresh(w http.ResponseWriter, r *http.Request) {
 	logFrom := logx.LogFrom{Primary: "httpVersionRefresh_Latest", Secondary: getIP(r)}
 	// Service to refresh.
@@ -374,7 +376,7 @@ func (api *API) httpLatestVersionRefresh(w http.ResponseWriter, r *http.Request)
 		svc.HandleUpdateActions(true)
 	}
 	if err != nil {
-		failRequest(&w, err, http.StatusBadRequest)
+		failRequest(&w, err, latestVersionRefreshStatus(err))
 		return
 	}
 
@@ -387,6 +389,14 @@ func (api *API) httpLatestVersionRefresh(w http.ResponseWriter, r *http.Request)
 		},
 		logFrom,
 	)
+}
+
+// latestVersionRefreshStatus returns the HTTP status for a failed latest_version refresh.
+func latestVersionRefreshStatus(err error) int {
+	if errors.Is(err, forge.ErrRateLimited) {
+		return http.StatusTooManyRequests
+	}
+	return http.StatusBadRequest
 }
 
 // httpDeployedVersionRefresh handles GET /api/v1/deployed_version/refresh:
