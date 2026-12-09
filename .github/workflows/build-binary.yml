@@ -5,6 +5,9 @@ on:
     types:
       - published
 
+permissions:
+  contents: read
+
 jobs:
   build-web:
     name: Web Build
@@ -34,6 +37,8 @@ jobs:
     name: Binary Build
     needs: build-web
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     strategy:
       matrix:
         include:
@@ -47,8 +52,12 @@ jobs:
             arch: arm64
           - os: windows
             arch: amd64
+            ext: .exe
           - os: windows
             arch: arm64
+            ext: .exe
+    env:
+      OUTPUT_BINARY: ./bin/${{ github.event.repository.name }}-${{ github.event.release.tag_name }}.${{ matrix.os }}-${{ matrix.arch }}${{ matrix.ext }}
 
     steps:
       - name: Checkout
@@ -76,16 +85,10 @@ jobs:
         env:
           GOOS: ${{ matrix.os }}
           GOARCH: ${{ matrix.arch }}
-          OUTPUT_BINARY: ./bin/${{ github.event.release.tag_name }}_${{ matrix.os }}_${{ matrix.arch }}
         run: make common-build
 
       - name: Upload release asset
-        id: upload-release-asset
-        uses: actions/upload-release-asset@e8f9f06c4b078e705bd2ea027f0926603fc9b4d5 # v1
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ github.event.release.upload_url }}
-          asset_path: ./bin/${{ github.event.release.tag_name }}_${{ matrix.os }}_${{ matrix.arch }}
-          asset_name: ${{ github.event.repository.name }}-${{ github.event.release.tag_name }}.${{ matrix.os }}-${{ matrix.arch }}
-          asset_content_type: application/octet-stream
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "${TAG}" "${OUTPUT_BINARY}" --clobber --repo "${GITHUB_REPOSITORY}"
