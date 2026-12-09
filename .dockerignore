@@ -1,0 +1,29 @@
+# Allowlist: send only what the image build reads, so local secrets and state never reach it.
+*
+!_healthcheck/
+!auth/
+!cmd/
+!command/
+!config/
+!db/
+!internal/
+!notify/
+!service/
+!testing/
+!util/
+!web/
+!webhook/
+!config.yml.example
+!entrypoint.sh
+!go.mod
+!go.sum
+!LICENSE
+!Makefile
+!Makefile.common
+
+# Local state inside the allowed directories.
+**/.env*
+**/*.db
+**/config.yml
+**/node_modules
+web/ui/static
