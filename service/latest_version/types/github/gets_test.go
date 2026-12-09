@@ -39,9 +39,21 @@ func TestLookup_GetType(t *testing.T) {
 func TestLookup_AccessToken(t *testing.T) {
 	tests := []struct {
 		name                                      string
+		nilTypeDefaults                           bool
 		rootValue, defaultValue, hardDefaultValue string
 		want                                      string
 	}{
+		{
+			name:            "nil type defaults/no root value",
+			nilTypeDefaults: true,
+			want:            "",
+		},
+		{
+			name:            "nil type defaults/root value",
+			nilTypeDefaults: true,
+			rootValue:       "a",
+			want:            "a",
+		},
 		{
 			name:             "root overrides all",
 			rootValue:        "a",
@@ -68,8 +80,12 @@ func TestLookup_AccessToken(t *testing.T) {
 
 			lookup := testLookup(t)
 			lookup.AccessToken = tc.rootValue
-			lookup.typeDefaults.AccessToken = tc.defaultValue
-			lookup.typeHardDefaults.AccessToken = tc.hardDefaultValue
+			if tc.nilTypeDefaults {
+				lookup.SetTypeDefaults(nil, nil)
+			} else {
+				lookup.typeDefaults.AccessToken = tc.defaultValue
+				lookup.typeHardDefaults.AccessToken = tc.hardDefaultValue
+			}
 
 			got := lookup.accessToken()
 
@@ -152,9 +168,21 @@ func TestLookup_URL(t *testing.T) {
 func TestLookup_UsePreRelease(t *testing.T) {
 	tests := []struct {
 		name                                      string
+		nilTypeDefaults                           bool
 		rootValue, defaultValue, hardDefaultValue *bool
 		want                                      *bool
 	}{
+		{
+			name:            "nil type defaults/no root value",
+			nilTypeDefaults: true,
+			want:            new(false),
+		},
+		{
+			name:            "nil type defaults/root value",
+			nilTypeDefaults: true,
+			rootValue:       new(true),
+			want:            new(true),
+		},
 		{
 			name:             "root overrides all",
 			rootValue:        new(false),
@@ -180,10 +208,12 @@ func TestLookup_UsePreRelease(t *testing.T) {
 			t.Parallel()
 
 			lookup := &Lookup{UsePreRelease: tc.rootValue}
-			lookup.SetTypeDefaults(
-				&Defaults{UsePreRelease: tc.defaultValue},
-				&Defaults{UsePreRelease: tc.hardDefaultValue},
-			)
+			if !tc.nilTypeDefaults {
+				lookup.SetTypeDefaults(
+					&Defaults{UsePreRelease: tc.defaultValue},
+					&Defaults{UsePreRelease: tc.hardDefaultValue},
+				)
+			}
 
 			result := lookup.usePreRelease()
 

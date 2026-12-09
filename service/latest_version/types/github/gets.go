@@ -33,10 +33,11 @@ func (l *Lookup) GetType() string {
 
 // accessToken resolves the GitHub API access token.
 func (l *Lookup) accessToken() string {
+	defaults, hardDefaults := util.DerefOrZero(l.typeDefaults), util.DerefOrZero(l.typeHardDefaults)
 	return util.FirstNonDefaultWithEnv(
 		l.AccessToken,
-		l.typeDefaults.AccessToken,
-		l.typeHardDefaults.AccessToken,
+		defaults.AccessToken,
+		hardDefaults.AccessToken,
 	)
 }
 
@@ -69,10 +70,14 @@ func (l *Lookup) url(page int) string {
 
 // usePreRelease resolves whether to consider GitHub PreReleases for new versions.
 func (l *Lookup) usePreRelease() bool {
-	return *util.FirstNonDefault(
-		l.UsePreRelease,
-		l.typeDefaults.UsePreRelease,
-		l.typeHardDefaults.UsePreRelease,
+	defaults, hardDefaults := util.DerefOrZero(l.typeDefaults), util.DerefOrZero(l.typeHardDefaults)
+	return util.DerefOr(
+		util.FirstNonDefault(
+			l.UsePreRelease,
+			defaults.UsePreRelease,
+			hardDefaults.UsePreRelease,
+		),
+		false,
 	)
 }
 

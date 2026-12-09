@@ -26,9 +26,13 @@ func (l *Lookup) GetType() string {
 
 // allowInvalidCerts resolves whether invalid TLS certificates are permitted.
 func (l *Lookup) allowInvalidCerts() bool {
-	return *util.FirstNonNilPtr(
-		l.AllowInvalidCerts,
-		l.typeDefaults.AllowInvalidCerts,
-		l.typeHardDefaults.AllowInvalidCerts,
+	defaults, hardDefaults := util.DerefOrZero(l.typeDefaults), util.DerefOrZero(l.typeHardDefaults)
+	return util.DerefOr(
+		util.FirstNonNilPtr(
+			l.AllowInvalidCerts,
+			defaults.AllowInvalidCerts,
+			hardDefaults.AllowInvalidCerts,
+		),
+		false,
 	)
 }
