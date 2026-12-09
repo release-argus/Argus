@@ -4,7 +4,7 @@ import {
 	expectVersions,
 	openDashboardInEditMode,
 	serviceCard,
-	waitForDeployedVersionRefresh,
+	waitForVersionRefresh,
 } from './fixtures/dashboard';
 import {
 	type CreateServiceOptions,
@@ -197,7 +197,7 @@ test.describe('Service creation', () => {
 			'$2.0.0',
 		);
 		const [refreshResponse] = await Promise.all([
-			waitForDeployedVersionRefresh(page, id),
+			waitForVersionRefresh(page, 'deployed_version', id),
 			section.getByRole('button', { name: 'Refresh the version' }).click(),
 		]);
 		expect(refreshResponse.ok()).toBeTruthy();

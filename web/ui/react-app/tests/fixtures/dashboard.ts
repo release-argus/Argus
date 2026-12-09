@@ -1,7 +1,5 @@
 import { expect, type Page, type Response } from '@playwright/test';
 
-const DEPLOYED_VERSION_REFRESH_PATH = '/api/v1/deployed_version/refresh';
-
 /**
  * Dashboard URL with every 'hide' filter off.
  */
@@ -112,45 +110,176 @@ export const expectUpdateState = (
 		state,
 	);
 
+type VersionTarget = 'latest_version' | 'deployed_version';
+
 /**
- * The `service_id` a `deployed_version/refresh` response was for, or null for
- * any other response.
+ * The `service_id` a `<target>/refresh` response was for, or null for any
+ * other response.
  *
  * @param response - The response to inspect.
+ * @param target - The version the refresh is for.
  */
-const refreshedServiceID = (response: Response) => {
-	if (!response.url().includes(DEPLOYED_VERSION_REFRESH_PATH)) return null;
+const refreshedServiceID = (response: Response, target: VersionTarget) => {
+	const url = new URL(response.url());
+	if (!url.pathname.endsWith(`/api/v1/${target}/refresh`)) return null;
 	if (response.request().method() !== 'GET') return null;
-	return new URL(response.url()).searchParams.get('service_id');
+	return url.searchParams.get('service_id');
 };
 
 /**
- * Waits for a `deployed_version/refresh` response.
+ * Waits for a `<target>/refresh` response.
  *
  * @param page - The dashboard page.
+ * @param target - The version the refresh is for.
  * @param serviceID - Restrict to the refresh of this service; omit to match the
  *   next refresh of any service.
  */
-export const waitForDeployedVersionRefresh = (page: Page, serviceID?: string) =>
+export const waitForVersionRefresh = (
+	page: Page,
+	target: VersionTarget,
+	serviceID?: string,
+) =>
 	page.waitForResponse((response) => {
-		const refreshedID = refreshedServiceID(response);
+		const refreshedID = refreshedServiceID(response, target);
 		if (refreshedID === null) return false;
 		return serviceID === undefined || refreshedID === serviceID;
 	});
 
 /**
- * Starts recording the service IDs of every `deployed_version/refresh` response,
- * so a test can assert which services were (and weren't) targeted. Reset between
+ * Starts recording the service IDs of every `<target>/refresh` response, so a
+ * test can assert which services were (and weren't) targeted. Reset between
  * phases with `.length = 0`.
  *
  * @param page - The dashboard page.
+ * @param target - The version the refresh is for.
  * @returns The recorded IDs, appended to as responses arrive.
  */
-export const recordDeployedVersionRefreshes = (page: Page) => {
+export const recordVersionRefreshes = (page: Page, target: VersionTarget) => {
 	const serviceIDs: string[] = [];
 	page.on('response', (response) => {
-		const serviceID = refreshedServiceID(response);
+		const serviceID = refreshedServiceID(response, target);
 		if (serviceID) serviceIDs.push(serviceID);
 	});
 	return serviceIDs;
+};
+
+/**
+ * Holds each `<target>/refresh` request that `shouldHold` picks until the
+ * returned function is called, and lets the rest through.
+ *
+ * @param page - The dashboard page.
+ * @param target - The version the refresh is for.
+ * @param shouldHold - Picks the requests to hold by service ID (Default=all).
+ * @returns Releases every held request.
+ */
+export const holdVersionRefreshes = async (
+	page: Page,
+	target: VersionTarget,
+	shouldHold: (serviceID: string | null) => boolean = () => true,
+) => {
+	let release!: () => void;
+	const released = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	await page.route(
+		(url) => url.pathname.endsWith(`/api/v1/${target}/refresh`),
+		async (route) => {
+			const serviceID = new URL(route.request().url()).searchParams.get(
+				'service_id',
+			);
+			if (shouldHold(serviceID)) await released;
+			await route.continue();
+		},
+	);
+	return release;
+};
+
+export const FILTER_BUTTON_NAME = 'Filter shown services';
+
+const TARGET_LABEL: Record<VersionTarget, string> = {
+	deployed_version: 'deployed versions',
+	latest_version: 'latest versions',
+};
+
+/**
+ * The filter dropdown's action that refreshes the visible services' `target`.
+ *
+ * @param page - The dashboard page.
+ * @param target - The version the action refreshes.
+ */
+export const refreshMenuItem = (page: Page, target: VersionTarget) =>
+	page.getByRole('menuitem', {
+		exact: true,
+		name: `Refresh visible ${TARGET_LABEL[target]}`,
+	});
+
+/**
+ * Opens the filter dropdown and picks the `target` refresh action.
+ *
+ * @param page - The dashboard page.
+ * @param target - The version the action refreshes.
+ */
+export const pickRefreshFromFilterDropdown = async (
+	page: Page,
+	target: VersionTarget,
+) => {
+	await page.getByRole('button', { name: FILTER_BUTTON_NAME }).click();
+	const menuItem = refreshMenuItem(page, target);
+	await expect(menuItem).toBeVisible();
+	await menuItem.click();
+};
+
+/**
+ * Picks the `target` refresh action and waits for each of `serviceIDs` to be
+ * re-queried.
+ *
+ * @param page - The dashboard page.
+ * @param target - The version the action refreshes.
+ * @param serviceIDs - The IDs expected to be refreshed.
+ */
+export const refreshAndAwait = async (
+	page: Page,
+	target: VersionTarget,
+	serviceIDs: string[],
+) => {
+	const [responses] = await Promise.all([
+		Promise.all(
+			serviceIDs.map((id) => waitForVersionRefresh(page, target, id)),
+		),
+		pickRefreshFromFilterDropdown(page, target),
+	]);
+	for (const response of responses) {
+		expect(response.ok()).toBeTruthy();
+	}
+	const toast = page
+		.locator('[data-sonner-toast][data-type="success"]')
+		.filter({ hasText: `Refreshed ${TARGET_LABEL[target]}` })
+		.first();
+	await expect(toast).toBeVisible();
+	await expect(toast).toContainText(`Succeeded: ${serviceIDs.length}`);
+};
+
+/**
+ * Narrows the dashboard to the services matching `term`. The refresh actions
+ * target every visible service, so this keeps them off other specs' services.
+ *
+ * @param page - The dashboard page.
+ * @param term - The search term to filter by.
+ */
+export const filterServices = (page: Page, term: string) =>
+	page
+		.getByRole('textbox', { name: 'Search and filter services by name' })
+		.fill(term);
+
+/**
+ * Flips one of the filter dropdown's 'hide' toggles.
+ *
+ * @param page - The dashboard page.
+ * @param label - The toggle's label, e.g. 'Hide inactive'.
+ */
+export const toggleHideOption = async (page: Page, label: string) => {
+	await page.getByRole('button', { name: FILTER_BUTTON_NAME }).click();
+	await page.getByRole('menuitemcheckbox', { name: label }).click();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('menu')).toHaveCount(0);
 };

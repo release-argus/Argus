@@ -4,7 +4,7 @@ import {
 	DASHBOARD_SHOW_ALL,
 	openDashboardInEditMode,
 	serviceCard,
-	waitForDeployedVersionRefresh,
+	waitForVersionRefresh,
 } from './dashboard';
 import { bareEndpoint } from './test-endpoints';
 import {
@@ -572,8 +572,8 @@ const retryCreate = async (
  *
  * @param page - The dashboard page.
  * @param id - The service ID.
- * @param extra - Further service fields, as the API takes them. A `latest_version` here replaces
- *   the default lookup.
+ * @param extra - Further service fields, as the API takes them. A `latest_version`
+ *   here replaces the default lookup.
  */
 export const createServiceViaAPI = async (
 	page: Page,
@@ -753,7 +753,7 @@ export const saveDeployedVersionManual = async (
 	// click until it lands outside that window.
 	await expect(async () => {
 		const [response] = await Promise.all([
-			waitForDeployedVersionRefresh(page),
+			waitForVersionRefresh(page, 'deployed_version'),
 			saveButton.click(),
 		]);
 		expect(response.ok()).toBeTruthy();

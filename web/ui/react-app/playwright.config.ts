@@ -21,6 +21,7 @@ const SERIAL_SPECS = [
 	'create-service.spec.ts',
 	'notify.spec.ts',
 	'refresh-deployed-versions.spec.ts',
+	'refresh-latest-versions.spec.ts',
 	'service-actions-dv-manual.spec.ts',
 	'service-ordering.spec.ts',
 	'service-secret-inheritance.spec.ts',

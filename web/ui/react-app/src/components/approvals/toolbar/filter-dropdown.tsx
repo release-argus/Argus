@@ -7,9 +7,10 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { Eye } from 'lucide-react';
 import { type FC, useCallback, useMemo } from 'react';
-import RefreshDeployedVersionsMenuItem, {
+import RefreshVersionsMenuItem, {
 	canRefreshDeployedVersion,
-} from '@/components/approvals/toolbar/refresh-deployed-versions';
+	canRefreshLatestVersion,
+} from '@/components/approvals/toolbar/refresh-versions';
 import { useToolbar } from '@/components/approvals/toolbar/toolbar-context';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuCheckboxItemSortable } from '@/components/ui/dropdown-checkbox-sortable.tsx';
@@ -67,9 +68,12 @@ const FilterDropdown: FC = () => {
 		visibleServices,
 	} = useToolbar();
 	const currentHideValues = values.hide;
-	const refreshableServiceIDs = useMemo(
-		() =>
-			visibleServices.filter(canRefreshDeployedVersion).map((svc) => svc.id),
+	const latestVersionRefreshable = useMemo(
+		() => visibleServices.filter(canRefreshLatestVersion),
+		[visibleServices],
+	);
+	const deployedVersionRefreshable = useMemo(
+		() => visibleServices.filter(canRefreshDeployedVersion),
 		[visibleServices],
 	);
 
@@ -270,14 +274,24 @@ const FilterDropdown: FC = () => {
 						</DropdownMenuCheckboxItem>
 					))}
 				</DropdownMenuGroup>
-				{refreshableServiceIDs.length > 0 && (
+				{(latestVersionRefreshable.length > 0 ||
+					deployedVersionRefreshable.length > 0) && (
 					<>
 						<DropdownMenuSeparator />
 						<DropdownMenuGroup>
 							<DropdownMenuLabel>Actions:</DropdownMenuLabel>
-							<RefreshDeployedVersionsMenuItem
-								serviceIDs={refreshableServiceIDs}
-							/>
+							{latestVersionRefreshable.length > 0 && (
+								<RefreshVersionsMenuItem
+									services={latestVersionRefreshable}
+									target="latest_version"
+								/>
+							)}
+							{deployedVersionRefreshable.length > 0 && (
+								<RefreshVersionsMenuItem
+									services={deployedVersionRefreshable}
+									target="deployed_version"
+								/>
+							)}
 						</DropdownMenuGroup>
 					</>
 				)}

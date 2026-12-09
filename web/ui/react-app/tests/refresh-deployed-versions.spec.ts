@@ -2,23 +2,26 @@ import { expect, type Page, test } from '@playwright/test';
 import {
 	expectServiceLoaded,
 	expectUpdateState,
+	FILTER_BUTTON_NAME,
+	filterServices,
+	holdVersionRefreshes,
 	openDashboardInEditMode,
-	recordDeployedVersionRefreshes,
+	pickRefreshFromFilterDropdown,
+	recordVersionRefreshes,
+	refreshAndAwait,
+	refreshMenuItem,
 	serviceCard,
-	waitForDeployedVersionRefresh,
+	toggleHideOption,
 } from './fixtures/dashboard';
 import {
 	createService,
+	createServiceViaAPI,
 	LOOKUP_LATEST_VERSION_JSON,
 	screenshotsUnder,
 	trackCreatedServices,
 	withProject,
 } from './fixtures/service';
 import { bareEndpoint } from './fixtures/test-endpoints';
-
-const SEARCH_INPUT_NAME = 'Search and filter services by name';
-const FILTER_BUTTON_NAME = 'Filter shown services';
-const REFRESH_MENU_ITEM_NAME = 'Refresh visible deployed versions';
 
 // The version LOOKUP_LATEST_VERSION_JSON resolves to.
 const LATEST_VERSION = '1.2.3';
@@ -41,45 +44,6 @@ const createTrackedService = (page: Page, id: string, version = '0.0.1') =>
 		latestVersion: LOOKUP_LATEST_VERSION_JSON,
 	});
 
-const refreshMenuItem = (page: Page) =>
-	page.getByRole('menuitem', { exact: true, name: REFRESH_MENU_ITEM_NAME });
-
-/**
- * Opens the filter dropdown and picks the refresh action.
- *
- * @param page - The dashboard page.
- */
-const pickRefreshFromFilterDropdown = async (page: Page) => {
-	await page.getByRole('button', { name: FILTER_BUTTON_NAME }).click();
-	const menuItem = refreshMenuItem(page);
-	await expect(menuItem).toBeVisible();
-	await menuItem.click();
-};
-
-/**
- * Picks the refresh action and waits for each of `serviceIDs` to be re-queried.
- *
- * @param page - The dashboard page.
- * @param serviceIDs - The IDs expected to be refreshed.
- */
-const refreshAndAwait = async (page: Page, serviceIDs: string[]) => {
-	const [responses] = await Promise.all([
-		Promise.all(
-			serviceIDs.map((id) => waitForDeployedVersionRefresh(page, id)),
-		),
-		pickRefreshFromFilterDropdown(page),
-	]);
-	for (const response of responses) {
-		expect(response.ok()).toBeTruthy();
-	}
-	const toast = page
-		.locator('[data-sonner-toast][data-type="success"]')
-		.filter({ hasText: 'Refreshed deployed versions' })
-		.first();
-	await expect(toast).toBeVisible();
-	await expect(toast).toContainText(`Succeeded: ${serviceIDs.length}`);
-};
-
 /**
  * Asserts the refresh action isn't offered for the currently visible services.
  *
@@ -89,30 +53,7 @@ const expectRefreshActionHidden = async (page: Page) => {
 	await page.getByRole('button', { name: FILTER_BUTTON_NAME }).click();
 	// Wait for the menu to render, so the absence below isn't just "not yet".
 	await expect(page.getByRole('menu')).toBeVisible();
-	await expect(refreshMenuItem(page)).toHaveCount(0);
-};
-
-/**
- * Narrows the dashboard to the services matching `term`. The refresh action
- * targets every visible service, so this keeps it off other specs' services.
- *
- * @param page - The dashboard page.
- * @param term - The search term to filter by.
- */
-const filterServices = (page: Page, term: string) =>
-	page.getByRole('textbox', { name: SEARCH_INPUT_NAME }).fill(term);
-
-/**
- * Flips one of the filter dropdown's 'hide' toggles.
- *
- * @param page - The dashboard page.
- * @param label - The toggle's label, e.g. 'Hide inactive'.
- */
-const toggleHideOption = async (page: Page, label: string) => {
-	await page.getByRole('button', { name: FILTER_BUTTON_NAME }).click();
-	await page.getByRole('menuitemcheckbox', { name: label }).click();
-	await page.keyboard.press('Escape');
-	await expect(page.getByRole('menu')).toHaveCount(0);
+	await expect(refreshMenuItem(page, 'deployed_version')).toHaveCount(0);
 };
 
 test.describe('refresh visible deployed versions', () => {
@@ -140,7 +81,7 @@ test.describe('refresh visible deployed versions', () => {
 		await filterServices(page, 'REFRESH-ALL');
 		await shot('01-before-refresh');
 
-		await refreshAndAwait(page, ids);
+		await refreshAndAwait(page, 'deployed_version', ids);
 		await shot('02-after-refresh');
 	});
 
@@ -178,9 +119,12 @@ test.describe('refresh visible deployed versions', () => {
 
 		// Record every deployed_version refresh fired while the filter is
 		// applied, so we can assert the hidden service's id never appears.
-		const refreshedServiceIDs = recordDeployedVersionRefreshes(page);
+		const refreshedServiceIDs = recordVersionRefreshes(
+			page,
+			'deployed_version',
+		);
 
-		await refreshAndAwait(page, visibleIDs);
+		await refreshAndAwait(page, 'deployed_version', visibleIDs);
 		await shot('03-after-refresh');
 
 		await page.getByRole('button', { name: 'Clear search' }).click();
@@ -221,9 +165,12 @@ test.describe('refresh visible deployed versions', () => {
 			page.getByRole('heading', { name: updatableID }),
 		).toBeVisible();
 
-		const refreshedServiceIDs = recordDeployedVersionRefreshes(page);
+		const refreshedServiceIDs = recordVersionRefreshes(
+			page,
+			'deployed_version',
+		);
 
-		await refreshAndAwait(page, [updatableID]);
+		await refreshAndAwait(page, 'deployed_version', [updatableID]);
 
 		expect(refreshedServiceIDs).toContain(updatableID);
 		expect(refreshedServiceIDs).not.toContain(upToDateID);
@@ -265,9 +212,12 @@ test.describe('refresh visible deployed versions', () => {
 			page.getByRole('heading', { name: updatableID }),
 		).toBeVisible();
 
-		const refreshedServiceIDs = recordDeployedVersionRefreshes(page);
+		const refreshedServiceIDs = recordVersionRefreshes(
+			page,
+			'deployed_version',
+		);
 
-		await refreshAndAwait(page, [updatableID]);
+		await refreshAndAwait(page, 'deployed_version', [updatableID]);
 
 		// SKIPPED maps to its own hide toggle, so the up-to-date case does not cover it.
 		expect(refreshedServiceIDs).toContain(updatableID);
@@ -287,7 +237,78 @@ test.describe('refresh visible deployed versions', () => {
 		await expectUpdateState(page, id, 'UP_TO_DATE');
 
 		// Its deployed_version may change, so being up to date doesn't exclude it.
-		await refreshAndAwait(page, [id]);
+		await refreshAndAwait(page, 'deployed_version', [id]);
+	});
+
+	test('lists the services being refreshed in the progress toast', async ({
+		page,
+	}, testInfo) => {
+		const id = withProject('REFRESH-PROGRESS, DV, 1', testInfo.project.name);
+		createdIDs.push(id);
+
+		await openDashboardInEditMode(page);
+
+		await createTrackedService(page, id);
+		await filterServices(page, 'REFRESH-PROGRESS');
+		await expectServiceLoaded(page, id);
+
+		// The refresh is held, so the toast stays on its in-flight state.
+		const release = await holdVersionRefreshes(page, 'deployed_version');
+
+		await pickRefreshFromFilterDropdown(page, 'deployed_version');
+
+		const progress = page.locator('[data-sonner-toast][data-type="loading"]');
+		await expect(progress).toContainText('Refreshing deployed versions: 0/1');
+		await expect(progress).toContainText(`${id}…`);
+
+		release();
+		const toast = page
+			.locator('[data-sonner-toast][data-type="success"]')
+			.filter({ hasText: 'Refreshed deployed versions' });
+		await expect(toast).toContainText('Succeeded: 1');
+	});
+
+	test('refresh is disabled while a refresh runs', async ({
+		page,
+	}, testInfo) => {
+		const id = withProject('REFRESH-RUNNING, DV, 1', testInfo.project.name);
+		createdIDs.push(id);
+
+		await openDashboardInEditMode(page);
+
+		await createServiceViaAPI(page, id, {
+			deployed_version: {
+				json: 'version',
+				type: 'url',
+				url: bareEndpoint('{"version":"0.0.1"}'),
+			},
+		});
+		await filterServices(page, 'REFRESH-RUNNING');
+		await expectServiceLoaded(page, id);
+
+		const release = await holdVersionRefreshes(page, 'deployed_version');
+		await pickRefreshFromFilterDropdown(page, 'deployed_version');
+		await page.getByRole('button', { name: FILTER_BUTTON_NAME }).click();
+
+		await expect(
+			refreshMenuItem(page, 'deployed_version'),
+			'during refresh',
+		).toBeDisabled();
+		await expect(
+			refreshMenuItem(page, 'latest_version'),
+			'during refresh',
+		).toBeEnabled();
+
+		release();
+		await expect(
+			page
+				.locator('[data-sonner-toast][data-type="success"]')
+				.filter({ hasText: 'Refreshed deployed versions' }),
+		).toContainText('Succeeded: 1');
+		await expect(
+			refreshMenuItem(page, 'deployed_version'),
+			'after refresh',
+		).toBeEnabled();
 	});
 
 	test('excludes manual deployed_version services from the refresh action', async ({
@@ -315,9 +336,12 @@ test.describe('refresh visible deployed versions', () => {
 		await expectServiceLoaded(page, urlID);
 		await expectServiceLoaded(page, manualID);
 
-		const refreshedServiceIDs = recordDeployedVersionRefreshes(page);
+		const refreshedServiceIDs = recordVersionRefreshes(
+			page,
+			'deployed_version',
+		);
 
-		await refreshAndAwait(page, [urlID]);
+		await refreshAndAwait(page, 'deployed_version', [urlID]);
 
 		expect(refreshedServiceIDs).toContain(urlID);
 		// A manual deployed_version has no source to re-query.
@@ -348,15 +372,18 @@ test.describe('refresh visible deployed versions', () => {
 		await expectServiceLoaded(page, trackedID);
 		await expectServiceLoaded(page, untrackedID);
 
-		const refreshedServiceIDs = recordDeployedVersionRefreshes(page);
+		const refreshedServiceIDs = recordVersionRefreshes(
+			page,
+			'deployed_version',
+		);
 
-		await refreshAndAwait(page, [trackedID]);
+		await refreshAndAwait(page, 'deployed_version', [trackedID]);
 
 		expect(refreshedServiceIDs).toContain(trackedID);
 		expect(refreshedServiceIDs).not.toContain(untrackedID);
 	});
 
-	test('only re-queries deployed_version for services visible under the current inactive filter', async ({
+	test('excludes inactive services from the refresh action', async ({
 		page,
 	}, testInfo) => {
 		const activeID = withProject(
@@ -391,20 +418,15 @@ test.describe('refresh visible deployed versions', () => {
 			serviceCard(page, inactiveID).locator('[data-version-type="deployed"]'),
 		).toBeVisible();
 
-		const refreshedServiceIDs = recordDeployedVersionRefreshes(page);
-
-		// Being inactive doesn't exclude a visible service.
-		await refreshAndAwait(page, [activeID, inactiveID]);
-
-		refreshedServiceIDs.length = 0;
-		await toggleHideOption(page, 'Hide inactive');
-		await expect(page.getByRole('heading', { name: inactiveID })).toHaveCount(
-			0,
+		const refreshedServiceIDs = recordVersionRefreshes(
+			page,
+			'deployed_version',
 		);
 
-		await refreshAndAwait(page, [activeID]);
+		await refreshAndAwait(page, 'deployed_version', [activeID]);
 
 		expect(refreshedServiceIDs).toContain(activeID);
+		// Inactive services aren't tracked, so they're skipped even when visible.
 		expect(refreshedServiceIDs).not.toContain(inactiveID);
 	});
 
@@ -444,7 +466,7 @@ test.describe('refresh visible deployed versions', () => {
 		await expectServiceLoaded(page, id);
 		await page.getByRole('button', { name: FILTER_BUTTON_NAME }).click();
 		// A refreshable service is visible, so the action is on offer.
-		await expect(refreshMenuItem(page)).toBeVisible();
+		await expect(refreshMenuItem(page, 'deployed_version')).toBeVisible();
 		await page.keyboard.press('Escape');
 
 		await filterServices(page, 'z-no-service-matches-this-filter-z');
@@ -468,9 +490,9 @@ test.describe('refresh visible deployed versions', () => {
 		await expectServiceLoaded(page, id);
 
 		// The action is only ever reachable through the filter dropdown.
-		await expect(refreshMenuItem(page)).toHaveCount(0);
+		await expect(refreshMenuItem(page, 'deployed_version')).toHaveCount(0);
 
 		await page.getByRole('button', { name: FILTER_BUTTON_NAME }).click();
-		await expect(refreshMenuItem(page)).toBeVisible();
+		await expect(refreshMenuItem(page, 'deployed_version')).toBeVisible();
 	});
 });
