@@ -51,7 +51,6 @@ import { applyDefaultsRecursive } from '@/utils/api/types/config-edit/util';
 import {
 	CUSTOM_ISSUE_CODE,
 	REQUIRED_MESSAGE,
-	regexStringWithFallback,
 	safeParseListWithSchemas,
 	validateForgeHost,
 	validateRepoPath,
@@ -308,8 +307,6 @@ export const buildLatestVersionRequireSchemaWithFallbacks = (
 	const schema = latestVersionRequireSchema.extend({
 		command: commandSchema.default(commandSchemaData),
 		docker: dockerSchema,
-		regex_content: regexStringWithFallback(false, defaults?.regex_content),
-		regex_version: regexStringWithFallback(false, defaults?.regex_version),
 	});
 
 	const invalidSchemaFallback = {

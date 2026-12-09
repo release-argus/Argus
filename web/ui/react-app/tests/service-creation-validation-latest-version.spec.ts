@@ -3,6 +3,7 @@ import { SECRET_VALUE, screenshotsUnder } from './fixtures/service';
 import {
 	clickViaKeyboard,
 	expectError,
+	expectNoError,
 	expectValid,
 	openCreateServiceModal,
 	openSection,
@@ -359,7 +360,7 @@ test.describe('Service creation modal - field validation', () => {
 			);
 		});
 
-		test('url_commands - regex command must be a valid regular expression', async ({
+		test('url_commands - regex command is required, its syntax is not checked', async ({
 			page,
 		}, testInfo) => {
 			const shot = screenshotsUnder(
@@ -383,10 +384,10 @@ test.describe('Service creation modal - field validation', () => {
 
 			await expectError(
 				regexInput,
-				'(',
-				'Invalid regular expression.',
+				'',
+				'Required.',
 				shot,
-				'01-url-command-regex-invalid',
+				'01-url-command-regex-required',
 			);
 
 			await expectValid(
@@ -402,6 +403,14 @@ test.describe('Service creation modal - field validation', () => {
 				'Required.',
 				shot,
 				'03-url-command-regex-required',
+			);
+
+			// The server checks regex syntax, as JS RegExp and Go RE2 differ.
+			await expectValid(
+				regexInput,
+				'(',
+				shot,
+				'04-url-command-regex-syntax-unchecked',
 			);
 		});
 
@@ -487,7 +496,7 @@ test.describe('Service creation modal - field validation', () => {
 			);
 		});
 
-		test('require - regex_content and regex_version must be valid regular expressions', async ({
+		test('require - regex_content and regex_version syntax is not checked', async ({
 			page,
 		}, testInfo) => {
 			const shot = screenshotsUnder(
@@ -511,15 +520,14 @@ test.describe('Service creation modal - field validation', () => {
 				'01-require-regex-content-empty',
 				section,
 			);
-			await expectError(
+			await expectNoError(
 				contentInput,
 				'(',
-				'Invalid regular expression.',
 				shot,
-				'02-require-regex-content-invalid',
+				'02-require-regex-content-syntax-unchecked',
 				section,
 			);
-			await expectValid(
+			await expectNoError(
 				contentInput,
 				'v([0-9.]+)',
 				shot,
@@ -537,15 +545,14 @@ test.describe('Service creation modal - field validation', () => {
 				'04-require-regex-version-empty',
 				section,
 			);
-			await expectError(
+			await expectNoError(
 				versionInput,
 				'[',
-				'Invalid regular expression.',
 				shot,
-				'05-require-regex-version-invalid',
+				'05-require-regex-version-syntax-unchecked',
 				section,
 			);
-			await expectValid(
+			await expectNoError(
 				versionInput,
 				'^[0-9.]+$',
 				shot,

@@ -13,6 +13,7 @@ import {
 	deleteService,
 	LOOKUP_LATEST_VERSION_JSON,
 	openEditModalFromBackend,
+	saveEdit,
 	screenshot,
 	screenshotsUnder,
 	trackCreatedServices,
@@ -244,8 +245,24 @@ test.describe('Service creation', () => {
 	});
 });
 
-// Created through the API, as the form's JS RegExp check rejects Go-only regex syntax.
-test.describe('Service edit - Go-only deployed_version regex', () => {
+// A url latest_version lookup of LOOKUP_LATEST_VERSION_JSON with Go-only regexes.
+const GO_REGEX_LATEST_VERSION = {
+	require: {
+		regex_content: String.raw`(?m)^\{"version":"{{ version }}"`,
+		regex_version: String.raw`(?i)^[\d.]+$`,
+	},
+	type: 'url',
+	url: LOOKUP_LATEST_VERSION_JSON.url,
+	url_commands: [
+		{
+			index: 0,
+			regex: String.raw`(?i)"version":\s*"(?P<v>[\d.]+)"`,
+			type: 'regex',
+		},
+	],
+};
+
+test.describe('Service edit - Go-only regex', () => {
 	const createdIDs = trackCreatedServices();
 
 	test('deployed-version=url opens with its type, URL and Go-only regex', async ({
@@ -297,6 +314,130 @@ test.describe('Service edit - Go-only deployed_version regex', () => {
 		await expect(valueInputFor(section, 'RegEx', { exact: true })).toHaveValue(
 			regex,
 		);
+	});
+
+	test('latest-version=url opens with its Go-only url_command and require regexes', async ({
+		page,
+	}, testInfo) => {
+		const id = withProject('LV_GO_REGEX=URL', testInfo.project.name);
+		createdIDs.push(id);
+		await openDashboardInEditMode(page);
+		await createServiceViaAPI(page, id, {
+			latest_version: GO_REGEX_LATEST_VERSION,
+		});
+
+		const dialog = await openEditModalFromBackend(page, id);
+		const section = await openSection(dialog, 'Latest Version');
+		await section.getByRole('button', { name: /^require:?$/i }).click();
+
+		await expect(section.locator('#latest_version\\.type')).toContainText(
+			/^url$/i,
+		);
+		await expect(
+			section.locator('input[name="latest_version.url_commands.0.regex"]'),
+		).toHaveValue(GO_REGEX_LATEST_VERSION.url_commands[0].regex);
+		await expect(
+			section.locator('input[name="latest_version.require.regex_content"]'),
+		).toHaveValue(GO_REGEX_LATEST_VERSION.require.regex_content);
+		await expect(
+			section.locator('input[name="latest_version.require.regex_version"]'),
+		).toHaveValue(GO_REGEX_LATEST_VERSION.require.regex_version);
+	});
+
+	test('latest-version=url refreshes with a Go-only url_command regex', async ({
+		page,
+	}, testInfo) => {
+		const id = withProject('LV_GO_REGEX=REFRESH', testInfo.project.name);
+		createdIDs.push(id);
+		await openDashboardInEditMode(page);
+		await createServiceViaAPI(page, id, {
+			latest_version: GO_REGEX_LATEST_VERSION,
+		});
+
+		const dialog = await openEditModalFromBackend(page, id);
+		const section = await openSection(dialog, 'Latest Version');
+
+		const [refreshResponse] = await Promise.all([
+			page.waitForResponse(
+				(res) =>
+					res.url().includes('/api/v1/latest_version/refresh') &&
+					res.request().method() === 'GET',
+			),
+			section.getByRole('button', { name: 'Refresh the version' }).click(),
+		]);
+		expect(refreshResponse.ok()).toBeTruthy();
+		await expect(section.getByText('Failed to refresh:')).toHaveCount(0);
+		await expect(section.getByText('Latest version: 1.2.3')).toBeVisible();
+	});
+
+	for (const deployedVersion of [
+		{ regex: 'v(?P<v>[0-9.]+)', type: 'url', url: bareEndpoint('v1.2.3') },
+		{
+			path: VERSION_FILE,
+			regex: 'productversion="(?P<v>[^"]+)"',
+			type: 'file',
+		},
+	]) {
+		test(`deployed-version=${deployedVersion.type} - a service with Go-only regexes saves an edit`, async ({
+			page,
+		}, testInfo) => {
+			const id = withProject(
+				`GO_REGEX=SAVE_${deployedVersion.type.toUpperCase()}`,
+				testInfo.project.name,
+			);
+			createdIDs.push(id);
+			await openDashboardInEditMode(page);
+			await createServiceViaAPI(page, id, {
+				deployed_version: deployedVersion,
+				latest_version: GO_REGEX_LATEST_VERSION,
+			});
+
+			const dialog = await openEditModalFromBackend(page, id);
+			const section = await openSection(dialog, 'Dashboard:');
+			await section
+				.locator('input[name="dashboard.web_url"]')
+				.fill('https://example.com');
+
+			await saveEdit(dialog);
+
+			const reopened = await openEditModalFromBackend(page, id);
+			const dv = await openSection(reopened, 'Deployed Version');
+			await expect(valueInputFor(dv, 'RegEx', { exact: true })).toHaveValue(
+				deployedVersion.regex,
+			);
+			const lv = await openSection(reopened, 'Latest Version');
+			await lv.getByRole('button', { name: /^require:?$/i }).click();
+			await expect(
+				lv.locator('input[name="latest_version.url_commands.0.regex"]'),
+			).toHaveValue(GO_REGEX_LATEST_VERSION.url_commands[0].regex);
+			await expect(
+				lv.locator('input[name="latest_version.require.regex_content"]'),
+			).toHaveValue(GO_REGEX_LATEST_VERSION.require.regex_content);
+			await expect(
+				lv.locator('input[name="latest_version.require.regex_version"]'),
+			).toHaveValue(GO_REGEX_LATEST_VERSION.require.regex_version);
+		});
+	}
+
+	test('an edit with a regex Go rejects shows the server error', async ({
+		page,
+	}, testInfo) => {
+		const id = withProject('GO_REGEX=REJECTED', testInfo.project.name);
+		createdIDs.push(id);
+		await openDashboardInEditMode(page);
+		await createServiceViaAPI(page, id, {
+			latest_version: GO_REGEX_LATEST_VERSION,
+		});
+
+		const dialog = await openEditModalFromBackend(page, id);
+		const section = await openSection(dialog, 'Latest Version');
+		await section
+			.locator('input[name="latest_version.url_commands.0.regex"]')
+			.fill('(');
+		await dialog.locator('#modal-action').click();
+
+		await expect(dialog.getByText(/error parsing regexp/)).toBeVisible();
+		await expect(dialog).toBeVisible();
 	});
 });
 

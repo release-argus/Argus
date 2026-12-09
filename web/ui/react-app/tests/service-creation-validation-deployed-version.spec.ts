@@ -54,9 +54,7 @@ test.describe('Service creation modal - field validation', () => {
 			);
 		});
 
-		test('type=file - path and regex are validated', async ({
-			page,
-		}, testInfo) => {
+		test('type=file - path is validated', async ({ page }, testInfo) => {
 			const shot = screenshotsUnder(
 				page,
 				testInfo.project.name,
@@ -74,12 +72,6 @@ test.describe('Service creation modal - field validation', () => {
 				error: 'Must be an absolute path.',
 				input: valueInputFor(section, 'Path', { exact: true }),
 			};
-			const badRegex = {
-				bad: '(',
-				badSlug: 'file-regex-invalid',
-				error: 'Invalid regular expression.',
-				input: valueInputFor(section, 'RegEx', { exact: true }),
-			};
 			await runValidations(section, shot, [
 				{ ...badPath, good: '', goodSlug: 'file-path-empty-ok' },
 				{
@@ -93,8 +85,6 @@ test.describe('Service creation modal - field validation', () => {
 					good: '${APP_DIR}/VERSION',
 					goodSlug: 'file-path-env-var-valid',
 				},
-				{ ...badRegex, good: '', goodSlug: 'file-regex-optional' },
-				{ ...badRegex, good: '.*', goodSlug: 'file-regex-without-capture' },
 			]);
 		});
 
@@ -204,6 +194,14 @@ test.describe('Service creation modal - field validation', () => {
 					'02-regex-required-toggle-on',
 				);
 
+				// The server checks regex syntax, as JS RegExp and Go RE2 differ.
+				await expectValid(
+					regexInput,
+					'(',
+					shot,
+					'03-regex-syntax-unchecked-toggle-on',
+				);
+
 				await templateToggle.click();
 				await expect(regexInput, 'after toggle off').toHaveAttribute(
 					'aria-invalid',
@@ -215,7 +213,7 @@ test.describe('Service creation modal - field validation', () => {
 					regexInput,
 					'v([0-9.]+)',
 					shot,
-					'03-regex-valid-toggle-on',
+					'04-regex-valid-toggle-on',
 				);
 			});
 		}

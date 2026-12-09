@@ -572,7 +572,8 @@ const retryCreate = async (
  *
  * @param page - The dashboard page.
  * @param id - The service ID.
- * @param extra - Further service fields, as the API takes them.
+ * @param extra - Further service fields, as the API takes them. A `latest_version` here replaces
+ *   the default lookup.
  */
 export const createServiceViaAPI = async (
 	page: Page,
@@ -583,8 +584,6 @@ export const createServiceViaAPI = async (
 	await retryCreate(() =>
 		page.request.put('api/v1/service/new', {
 			data: {
-				...extra,
-				id,
 				latest_version: {
 					type: 'url',
 					url,
@@ -592,6 +591,8 @@ export const createServiceViaAPI = async (
 						{ index: 0, regex: urlCommandRegex?.regex, type: 'regex' },
 					],
 				},
+				...extra,
+				id,
 			},
 		}),
 	);
