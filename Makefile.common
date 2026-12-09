@@ -94,7 +94,7 @@ common-build:
 			echo '>> compressing assets'; \
 			web/ui/compress_web.sh; \
 			echo '>> building binaries'; \
-			CGO_ENABLED=0; \
+			export CGO_ENABLED=0; \
 			go build \
 				-tags='${GO_BUILD_TAGS}' \
 				-ldflags=\"\
