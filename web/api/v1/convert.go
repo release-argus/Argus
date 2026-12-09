@@ -53,7 +53,7 @@ func convertAndCensorDefaults(input *config.Defaults) apitype.Defaults {
 				SemanticVersioning: input.Service.Options.SemanticVersioning,
 			},
 			LatestVersion:         convertAndCensorLatestVersionDefaults(&input.Service.LatestVersion),
-			DeployedVersionLookup: convertDeployedVersionDefaults(&input.Service.DeployedVersionLookup),
+			DeployedVersionLookup: convertAndCensorDeployedVersionDefaults(&input.Service.DeployedVersionLookup),
 			Dashboard: apitype.DashboardOptions{
 				AutoApprove: input.Service.Dashboard.AutoApprove,
 			},
@@ -133,15 +133,22 @@ func convertAndCensorLatestVersionForgejoHosts(
 	return hosts
 }
 
-// convertDeployedVersionDefaults converts deployed_version defaults to API Type.
-func convertDeployedVersionDefaults(
+// convertAndCensorDeployedVersionDefaults converts deployed_version defaults to API Type,
+// censoring any secrets.
+func convertAndCensorDeployedVersionDefaults(
 	input *deployedver.Defaults,
 ) apitype.DeployedVersionLookupDefaults {
+	var headers []apitype.Header
+	for _, header := range input.URL.Headers {
+		headers = append(headers, apitype.Header{Key: header.Key, Value: util.SecretValue})
+	}
+
 	return apitype.DeployedVersionLookupDefaults{
 		Type: input.Type,
 		URL: apitype.DeployedVersionLookupURLDefaults{
 			AllowInvalidCerts: input.URL.AllowInvalidCerts,
 			Method:            input.URL.Method,
+			Headers:           headers,
 		},
 		File: apitype.DeployedVersionLookupFileDefaults{
 			Regex:         input.File.Regex,

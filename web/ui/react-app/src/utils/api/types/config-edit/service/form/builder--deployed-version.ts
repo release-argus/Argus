@@ -109,13 +109,14 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 	const dvManualSchema = deployedVersionManualSchema.extend(typeSchemas.manual);
 
 	// URL schema.
+	const defaultHeaders = combinedDefaults.url?.headers ?? [];
 	const {
 		schema: headersSchema,
 		schemaData: headersSchemaData,
-		schemaDataDefaults: headersSchemaDataDefaults,
+		schemaDataDefaults: headersSchemaDataDefaultsHollow,
 	} = buildHeadersSchemaWithFallbacks(
 		data && 'headers' in data ? data.headers : [],
-		[],
+		defaultHeaders,
 	);
 	const dvURLSchema = deployedVersionURLSchema
 		.extend({
@@ -197,11 +198,11 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 		[DEPLOYED_VERSION_LOOKUP_TYPE.URL.value]: safeParse({
 			data: {
 				...combinedDefaults.url,
-				headers: headersSchemaDataDefaults,
+				headers: defaultHeaders,
 				type: DEPLOYED_VERSION_LOOKUP_TYPE.URL.value,
 			},
 			fallback: {
-				headers: headersSchemaDataDefaults,
+				headers: defaultHeaders,
 				method: null,
 				type: DEPLOYED_VERSION_LOOKUP_TYPE.URL.value,
 			},
@@ -217,5 +218,10 @@ export const buildDeployedVersionLookupSchemaWithFallbacks = (
 			type: defaultType,
 		},
 		schemaDataTypeDefaults: schemaDataTypeDefaults,
+		schemaDataTypeDefaultsHollow: {
+			[DEPLOYED_VERSION_LOOKUP_TYPE.URL.value]: {
+				headers: headersSchemaDataDefaultsHollow,
+			},
+		},
 	};
 };

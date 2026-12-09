@@ -82,7 +82,7 @@ func (l *Lookup) httpRequest(logFrom logx.LogFrom) ([]byte, error) {
 	}
 
 	// Set headers.
-	for _, header := range l.Headers {
+	for _, header := range l.headers() {
 		req.Header.Set(
 			util.EvalEnvVars(header.Key),
 			util.EvalEnvVars(header.Value),

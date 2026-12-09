@@ -20,19 +20,22 @@ import (
 	"strings"
 
 	"github.com/release-argus/Argus/service/deployed_version/types/web/constants"
+	"github.com/release-argus/Argus/service/shared"
 	"github.com/release-argus/Argus/util/polymorphic"
 )
 
 // Defaults are the URL-specific default values for a Lookup.
 type Defaults struct {
-	AllowInvalidCerts *bool  `json:"allow_invalid_certs,omitzero" yaml:"allow_invalid_certs,omitzero"` // Default - false = Disallows invalid HTTPS certificates.
-	Method            string `json:"method,omitzero" yaml:"method,omitzero"`                           // HTTP method.
+	AllowInvalidCerts *bool          `json:"allow_invalid_certs,omitzero" yaml:"allow_invalid_certs,omitzero"` // Default - false = Disallows invalid HTTPS certificates.
+	Method            string         `json:"method,omitzero" yaml:"method,omitzero"`                           // HTTP method.
+	Headers           shared.Headers `json:"headers,omitempty" yaml:"headers,omitempty"`                       // Request headers.
 }
 
 // IsZero implements the yaml.IsZeroer interface.
 func (d Defaults) IsZero() bool {
 	return d.AllowInvalidCerts == nil &&
-		d.Method == ""
+		d.Method == "" &&
+		len(d.Headers) == 0
 }
 
 // Default sets the values of the receiver to their default values.

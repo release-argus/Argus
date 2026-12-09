@@ -775,6 +775,65 @@ test.describe('Service edit - deployed_version inheriting a manual default', () 
 	});
 });
 
+test.describe('Service edit - deployed_version url headers with defaults', () => {
+	const createdIDs = trackCreatedServices();
+
+	test("keeps a header of the service's own that shares a default's key", async ({
+		page,
+	}, testInfo) => {
+		const baseID = 'DV=URL, OWN HEADER WITH DEFAULT KEY';
+		const id = withProject(baseID, testInfo.project.name);
+		createdIDs.push(id);
+		await openDashboardInEditMode(page);
+		await createService(page, id, {
+			deployedVersion: {
+				headers: [
+					{
+						key: LOOKUP_WITH_HEADER_AUTH.headerKey,
+						value: LOOKUP_WITH_HEADER_AUTH.headerValuePass,
+					},
+				],
+				type: 'url',
+				url: LOOKUP_WITH_HEADER_AUTH.urlValid,
+			},
+			latestVersion: LOOKUP_LATEST_VERSION_JSON,
+		});
+
+		// Serve a default header with the same key, censored like the service's own.
+		await mockServiceDefaults(page, {
+			deployed_version: {
+				url: {
+					headers: [
+						{ key: LOOKUP_WITH_HEADER_AUTH.headerKey, value: '<secret>' },
+					],
+				},
+			},
+		});
+
+		const dialog = await openEditModalFromBackend(page, id);
+		const section = await openSection(dialog, 'Deployed Version');
+		await expect(
+			section.locator('input[name="deployed_version.headers.0.key"]'),
+		).toHaveValue(LOOKUP_WITH_HEADER_AUTH.headerKey);
+		// Refreshing only passes the header auth with the service's own header.
+		await section.getByRole('button', { name: 'Refresh the version' }).click();
+		await expect(section).toContainText(/Deployed version: \d/);
+
+		// Save with an unrelated change, leaving the headers as loaded.
+		await (await openSection(dialog, 'Dashboard:'))
+			.locator('input[name="dashboard.web_url"]')
+			.fill('https://example.com');
+		const saveRequest = page.waitForRequest(
+			(req) => req.method() === 'PUT' && req.url().includes('service/config'),
+		);
+		await saveEdit(dialog);
+		const sent = (await saveRequest).postDataJSON().deployed_version;
+		expect(sent.headers).toMatchObject([
+			{ key: LOOKUP_WITH_HEADER_AUTH.headerKey, old_index: 0 },
+		]);
+	});
+});
+
 test.describe('Service name uniqueness', () => {
 	const createdIDs = trackCreatedServices();
 

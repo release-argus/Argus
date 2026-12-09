@@ -710,14 +710,16 @@ func (d DeployedVersionLookupDefaults) IsZero() bool {
 
 // DeployedVersionLookupURLDefaults are the default values for a 'url' deployed_version lookup.
 type DeployedVersionLookupURLDefaults struct {
-	AllowInvalidCerts *bool  `json:"allow_invalid_certs,omitzero" yaml:"allow_invalid_certs,omitzero"` // Default - false = Disallows invalid HTTPS certificates.
-	Method            string `json:"method,omitzero" yaml:"method,omitzero"`                           // HTTP method.
+	AllowInvalidCerts *bool    `json:"allow_invalid_certs,omitzero" yaml:"allow_invalid_certs,omitzero"` // Default - false = Disallows invalid HTTPS certificates.
+	Method            string   `json:"method,omitzero" yaml:"method,omitzero"`                           // HTTP method.
+	Headers           []Header `json:"headers,omitempty" yaml:"headers,omitempty"`                       // Request headers.
 }
 
 // IsZero implements the yaml.IsZeroer interface.
 func (d DeployedVersionLookupURLDefaults) IsZero() bool {
 	return d.AllowInvalidCerts == nil &&
-		d.Method == ""
+		d.Method == "" &&
+		len(d.Headers) == 0
 }
 
 // DeployedVersionLookupFileDefaults are the default values for a 'file' deployed_version lookup.

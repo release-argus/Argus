@@ -354,6 +354,60 @@ test.describe('Service creation modal - field validation', () => {
 			await expect(templateToggle, 'url').not.toBeChecked();
 		});
 
+		test('configured defaults - URL headers are inherited until set', async ({
+			page,
+		}) => {
+			await mockServiceDefaults(page, {
+				deployed_version: {
+					url: { headers: [{ key: 'X-Default', value: '<secret>' }] },
+				},
+			});
+			// Record each refresh's overrides, answering without a query.
+			const sentOverrides: Record<string, unknown>[] = [];
+			await page.route(
+				'**/api/v1/deployed_version/refresh_uncreated?*',
+				async (route) => {
+					const overrides = new URL(route.request().url()).searchParams.get(
+						'overrides',
+					);
+					sentOverrides.push(JSON.parse(overrides || '{}'));
+					await route.fulfill({ json: { version: '1.2.3' } });
+				},
+			);
+			const dialog = await openCreateServiceModal(page);
+			const section = await openSection(dialog, 'Deployed Version');
+			const keyInput = section.locator(
+				'input[name="deployed_version.headers.0.key"]',
+			);
+			const valueInput = section.locator(
+				'input[name="deployed_version.headers.0.value"]',
+			);
+			const refreshButton = section.getByRole('button', {
+				name: 'Refresh the version',
+			});
+
+			await expect(keyInput).toHaveAttribute('placeholder', 'X-Default');
+			await expect(valueInput).toHaveAttribute('placeholder', '<secret>');
+			await section
+				.getByRole('textbox', { exact: true, name: 'Value field for URL' })
+				.fill('https://example.com/version');
+			await refreshButton.click();
+			await expect.poll(() => sentOverrides.length).toBe(1);
+			expect(sentOverrides[0].headers ?? null).toBeNull();
+
+			// Rows the user fills are kept, even when identical to the defaults.
+			await keyInput.fill('X-Default');
+			await valueInput.fill('<secret>');
+			// Refreshes are throttled, so retry until a second is sent.
+			await expect(async () => {
+				await refreshButton.click();
+				expect(sentOverrides.length).toBeGreaterThan(1);
+			}).toPass();
+			expect(sentOverrides.at(-1)?.headers).toMatchObject([
+				{ key: 'X-Default', value: '<secret>' },
+			]);
+		});
+
 		test('type=manual - version field has no field-level validation', async ({
 			page,
 		}, testInfo) => {

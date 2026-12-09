@@ -20,11 +20,13 @@ import (
 	"io"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/release-argus/Argus/internal/test"
+	"github.com/release-argus/Argus/service/shared"
 )
 
 func TestLookup_GetType(t *testing.T) {
@@ -163,6 +165,80 @@ func TestLookup_Body(t *testing.T) {
 
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("mismatch\ngot:  %s\nwant: %s", readerString(got), readerString(tc.want))
+			}
+		})
+	}
+}
+
+func TestLookup_Headers(t *testing.T) {
+	own := shared.Headers{{Key: "X-Own", Value: "own"}}
+	soft := shared.Headers{{Key: "X-Soft", Value: "soft"}}
+	hard := shared.Headers{{Key: "X-Hard", Value: "hard"}}
+
+	tests := []struct {
+		name                                      string
+		nilTypeDefaults                           bool
+		rootValue, defaultValue, hardDefaultValue shared.Headers
+		want                                      shared.Headers
+	}{
+		{
+			name:            "nil type defaults/no root value",
+			nilTypeDefaults: true,
+			want:            nil,
+		},
+		{
+			name:            "nil type defaults/root value",
+			nilTypeDefaults: true,
+			rootValue:       own,
+			want:            own,
+		},
+		{
+			name:             "root replaces all defaults",
+			rootValue:        own,
+			defaultValue:     soft,
+			hardDefaultValue: hard,
+			want:             own,
+		},
+		{
+			name:             "default replaces hardDefault",
+			defaultValue:     soft,
+			hardDefaultValue: hard,
+			want:             soft,
+		},
+		{
+			name:             "hardDefault is last resort",
+			hardDefaultValue: hard,
+			want:             hard,
+		},
+		{
+			name:         "empty root uses the defaults",
+			rootValue:    shared.Headers{},
+			defaultValue: soft,
+			want:         soft,
+		},
+		{
+			name: "none",
+			want: nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			lookup := testLookup(t)
+			lookup.Headers = tc.rootValue
+			if tc.nilTypeDefaults {
+				lookup.SetTypeDefaults(nil, nil)
+			} else {
+				lookup.typeDefaults.Headers = tc.defaultValue
+				lookup.typeHardDefaults.Headers = tc.hardDefaultValue
+			}
+
+			got := lookup.headers()
+
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("mismatch\ngot:  %v\nwant: %v", got, tc.want)
 			}
 		})
 	}

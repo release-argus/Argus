@@ -65,7 +65,8 @@ func TestDecodeDefaults(t *testing.T) {
 				"type": "url",
 				"url": {
 					"allow_invalid_certs": true,
-					"method": "GET"
+					"method": "GET",
+					"headers": [{"key": "X-Foo", "value": "bar"}]
 				},
 				"file": {
 					"regex": "v([0-9.]+)",
@@ -77,6 +78,9 @@ func TestDecodeDefaults(t *testing.T) {
 				url:
 					allow_invalid_certs: true
 					method: GET
+					headers:
+						- key: X-Foo
+							value: bar
 				file:
 					regex: v([0-9.]+)
 					regex_template: $1
@@ -91,6 +95,9 @@ func TestDecodeDefaults(t *testing.T) {
 				url:
 					allow_invalid_certs: true
 					method: GET
+					headers:
+						- key: X-Foo
+							value: bar
 				file:
 					regex: v([0-9.]+)
 					regex_template: $1
@@ -100,6 +107,9 @@ func TestDecodeDefaults(t *testing.T) {
 				url:
 					allow_invalid_certs: true
 					method: GET
+					headers:
+						- key: X-Foo
+							value: bar
 				file:
 					regex: v([0-9.]+)
 					regex_template: $1

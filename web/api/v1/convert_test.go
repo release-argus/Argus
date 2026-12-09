@@ -47,6 +47,7 @@ import (
 	lvweb "github.com/release-argus/Argus/service/latest_version/types/web"
 	opt "github.com/release-argus/Argus/service/option"
 	opttest "github.com/release-argus/Argus/service/option/test"
+	"github.com/release-argus/Argus/service/shared"
 	"github.com/release-argus/Argus/service/status"
 	statustest "github.com/release-argus/Argus/service/status/test"
 	svctest "github.com/release-argus/Argus/service/test"
@@ -1174,7 +1175,7 @@ func TestConvertAndCensorDeployedVersionLookup__envVarType(t *testing.T) {
 	}
 }
 
-func TestConvertDeployedVersionDefaults(t *testing.T) {
+func TestConvertAndCensorDeployedVersionDefaults(t *testing.T) {
 	tests := []struct {
 		name  string
 		input *deployedver.Defaults
@@ -1197,6 +1198,21 @@ func TestConvertDeployedVersionDefaults(t *testing.T) {
 			},
 			want: apitype.DeployedVersionLookupDefaults{
 				URL: apitype.DeployedVersionLookupURLDefaults{AllowInvalidCerts: new(true), Method: "POST"},
+			},
+		},
+		{
+			name: "url/headers censored",
+			input: &deployedver.Defaults{
+				URL: dvweb.Defaults{Headers: shared.Headers{
+					{Key: "X-Token", Value: "secret-token"},
+					{Key: "X-Other", Value: "other"},
+				}},
+			},
+			want: apitype.DeployedVersionLookupDefaults{
+				URL: apitype.DeployedVersionLookupURLDefaults{Headers: []apitype.Header{
+					{Key: "X-Token", Value: util.SecretValue},
+					{Key: "X-Other", Value: util.SecretValue},
+				}},
 			},
 		},
 		{
@@ -1224,7 +1240,7 @@ func TestConvertDeployedVersionDefaults(t *testing.T) {
 
 			had := decode.ToYAMLString(tc.input, "")
 
-			result := convertDeployedVersionDefaults(tc.input)
+			result := convertAndCensorDeployedVersionDefaults(tc.input)
 
 			got := decode.ToYAMLString(result, "")
 			want := decode.ToYAMLString(tc.want, "")

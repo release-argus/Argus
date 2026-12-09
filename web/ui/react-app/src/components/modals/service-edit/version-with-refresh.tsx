@@ -18,6 +18,7 @@ import {
 } from '@/utils/api/types/config/service/deployed-version';
 import type { LatestVersionLookupType } from '@/utils/api/types/config/service/latest-version';
 import type { ServiceSummary } from '@/utils/api/types/config/summary';
+import { omitDefaultHeaders } from '@/utils/api/types/config-edit/service/api/conversions';
 import {
 	type URLCommandsSchemaWithValidation,
 	urlCommandsSchemaOutgoing,
@@ -45,6 +46,7 @@ const VersionWithRefresh: FC<VersionWithRefreshProps> = ({ vType }) => {
 		schema: schemaFull,
 		schemaData: originalData,
 		schemaDataDefaults,
+		typeDataDefaultsHollow,
 	} = useSchemaContext();
 
 	const [lastFetched, setLastFetched] = useState(0);
@@ -75,18 +77,26 @@ const VersionWithRefresh: FC<VersionWithRefreshProps> = ({ vType }) => {
 		mutationFn: async () => {
 			if (originalData === null) return null;
 
-			const dataConverted = schema.parse(data);
+			let dataConverted = schema.parse(data);
+			let original = originalData[vType];
 			// Trim URL Commands.
 			if (vType === 'latest_version' && 'url_commands' in dataConverted) {
 				normaliseURLCommands(originalData.latest_version.url_commands);
 				normaliseURLCommands(dataConverted.url_commands);
+			}
+			// Leave headers still on the defaults for the lookup to inherit.
+			if (vType === 'deployed_version') {
+				const defaultHeadersHollow =
+					typeDataDefaultsHollow?.deployed_version?.url?.headers;
+				dataConverted = omitDefaultHeaders(dataConverted, defaultHeadersHollow);
+				original = omitDefaultHeaders(original, defaultHeadersHollow);
 			}
 
 			return await mapRequest('VERSION_REFRESH', {
 				data: dataConverted,
 				dataSemanticVersioning: semanticVersioning ?? null,
 				dataTarget: vType,
-				original: originalData[vType],
+				original: original,
 				originalSemanticVersioning:
 					originalData?.options?.semantic_versioning ?? null,
 				serviceID: serviceID,
