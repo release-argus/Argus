@@ -22,9 +22,17 @@ import { bareEndpoint } from './fixtures/test-endpoints';
 
 const REFRESH_PATH = '/api/v1/latest_version/refresh';
 
+const URL_DEPLOYED_VERSION = {
+	deployed_version: {
+		json: 'version',
+		type: 'url',
+		url: bareEndpoint('{"version":"0.0.1"}'),
+	},
+};
+
 /**
  * Refreshes two services, the first failing with `status`, and returns the
- * summary toast.
+ * summary toast. The second is named `<prefix>, ok name`; the first has no name.
  *
  * @param page - The dashboard page.
  * @param createdIDs - The spec's created-service list, for cleanup.
@@ -44,7 +52,7 @@ const refreshWithOneFailure = async (
 	await openDashboardInEditMode(page);
 
 	await createServiceViaAPI(page, failedID, {});
-	await createServiceViaAPI(page, okID, {});
+	await createServiceViaAPI(page, okID, { name: `${prefix}, ok name` });
 	await filterServices(page, prefix);
 	await expectServiceLoaded(page, failedID);
 	await expectServiceLoaded(page, okID);
@@ -163,13 +171,7 @@ test.describe('refresh visible latest versions', () => {
 		await openDashboardInEditMode(page);
 
 		// A url deployed_version, so the deployed refresh is offered too.
-		await createServiceViaAPI(page, id, {
-			deployed_version: {
-				json: 'version',
-				type: 'url',
-				url: bareEndpoint('{"version":"0.0.1"}'),
-			},
-		});
+		await createServiceViaAPI(page, id, URL_DEPLOYED_VERSION);
 		await filterServices(page, 'REFRESH-LV-RUNNING');
 		await expectServiceLoaded(page, id);
 
@@ -264,5 +266,162 @@ test.describe('refresh visible latest versions', () => {
 		await expect(toast).toContainText('Succeeded: 1');
 		await expect(toast).toContainText('Failed: 1');
 		await expect(toast).not.toContainText('Rate limited');
+	});
+
+	test('shows a zero success count that cannot be opened', async ({
+		page,
+	}, testInfo) => {
+		const id = withProject('REFRESH-LV-NONE, 1', testInfo.project.name);
+		createdIDs.push(id);
+
+		await openDashboardInEditMode(page);
+
+		await createServiceViaAPI(page, id, {});
+		await filterServices(page, 'REFRESH-LV-NONE');
+		await expectServiceLoaded(page, id);
+
+		await page.route(
+			(url) => url.pathname.endsWith(REFRESH_PATH),
+			(route) =>
+				route.fulfill({ json: { message: 'refresh failed' }, status: 400 }),
+		);
+		await pickRefreshFromFilterDropdown(page, 'latest_version');
+
+		const toast = page
+			.locator('[data-sonner-toast][data-type="error"]')
+			.filter({ hasText: 'Refreshed latest versions' });
+		await expect(toast).toContainText('Succeeded: 0');
+		await expect(
+			toast.getByRole('button', { name: 'Succeeded: 0' }),
+		).toHaveCount(0);
+	});
+
+	test('lists the services of each outcome when opened', async ({
+		page,
+	}, testInfo) => {
+		const prefix = withProject('REFRESH-LV-OUTCOMES', testInfo.project.name);
+		const toast = await refreshWithOneFailure(page, createdIDs, prefix, 400);
+		const failedList = toast.locator('#refresh-latest_version-failed');
+		const succeededList = toast.locator('#refresh-latest_version-succeeded');
+		const failedButton = toast.getByRole('button', { name: 'Failed: 1' });
+
+		await failedButton.click();
+		await expect(failedList).toHaveText(`${prefix}, failed`);
+		await expect(failedList).toHaveAccessibleName('Failed services');
+		await expect(succeededList).toHaveCount(0);
+		await failedList.focus();
+		await expect(failedList).toBeFocused();
+
+		await toast.getByRole('button', { name: 'Succeeded: 1' }).click();
+		await expect(succeededList).toHaveText(`${prefix}, ok name`);
+		await expect(failedList, 'after opening Succeeded').toHaveText(
+			`${prefix}, failed`,
+		);
+
+		await failedButton.click();
+		await expect(failedList).toHaveCount(0);
+		await expect(failedButton).toHaveAttribute('aria-expanded', 'false');
+		await expect(succeededList, 'after closing Failed').toHaveText(
+			`${prefix}, ok name`,
+		);
+	});
+
+	test('a results toast closes by itself after 6s', async ({
+		page,
+	}, testInfo) => {
+		// Lets the auto-close be fast-forwarded; time otherwise passes as normal.
+		await page.clock.install();
+		const toast = await refreshWithOneFailure(
+			page,
+			createdIDs,
+			withProject('REFRESH-LV-SHORT', testInfo.project.name),
+			400,
+		);
+
+		// Sonner pauses its timers while the toaster is hovered.
+		await page.mouse.move(0, 0);
+		await page.clock.runFor(5_000);
+		await expect(toast).toBeVisible();
+		await page.clock.runFor(2_000);
+		await expect(toast).toBeHidden();
+	});
+
+	test('an opened results toast stays 30s, then closes by itself', async ({
+		page,
+	}, testInfo) => {
+		// Lets the auto-close be fast-forwarded; time otherwise passes as normal.
+		await page.clock.install();
+		const toast = await refreshWithOneFailure(
+			page,
+			createdIDs,
+			withProject('REFRESH-LV-LINGER', testInfo.project.name),
+			400,
+		);
+
+		await toast.getByRole('button', { name: 'Failed: 1' }).click();
+		// Sonner pauses its timers while the toaster is hovered.
+		await page.mouse.move(0, 0);
+		await page.clock.runFor(28_000);
+		await expect(toast).toBeVisible();
+		await page.clock.runFor(3_000);
+		await expect(toast).toBeHidden();
+	});
+
+	test('an opened results list pushes the results toast below it down', async ({
+		page,
+	}, testInfo) => {
+		const id = withProject('REFRESH-LV-STACKED, 1', testInfo.project.name);
+		createdIDs.push(id);
+
+		await openDashboardInEditMode(page);
+
+		await createServiceViaAPI(page, id, URL_DEPLOYED_VERSION);
+		await filterServices(page, 'REFRESH-LV-STACKED');
+		await expectServiceLoaded(page, id);
+
+		// Both refreshes are held, so their results toasts show together.
+		const releaseLatest = await holdVersionRefreshes(page, 'latest_version');
+		await pickRefreshFromFilterDropdown(page, 'latest_version');
+		const releaseDeployed = await holdVersionRefreshes(
+			page,
+			'deployed_version',
+		);
+		await pickRefreshFromFilterDropdown(page, 'deployed_version');
+		releaseLatest();
+		releaseDeployed();
+
+		const toasts = page.locator('[data-sonner-toast][data-type="success"]');
+		const latestToast = toasts.filter({
+			hasText: 'Refreshed latest versions',
+		});
+		const deployedToast = toasts.filter({
+			hasText: 'Refreshed deployed versions',
+		});
+		await expect(latestToast).toContainText('Succeeded: 1');
+		await expect(deployedToast).toContainText('Succeeded: 1');
+
+		const [latestBox, deployedBox] = await Promise.all([
+			latestToast.boundingBox(),
+			deployedToast.boundingBox(),
+		]);
+		if (!latestBox || !deployedBox) {
+			throw new Error('a results toast has no bounding box');
+		}
+		const [upper, lower] =
+			latestBox.y < deployedBox.y
+				? [latestToast, deployedToast]
+				: [deployedToast, latestToast];
+
+		await upper.getByRole('button', { name: 'Succeeded: 1' }).click();
+		await expect(upper.getByRole('list')).toHaveText(id);
+
+		await expect
+			.poll(async () => {
+				const upperBox = await upper.boundingBox();
+				const lowerBox = await lower.boundingBox();
+				if (!upperBox || !lowerBox) return false;
+				return lowerBox.y >= upperBox.y + upperBox.height;
+			})
+			.toBe(true);
 	});
 });
