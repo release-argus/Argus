@@ -17,6 +17,7 @@
 package v1
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -39,6 +40,38 @@ import (
 	opt "github.com/release-argus/Argus/service/option"
 	"github.com/release-argus/Argus/webhook"
 )
+
+func TestHTTP_Config__tableDefaults(t *testing.T) {
+	api := testAPI(t, t.Name()+".yml")
+	api.Config.Settings.Web.Dashboard.Table = config.WebTableSettings{
+		ColumnOrder: []string{"state", "id"}, HiddenColumns: []string{},
+	}
+	w := httptest.NewRecorder()
+	api.httpConfig(w, httptest.NewRequest(http.MethodGet, "/api/v1/config", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status mismatch: %d: %s", w.Code, w.Body.String())
+	}
+	var response struct {
+		Settings struct {
+			Web struct {
+				Dashboard struct {
+					Table struct {
+						ColumnOrder   []string `json:"column_order"`
+						HiddenColumns []string `json:"hidden_columns"`
+					} `json:"table"`
+				} `json:"dashboard"`
+			} `json:"web"`
+		} `json:"settings"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode config response: %v", err)
+	}
+	got := response.Settings.Web.Dashboard.Table
+	if len(got.ColumnOrder) != 2 || got.ColumnOrder[0] != "state" || got.ColumnOrder[1] != "id" ||
+		got.HiddenColumns == nil || len(got.HiddenColumns) != 0 {
+		t.Fatalf("unexpected table defaults: %+v", got)
+	}
+}
 
 func TestHTTP_Config(t *testing.T) {
 	lvCfg := lvtest.PlainDefaultsConfig()

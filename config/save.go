@@ -207,6 +207,13 @@ func (c *Config) reorderYAML(lines []string) []string {
 
 		// Remove empty maps/arrays: "key: {}" | "key: []"
 		if strings.HasSuffix(line, ": {}") || strings.HasSuffix(line, ": []") {
+			// Empty table lists explicitly override environment defaults.
+			if indents == 4 && strings.HasSuffix(line, ": []") &&
+				parentKey[0] == "settings" && parentKey[1] == "web" &&
+				parentKey[2] == "dashboard" && parentKey[3] == "table" &&
+				(key == "column_order" || key == "hidden_columns") {
+				continue
+			}
 			// Ignore empty notify/webhook mappings under a service as they are using defaults.
 			if indents == 3 &&
 				// service:           || defaults:

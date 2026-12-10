@@ -53,6 +53,12 @@ func (api *API) httpConfig(w http.ResponseWriter, r *http.Request) {
 			RoutePrefix:    api.Config.Settings.Web.RoutePrefix,
 			DisabledRoutes: api.Config.Settings.Web.DisabledRoutes,
 			TrustedProxies: api.Config.Settings.Web.TrustedProxies,
+			Dashboard: apitype.WebDashboardSettings{
+				Table: apitype.WebTableSettings{
+					ColumnOrder:   api.Config.Settings.Web.Dashboard.Table.ColumnOrder,
+					HiddenColumns: api.Config.Settings.Web.Dashboard.Table.HiddenColumns,
+				},
+			},
 		},
 		Auth: apitype.AuthSettings{
 			Enabled: api.Config.Settings.Auth.Enabled,

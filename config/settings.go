@@ -19,6 +19,7 @@ import (
 	"errors"
 	"flag"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -393,6 +394,76 @@ type WebSettingsDemo struct {
 	Group    string `json:"group,omitzero" yaml:"group,omitzero"`
 }
 
+// tableColumnIDs are the column IDs accepted by the dashboard table.
+var tableColumnIDs = []string{
+	"icon", "id", "name", "deployed_version", "deployed_version_timestamp",
+	"latest_version", "latest_version_timestamp", "last_queried", "state", "actions",
+}
+
+// WebTableSettings holds installation-wide dashboard table defaults.
+type WebTableSettings struct {
+	ColumnOrder   []string `json:"column_order,omitzero" yaml:"column_order,omitzero"`
+	HiddenColumns []string `json:"hidden_columns,omitzero" yaml:"hidden_columns,omitzero"`
+}
+
+// IsZero reports whether neither table default was configured.
+func (s WebTableSettings) IsZero() bool {
+	return s.ColumnOrder == nil && s.HiddenColumns == nil
+}
+
+// CheckValues checks column IDs, duplicates, and the visibility constraint.
+func (s WebTableSettings) CheckValues() error {
+	var errs []error
+	for _, field := range []struct {
+		key    string
+		values []string
+	}{
+		{key: "column_order", values: s.ColumnOrder},
+		{key: "hidden_columns", values: s.HiddenColumns},
+	} {
+		seen := make(map[string]bool, len(field.values))
+		for _, id := range field.values {
+			description := ""
+			switch {
+			case !slices.Contains(tableColumnIDs, id):
+				description = "unknown table column"
+			case seen[id]:
+				description = "duplicate table column"
+			}
+			if description != "" {
+				errs = append(errs, &decode.ErrField{
+					Key: field.key, Value: id, Description: description,
+				})
+			}
+			seen[id] = true
+		}
+	}
+	if len(s.HiddenColumns) > 0 {
+		allHidden := true
+		for _, id := range tableColumnIDs {
+			if !slices.Contains(s.HiddenColumns, id) {
+				allHidden = false
+				break
+			}
+		}
+		if allHidden {
+			errs = append(errs, &decode.ErrField{
+				Key: "hidden_columns", Value: strings.Join(s.HiddenColumns, ","),
+				Description: "at least one table column must remain visible",
+			})
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// WebDashboardSettings holds dashboard display defaults.
+type WebDashboardSettings struct {
+	Table WebTableSettings `json:"table,omitzero" yaml:"table,omitzero"`
+}
+
+// IsZero reports whether dashboard defaults are absent.
+func (s WebDashboardSettings) IsZero() bool { return s.Table.IsZero() }
+
 // WebSettings holds web server settings for the binary.
 type WebSettings struct {
 	ListenHost     string                `json:"listen_host,omitzero" yaml:"listen_host,omitzero"`           // Web listen host.
@@ -405,6 +476,7 @@ type WebSettings struct {
 	TrustedProxies []string              `json:"trusted_proxies,omitempty" yaml:"trusted_proxies,omitempty"` // Proxies (IP/CIDR) whose forwarded headers are trusted.
 	Favicon        *FaviconSettings      `json:"favicon,omitzero" yaml:"favicon,omitzero"`                   // Favicon settings.
 	Demo           *WebSettingsDemo      `json:"demo,omitzero" yaml:"demo,omitzero"`                         // Credentials a public demo instance prefills its login form with.
+	Dashboard      WebDashboardSettings  `json:"dashboard,omitzero" yaml:"dashboard,omitzero"`               // Dashboard display defaults.
 }
 
 // IsZero implements the yaml.IsZeroer interface.
@@ -418,7 +490,8 @@ func (s WebSettings) IsZero() bool {
 		len(s.DisabledRoutes) == 0 &&
 		len(s.TrustedProxies) == 0 &&
 		s.Favicon == nil &&
-		s.Demo == nil
+		s.Demo == nil &&
+		s.Dashboard.IsZero()
 }
 
 // String returns a string representation of the receiver.
@@ -432,6 +505,12 @@ func (s *WebSettings) String(prefix string) string {
 // CheckValues validates the fields of the receiver.
 func (s *WebSettings) CheckValues() error {
 	var errs []error
+
+	if err := s.Dashboard.Table.CheckValues(); err != nil {
+		errs = append(errs, &decode.ErrKeyField{
+			Key: "dashboard", Err: &decode.ErrKeyField{Key: "table", Err: err},
+		})
+	}
 
 	// BasicAuth.
 	if s.BasicAuth != nil {
@@ -924,6 +1003,18 @@ func (s *Settings) WebDisabledRoutes() []string {
 		return s.Web.DisabledRoutes
 	}
 	return s.HardDefaults.Web.DisabledRoutes
+}
+
+// WebTableDefaults resolves each configured table default independently.
+func (s *Settings) WebTableDefaults() WebTableSettings {
+	value := s.Web.Dashboard.Table
+	if value.ColumnOrder == nil {
+		value.ColumnOrder = s.HardDefaults.Web.Dashboard.Table.ColumnOrder
+	}
+	if value.HiddenColumns == nil {
+		value.HiddenColumns = s.HardDefaults.Web.Dashboard.Table.HiddenColumns
+	}
+	return value
 }
 
 // WebDemoCredentials resolves the credentials to prefill the login form with,
