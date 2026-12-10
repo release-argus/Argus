@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.42.0](https://github.com/release-argus/Argus/compare/0.41.2...0.42.0) (2026-12-10)
+
+
+### Features
+
+* **api:** return 429 for rate-limited latest_version refreshes ([fad9c24](https://github.com/release-argus/Argus/commit/fad9c242be3252d965bcfcb1580bde0255f9ae3d))
+* **dv-url:** support default headers ([fbf06b4](https://github.com/release-argus/Argus/commit/fbf06b4ef024136599672342c612240916c90443))
+* **dv:** per-type defaults ([6b7c12f](https://github.com/release-argus/Argus/commit/6b7c12faccde3a5f4e97e1e71a13d5674c348b6c))
+* **ui:** refresh visible latest versions ([1078840](https://github.com/release-argus/Argus/commit/107884021a7190687b72b284e9d148ef72ea1f42))
+
+
+### Bug Fixes
+
+* **binary:** add `.exe` to Windows release binaries ([#1143](https://github.com/release-argus/Argus/issues/1143)) ([91db54c](https://github.com/release-argus/Argus/commit/91db54c9c79ffed66283b85ae0a97a29cf509ae2))
+* **docker:** cross-compile instead of building under QEMU ([92bcf9b](https://github.com/release-argus/Argus/commit/92bcf9bf1b8f46b2a305adde7a1a2529574deef5))
+* **lv:** read unset type defaults as empty ([5cab793](https://github.com/release-argus/Argus/commit/5cab793767192fcce30fac5e5787a842686521c4))
+* **ui:** follow the default `latest_version` type ([2395207](https://github.com/release-argus/Argus/commit/239520718f74277b0bd7e76c7408e57a1a34edd7))
+
 ## [0.41.2](https://github.com/release-argus/Argus/compare/0.41.1...0.41.2) (2026-12-09)
 
 
