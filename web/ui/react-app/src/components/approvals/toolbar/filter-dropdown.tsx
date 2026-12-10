@@ -79,17 +79,18 @@ const FilterDropdown: FC = () => {
 
 	const onDragEnd = (event: DragEndEvent) => {
 		const { active, over } = event;
-		// If it hasn't moved, exit.
-		if (active.id === over?.id) return;
+		// If it hasn't moved or has no drop target, exit.
+		if (!over || active.id === over.id) return;
 
 		// Swap the indexes.
 		const oldIndex = tableColumnOrder.indexOf(String(active.id));
-		const newIndex = over ? tableColumnOrder.indexOf(String(over.id)) : -1;
+		const newIndex = tableColumnOrder.indexOf(String(over.id));
 
 		const newOrder = arrayMove(tableColumnOrder, oldIndex, newIndex);
 
 		setTableColumnOrder(newOrder);
 		tableInstance?.setColumnOrder(newOrder);
+		localStorage.setItem(TABLE_COLUMNS_ORDER_STORAGE_KEY, newOrder.join(','));
 	};
 
 	// Sortable columns and visibility.
