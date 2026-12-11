@@ -114,6 +114,8 @@ export default defineConfig({
 			name: 'mobile--safari',
 			testIgnore: [...SERIAL_SPECS, ...AUTH_SPECS, 'navigation.spec.ts'],
 			use: devices['iPhone 16'],
+			/* Leaves one of CI's 4 workers free for firefox-mutating once chromium-mutating ends. */
+			workers: 3,
 		},
 	],
 	/* Reporter to use. See https://playwright.dev/docs/test-reporters */
@@ -138,7 +140,7 @@ export default defineConfig({
 		 * See https://playwright.dev/docs/trace-viewer */
 		trace: 'retain-on-failure',
 	},
-	/* Total worker pool. The `-mutating` projects cap themselves to 1 worker
-	 * each regardless of this value; everything else uses the full pool. */
+	/* Total worker pool. The `-mutating` and auth projects cap themselves to 1
+	 * worker each, and mobile Safari to 3; everything else uses the full pool. */
 	workers: process.env.CI ? '50%' : undefined,
 });

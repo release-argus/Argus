@@ -26,24 +26,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - group: chromium-firefox
-            browsers: chromium firefox
+          # Mobile Safari fills the CPU this job leaves idle during its serial mutating chain.
+          - group: chromium-firefox-mobile
+            browsers: chromium firefox webkit
             projects: >-
               --project=chromium --project=chromium-mutating
               --project=firefox --project=firefox-mutating
-              --project=chromium-auth --project=mobile--google-chrome
+              --project=chromium-auth
+              --project=mobile--google-chrome --project=mobile--safari
           # Each job starts its own backend, so WebKit doesn't need Firefox's setup.
           - group: webkit
             browsers: webkit
             projects: >-
               --no-deps
               --project=webkit --project=webkit-mutating
-              --project=mobile--safari
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # TEMPORARY: samples host load every 5 s until "Stop host monitor".
+      # TEMPORARY: samples host load and the busiest processes every 5 s until "Stop host monitor".
       - name: Start host monitor
         run: |
           mkdir -p "${RUNNER_TEMP}/host-monitor"
