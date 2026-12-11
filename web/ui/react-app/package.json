@@ -47,9 +47,9 @@
   },
   "description": "Automated checks for new software releases",
   "devDependencies": {
-    "@babel/plugin-syntax-jsx": "8.0.1",
-    "@babel/preset-react": "8.0.1",
-    "@babel/preset-typescript": "8.0.1",
+    "@babel/plugin-syntax-jsx": "8.1.5",
+    "@babel/preset-react": "8.1.5",
+    "@babel/preset-typescript": "8.1.5",
     "@biomejs/biome": "2.6.10",
     "@playwright/test": "1.65.2",
     "@tanstack/react-query-devtools": "5.108.7",
