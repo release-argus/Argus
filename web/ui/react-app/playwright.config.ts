@@ -117,9 +117,8 @@ export default defineConfig({
 		},
 	],
 	/* Reporter to use. See https://playwright.dev/docs/test-reporters */
-	reporter: process.env.CI
-		? [['github'], ['html'], ['json', { outputFile: 'results.json' }]]
-		: [['html']],
+	/* CI runs the projects across jobs; a later job merges their blob reports. */
+	reporter: process.env.CI ? [['github'], ['blob']] : [['html']],
 	/* Retry on CI only */
 	retries: process.env.CI ? 2 : 0,
 	testDir: './tests',

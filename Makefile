@@ -56,6 +56,8 @@ PLAYWRIGHT_LOG_FILE         = $(PLAYWRIGHT_TESTS_DIR)/playwright-test.log
 PLAYWRIGHT_PORT            ?= 8080
 # URL the Playwright tests run against; defaults to the managed server.
 BASE_URL                   ?= http://localhost:$(PLAYWRIGHT_PORT)
+# Extra `playwright test` arguments, such as a --project selection.
+PLAYWRIGHT_ARGS            ?=
 
 # Second, auth-enabled instance for the auth e2e specs.
 PLAYWRIGHT_CONFIG_SRC       = $(PLAYWRIGHT_TESTS_DIR)/fixtures/noauth-config.yml
@@ -157,7 +159,7 @@ playwright-tests:
 	AUTH_BASE_URL=$(AUTH_BASE_URL) \
 	PLAYWRIGHT_AUTH_PASSWORD=$(PLAYWRIGHT_AUTH_PASSWORD) \
 	PWTEST_CHILD_PROCESS_TIMEOUT=30000 \
-	npx playwright test $(if $(HEADED),--headed,)
+	npx playwright test $(if $(HEADED),--headed,) $(PLAYWRIGHT_ARGS)
 
 .PHONY: playwright-full
 playwright-full: playwright-tests-setup
