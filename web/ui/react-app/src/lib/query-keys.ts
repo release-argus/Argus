@@ -13,6 +13,7 @@ export const QUERY_KEYS = {
 		CLI_FLAGS: () => ['config', 'flags'],
 		RAW: () => ['config'],
 		RUNTIME_INFO: () => ['config', 'runtime'],
+		TABLE_DEFAULTS: () => ['ui', 'table-defaults'],
 	},
 	NOTIFY: {
 		TEST: (serviceID?: string | null, notifyID?: string) => [

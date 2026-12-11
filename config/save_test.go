@@ -22,6 +22,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -370,6 +371,39 @@ func TestConfig_Save(t *testing.T) {
 			}
 			if string(newData) != had {
 				t.Errorf("saved file mismatch\ngot:  %q\nwant: %q", string(newData), had)
+			}
+		})
+	}
+}
+
+func TestConfig_Save__tableDefaults(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		table WebTableSettings
+	}{
+		{name: "both unset"},
+		{name: "both empty", table: WebTableSettings{ColumnOrder: []string{}, HiddenColumns: []string{}}},
+		{name: "order and empty visibility", table: WebTableSettings{ColumnOrder: []string{"state", "id"}, HiddenColumns: []string{}}},
+		{name: "empty order and visibility", table: WebTableSettings{ColumnOrder: []string{}, HiddenColumns: []string{"name"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "config.yml")
+			testYAML_config_small(t, file)
+			cfg := testLoadBasic(t, file)
+			cfg.Settings.Web.Dashboard.Table = tc.table
+			if !cfg.Save() {
+				t.Fatal("Save() failed")
+			}
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatalf("reading saved config: %v", err)
+			}
+			var reloaded Config
+			if err := reloaded.Decode(data); err != nil {
+				t.Fatalf("decoding saved config: %v\n%s", err, data)
+			}
+			if got := reloaded.Settings.Web.Dashboard.Table; !reflect.DeepEqual(got, tc.table) {
+				t.Fatalf("table defaults changed during save: got %+v, want %+v\n%s", got, tc.table, data)
 			}
 		})
 	}

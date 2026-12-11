@@ -21,6 +21,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/release-argus/Argus/config"
@@ -42,6 +43,76 @@ func TestHTTP_HTTPWebSocketToken(t *testing.T) {
 	// No token needed without Basic Auth.
 	if got, want := resp.StatusCode, http.StatusNoContent; got != want {
 		t.Errorf("status code mismatch\ngot:  %d - %q\nwant: %d", got, w.Body.String(), want)
+	}
+}
+
+func TestAPI_HTTPTableDefaults(t *testing.T) {
+	cfg := config.Config{}
+	cfg.Settings.HardDefaults.Web.Dashboard.Table.HiddenColumns = []string{"name"}
+	cfg.Settings.Web.Dashboard.Table.ColumnOrder = []string{"id", "icon"}
+	api, _ := NewAPI(&cfg)
+	api.SetupRoutesAPI()
+
+	w := httptest.NewRecorder()
+	api.BaseRouter.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/ui/table-defaults", nil))
+	if got, want := w.Code, http.StatusOK; got != want {
+		t.Fatalf("status mismatch: got %d, want %d: %s", got, want, w.Body.String())
+	}
+	if got, want := w.Body.String(), `{"column_order":["id","icon"],"hidden_columns":["name"]}`; strings.TrimSpace(got) != want {
+		t.Errorf("response mismatch: got %s, want %s", got, want)
+	}
+}
+
+func TestAPI_HTTPTableDefaults__empty(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		table config.WebTableSettings
+		want  string
+	}{
+		{name: "unset", want: `{}`},
+		{name: "explicit empty", table: config.WebTableSettings{
+			ColumnOrder: []string{}, HiddenColumns: []string{},
+		}, want: `{"column_order":[],"hidden_columns":[]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config.Config{}
+			cfg.Settings.Web.Dashboard.Table = tc.table
+			api, _ := NewAPI(&cfg)
+			api.SetupRoutesAPI()
+			w := httptest.NewRecorder()
+			api.BaseRouter.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/ui/table-defaults", nil))
+			if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != tc.want {
+				t.Fatalf("got status %d, body %s; want 200, %s", w.Code, w.Body.String(), tc.want)
+			}
+		})
+	}
+}
+
+func TestAPI_HTTPTableDefaults__auth(t *testing.T) {
+	api, deps, _ := testAuthServer(t, t.Name()+".yml")
+	api.Config.Settings.Web.Dashboard.Table.ColumnOrder = []string{"state", "id"}
+	createAuthUser(t, deps, "no-grants", "user-password")
+	cookie := loginCookie(t, api, "no-grants", "user-password")
+
+	for _, tc := range []struct {
+		name   string
+		path   string
+		cookie *http.Cookie
+		want   int
+	}{
+		{name: "unauthenticated", path: "/api/v1/ui/table-defaults", want: http.StatusUnauthorized},
+		{name: "no config permission", path: "/api/v1/config", cookie: cookie, want: http.StatusForbidden},
+		{name: "defaults available without config permission", path: "/api/v1/ui/table-defaults", cookie: cookie, want: http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := serveAuth(api, authedRequest(http.MethodGet, tc.path, "", tc.cookie))
+			if got := w.Code; got != tc.want {
+				t.Fatalf("status mismatch: got %d, want %d: %s", got, tc.want, w.Body.String())
+			}
+			if tc.want == http.StatusOK && strings.TrimSpace(w.Body.String()) != `{"column_order":["state","id"]}` {
+				t.Errorf("unexpected response: %s", w.Body.String())
+			}
+		})
 	}
 }
 

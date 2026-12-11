@@ -12,6 +12,7 @@ import type {
 	HideValueType,
 	ToolbarViewOption,
 } from '@/constants/toolbar';
+import type { TableDefaults } from '@/pages/approvals/layouts/table/column-order';
 import type { TagsTriType } from '@/types/util';
 import type { ServiceSummary } from '@/utils/api/types/config/summary';
 
@@ -45,6 +46,8 @@ export type ToolbarContextValue = {
 	) => void;
 	/* Order of columns in the table */
 	tableColumnOrder: string[];
+	/* Installation-wide defaults, once loaded for table view. */
+	tableDefaults?: TableDefaults;
 	/* Sets the order of columns in the table */
 	setTableColumnOrder: Dispatch<SetStateAction<string[]>>;
 	/* Visible columns in the table */
