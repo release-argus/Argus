@@ -131,6 +131,8 @@ export default defineConfig({
 		/* Base URL to use in actions like `await page.goto('')`. */
 		baseURL: process.env.BASE_URL ?? 'http://localhost:8080',
 		navigationTimeout: 30_000,
+		/* The app drops its animations for reduced motion, so tests don't wait them out. */
+		reducedMotion: 'reduce',
 
 		/* Keep the trace of the attempt that failed.
 		 * See https://playwright.dev/docs/trace-viewer */
