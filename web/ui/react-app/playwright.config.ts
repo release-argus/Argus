@@ -111,6 +111,8 @@ export default defineConfig({
 			use: devices['Pixel 8'],
 		},
 		{
+			/* Holds it back to run beside firefox-mutating, which alone leaves workers idle. */
+			dependencies: ['chromium'],
 			name: 'mobile--safari',
 			testIgnore: [...SERIAL_SPECS, ...AUTH_SPECS, 'navigation.spec.ts'],
 			use: devices['iPhone 16'],
@@ -138,7 +140,7 @@ export default defineConfig({
 		 * See https://playwright.dev/docs/trace-viewer */
 		trace: 'retain-on-failure',
 	},
-	/* Total worker pool. The `-mutating` projects cap themselves to 1 worker
-	 * each regardless of this value; everything else uses the full pool. */
+	/* Total worker pool. The `-mutating` and auth projects cap themselves to 1
+	 * worker each; everything else uses the full pool. */
 	workers: process.env.CI ? '50%' : undefined,
 });
