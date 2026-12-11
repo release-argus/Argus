@@ -43,6 +43,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # TEMPORARY: samples host load every 5 s until "Stop host monitor".
+      - name: Start host monitor
+        run: |
+          mkdir -p "${RUNNER_TEMP}/host-monitor"
+          cd "${RUNNER_TEMP}/host-monitor"
+          { nproc; free -g; lscpu; } > host.txt
+          nohup sh -c 'echo "time | $(vmstat 1 1 | sed -n 2p) | loadavg | cpu pressure"; while :; do echo "$(date -u +%T) | $(vmstat 5 2 | tail -1) | $(cat /proc/loadavg) | $(head -1 /proc/pressure/cpu 2>/dev/null)"; done' > samples.log 2>&1 < /dev/null &
+          echo $! > monitor.pid
+          nohup sh -c 'while :; do top -b -d 5 -n 2 -o %CPU -w 160 | awk "/^top -/ { n++ } n == 2" | head -17; done' > top.log 2>&1 < /dev/null &
+          echo $! >> monitor.pid
+
       - name: Set up Go 1.x
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
@@ -103,6 +114,19 @@ jobs:
           name: test-results-${{ matrix.group }}
           path: web/ui/react-app/test-results/
           retention-days: 30
+
+      # TEMPORARY: stops and uploads the "Start host monitor" samples.
+      - name: Stop host monitor
+        if: ${{ always() }}
+        run: xargs kill < "${RUNNER_TEMP}/host-monitor/monitor.pid" 2>/dev/null || true
+
+      - name: Upload host monitor
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ always() }}
+        with:
+          name: host-monitor-${{ matrix.group }}-${{ runner.name }}
+          path: ${{ runner.temp }}/host-monitor/
+          retention-days: 7
 
       - name: Stop Argus test server
         if: ${{ !cancelled() }}
