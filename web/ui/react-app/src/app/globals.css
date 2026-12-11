@@ -163,3 +163,15 @@
 		@apply bg-background text-foreground;
 	}
 }
+
+/* Spinners are exempt, so they still show that work is in progress. */
+@media (prefers-reduced-motion: reduce) {
+	*:not(.animate-spin),
+	::before,
+	::after {
+		animation-duration: 0.01ms;
+		animation-iteration-count: 1;
+		transition-duration: 0.01ms;
+		scroll-behavior: auto;
+	}
+}
