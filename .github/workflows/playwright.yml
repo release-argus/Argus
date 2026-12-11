@@ -16,14 +16,44 @@ concurrency:
 
 jobs:
   test:
-    timeout-minutes: 60
+    name: Test (${{ matrix.group }})
+    timeout-minutes: 45
     runs-on:
       - self-hosted
       - linux
       - x64
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Mobile Safari fills the CPU this job leaves idle during its serial mutating chain.
+          - group: chromium-firefox-mobile
+            browsers: chromium firefox webkit
+            projects: >-
+              --project=chromium --project=chromium-mutating
+              --project=firefox --project=firefox-mutating
+              --project=chromium-auth
+              --project=mobile--google-chrome --project=mobile--safari
+          # Each job starts its own backend, so WebKit doesn't need Firefox's setup.
+          - group: webkit
+            browsers: webkit
+            projects: >-
+              --no-deps
+              --project=webkit --project=webkit-mutating
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # TEMPORARY: samples host load and the busiest processes every 5 s until "Stop host monitor".
+      - name: Start host monitor
+        run: |
+          mkdir -p "${RUNNER_TEMP}/host-monitor"
+          cd "${RUNNER_TEMP}/host-monitor"
+          { nproc; free -g; lscpu; } > host.txt
+          nohup sh -c 'echo "time | $(vmstat 1 1 | sed -n 2p) | loadavg | cpu pressure"; while :; do echo "$(date -u +%T) | $(vmstat 5 2 | tail -1) | $(cat /proc/loadavg) | $(head -1 /proc/pressure/cpu 2>/dev/null)"; done' > samples.log 2>&1 < /dev/null &
+          echo $! > monitor.pid
+          nohup sh -c 'while :; do top -b -d 5 -n 2 -o %CPU -w 160 | awk "/^top -/ { n++ } n == 2" | head -17; done' > top.log 2>&1 < /dev/null &
+          echo $! >> monitor.pid
 
       - name: Set up Go 1.x
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -60,18 +90,79 @@ jobs:
 
       - name: Install Playwright Browsers
         working-directory: web/ui/react-app
-        run: npx playwright install --with-deps chromium firefox webkit
+        env:
+          BROWSERS: ${{ matrix.browsers }}
+        run: npx playwright install --with-deps ${BROWSERS}
 
       - name: Run Playwright tests
+        env:
+          PLAYWRIGHT_ARGS: ${{ matrix.projects }}
+          PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ matrix.group }}.zip
         run: make playwright-tests
+
+      - name: Upload blob report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-${{ matrix.group }}
+          path: web/ui/react-app/blob-report/
+          retention-days: 1
 
       - name: Upload test results (screenshots & traces)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}
         with:
-          name: test-results
+          name: test-results-${{ matrix.group }}
           path: web/ui/react-app/test-results/
           retention-days: 30
+
+      # TEMPORARY: stops and uploads the "Start host monitor" samples.
+      - name: Stop host monitor
+        if: ${{ always() }}
+        run: xargs kill < "${RUNNER_TEMP}/host-monitor/monitor.pid" 2>/dev/null || true
+
+      - name: Upload host monitor
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ always() }}
+        with:
+          name: host-monitor-${{ matrix.group }}-${{ runner.name }}
+          path: ${{ runner.temp }}/host-monitor/
+          retention-days: 7
+
+      - name: Stop Argus test server
+        if: ${{ !cancelled() }}
+        run: make playwright-tests-teardown
+
+  report:
+    name: Report
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Use Node.js LTS
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: lts/*
+
+      - name: Install Playwright dependencies
+        working-directory: web/ui/react-app
+        run: npm ci
+
+      - name: Download blob reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: blob-report-*
+          path: web/ui/react-app/all-blob-reports
+          merge-multiple: true
+
+      - name: Merge reports
+        working-directory: web/ui/react-app
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: results.json
+        run: npx playwright merge-reports --reporter=html,json all-blob-reports
 
       - name: Upload Playwright HTML report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -85,16 +176,19 @@ jobs:
         continue-on-error: true
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          TEST_RESULT: ${{ needs.test.result }}
         with:
           script: |
             const fs = require('fs');
             const { owner, repo } = context.repo;
             const runUrl = `https://github.com/${owner}/${repo}/actions/runs/${context.runId}`;
+            const jobsOK = process.env.TEST_RESULT === 'success';
 
             let body;
             try {
               const { stats } = JSON.parse(fs.readFileSync('web/ui/react-app/results.json', 'utf8'));
-              const icon = stats.unexpected > 0 ? '❌' : '✅';
+              const icon = stats.unexpected > 0 || !jobsOK ? '❌' : '✅';
               const rows = [
                 ['✅ Passed',   stats.expected],
                 ['❌ Failed',   stats.unexpected],
@@ -143,8 +237,3 @@ jobs:
                 body,
               });
             }
-
-
-      - name: Stop Argus test server
-        if: ${{ !cancelled() }}
-        run: make playwright-tests-teardown

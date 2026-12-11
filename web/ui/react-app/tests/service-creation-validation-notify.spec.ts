@@ -25,6 +25,11 @@ test.describe('Service creation modal - field validation', () => {
 	test.describe.configure({ mode: 'parallel' });
 
 	test.describe('Notify', () => {
+		test.slow(
+			({ browserName }) => browserName === 'webkit',
+			'WebKit takes about 20 s per Notify test on CI, near the 30 s test timeout',
+		);
+
 		test.describe('Bark', () => {
 			test('host and device key are required; port and badge must be valid numbers', async ({
 				page,

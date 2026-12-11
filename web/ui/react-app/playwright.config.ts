@@ -114,12 +114,13 @@ export default defineConfig({
 			name: 'mobile--safari',
 			testIgnore: [...SERIAL_SPECS, ...AUTH_SPECS, 'navigation.spec.ts'],
 			use: devices['iPhone 16'],
+			/* Leaves one of CI's 4 workers free for firefox-mutating once chromium-mutating ends. */
+			workers: 3,
 		},
 	],
 	/* Reporter to use. See https://playwright.dev/docs/test-reporters */
-	reporter: process.env.CI
-		? [['github'], ['html'], ['json', { outputFile: 'results.json' }]]
-		: [['html']],
+	/* CI runs the projects across jobs; a later job merges their blob reports. */
+	reporter: process.env.CI ? [['github'], ['blob']] : [['html']],
 	/* Retry on CI only */
 	retries: process.env.CI ? 2 : 0,
 	testDir: './tests',
@@ -132,12 +133,14 @@ export default defineConfig({
 		/* Base URL to use in actions like `await page.goto('')`. */
 		baseURL: process.env.BASE_URL ?? 'http://localhost:8080',
 		navigationTimeout: 30_000,
+		/* The app drops its animations for reduced motion, so tests don't wait them out. */
+		reducedMotion: 'reduce',
 
 		/* Keep the trace of the attempt that failed.
 		 * See https://playwright.dev/docs/trace-viewer */
 		trace: 'retain-on-failure',
 	},
-	/* Total worker pool. The `-mutating` projects cap themselves to 1 worker
-	 * each regardless of this value; everything else uses the full pool. */
+	/* Total worker pool. The `-mutating` and auth projects cap themselves to 1
+	 * worker each, and mobile Safari to 3; everything else uses the full pool. */
 	workers: process.env.CI ? '50%' : undefined,
 });
