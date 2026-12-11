@@ -7,7 +7,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { Eye } from 'lucide-react';
 import { type FC, useCallback, useMemo } from 'react';
-import RefreshVersionsMenuItem, {
+import RefreshVisibleMenuGroup, {
 	canRefreshDeployedVersion,
 	canRefreshLatestVersion,
 } from '@/components/approvals/toolbar/refresh-versions';
@@ -278,21 +278,10 @@ const FilterDropdown: FC = () => {
 					deployedVersionRefreshable.length > 0) && (
 					<>
 						<DropdownMenuSeparator />
-						<DropdownMenuGroup>
-							<DropdownMenuLabel>Actions:</DropdownMenuLabel>
-							{latestVersionRefreshable.length > 0 && (
-								<RefreshVersionsMenuItem
-									services={latestVersionRefreshable}
-									target="latest_version"
-								/>
-							)}
-							{deployedVersionRefreshable.length > 0 && (
-								<RefreshVersionsMenuItem
-									services={deployedVersionRefreshable}
-									target="deployed_version"
-								/>
-							)}
-						</DropdownMenuGroup>
+						<RefreshVisibleMenuGroup
+							deployed={deployedVersionRefreshable}
+							latest={latestVersionRefreshable}
+						/>
 					</>
 				)}
 				{tableInstance && (

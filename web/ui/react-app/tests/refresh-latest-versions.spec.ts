@@ -22,6 +22,14 @@ import { bareEndpoint } from './fixtures/test-endpoints';
 
 const REFRESH_PATH = '/api/v1/latest_version/refresh';
 
+const URL_DEPLOYED_VERSION = {
+	deployed_version: {
+		json: 'version',
+		type: 'url',
+		url: bareEndpoint('{"version":"0.0.1"}'),
+	},
+};
+
 /**
  * Refreshes two services, the first failing with `status`, and returns the
  * summary toast.
@@ -163,13 +171,7 @@ test.describe('refresh visible latest versions', () => {
 		await openDashboardInEditMode(page);
 
 		// A url deployed_version, so the deployed refresh is offered too.
-		await createServiceViaAPI(page, id, {
-			deployed_version: {
-				json: 'version',
-				type: 'url',
-				url: bareEndpoint('{"version":"0.0.1"}'),
-			},
-		});
+		await createServiceViaAPI(page, id, URL_DEPLOYED_VERSION);
 		await filterServices(page, 'REFRESH-LV-RUNNING');
 		await expectServiceLoaded(page, id);
 
@@ -264,5 +266,83 @@ test.describe('refresh visible latest versions', () => {
 		await expect(toast).toContainText('Succeeded: 1');
 		await expect(toast).toContainText('Failed: 1');
 		await expect(toast).not.toContainText('Rate limited');
+	});
+
+	test('lists the services of each outcome when opened', async ({
+		page,
+	}, testInfo) => {
+		// Lets the auto-close be fast-forwarded; time otherwise passes as normal.
+		await page.clock.install();
+		const prefix = withProject('REFRESH-LV-OUTCOMES', testInfo.project.name);
+		const toast = await refreshWithOneFailure(page, createdIDs, prefix, 400);
+		const failedList = toast.locator('#refresh-latest_version-failed');
+		const succeededList = toast.locator('#refresh-latest_version-succeeded');
+
+		await toast.getByRole('button', { name: 'Failed: 1' }).click();
+		await expect(failedList).toHaveText(`${prefix}, failed`);
+		await expect(succeededList).toHaveCount(0);
+
+		await toast.getByRole('button', { name: 'Succeeded: 1' }).click();
+		await expect(succeededList).toHaveText(`${prefix}, ok`);
+
+		// Once opened, it outlasts Sonner's 4s default, but still closes by itself.
+		await page.mouse.move(0, 0);
+		await page.clock.runFor(20_000);
+		await expect(toast).toBeVisible();
+		await page.clock.runFor(11_000);
+		await expect(toast).toBeHidden();
+	});
+
+	test('an opened results list pushes the results toast below it down', async ({
+		page,
+	}, testInfo) => {
+		const id = withProject('REFRESH-LV-STACKED, 1', testInfo.project.name);
+		createdIDs.push(id);
+
+		await openDashboardInEditMode(page);
+
+		await createServiceViaAPI(page, id, URL_DEPLOYED_VERSION);
+		await filterServices(page, 'REFRESH-LV-STACKED');
+		await expectServiceLoaded(page, id);
+
+		// Both refreshes are held, so their results toasts show together.
+		const releaseLatest = await holdVersionRefreshes(page, 'latest_version');
+		await pickRefreshFromFilterDropdown(page, 'latest_version');
+		const releaseDeployed = await holdVersionRefreshes(
+			page,
+			'deployed_version',
+		);
+		await pickRefreshFromFilterDropdown(page, 'deployed_version');
+		releaseLatest();
+		releaseDeployed();
+
+		const toasts = page.locator('[data-sonner-toast][data-type="success"]');
+		await expect(
+			toasts.filter({ hasText: 'Refreshed latest versions' }),
+		).toContainText('Succeeded: 1');
+		await expect(
+			toasts.filter({ hasText: 'Refreshed deployed versions' }),
+		).toContainText('Succeeded: 1');
+
+		const boxes = await Promise.all(
+			[0, 1].map(async (i) => ({
+				box: await toasts.nth(i).boundingBox(),
+				toast: toasts.nth(i),
+			})),
+		);
+		boxes.sort((a, b) => (a.box?.y ?? 0) - (b.box?.y ?? 0));
+		const [upper, lower] = boxes.map(({ toast }) => toast);
+
+		await upper.getByRole('button', { name: 'Succeeded: 1' }).click();
+		await expect(upper.getByRole('list')).toHaveText(id);
+
+		await expect
+			.poll(async () => {
+				const upperBox = await upper.boundingBox();
+				const lowerBox = await lower.boundingBox();
+				if (!upperBox || !lowerBox) return false;
+				return lowerBox.y >= upperBox.y + upperBox.height;
+			})
+			.toBe(true);
 	});
 });
