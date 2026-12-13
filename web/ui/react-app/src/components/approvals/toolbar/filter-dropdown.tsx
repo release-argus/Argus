@@ -279,7 +279,7 @@ const FilterDropdown: FC = () => {
 					<>
 						<DropdownMenuSeparator />
 						<DropdownMenuGroup>
-							<DropdownMenuLabel>Actions:</DropdownMenuLabel>
+							<DropdownMenuLabel>Refresh visible:</DropdownMenuLabel>
 							{latestVersionRefreshable.length > 0 && (
 								<RefreshVersionsMenuItem
 									services={latestVersionRefreshable}

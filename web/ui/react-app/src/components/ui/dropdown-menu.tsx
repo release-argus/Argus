@@ -150,7 +150,7 @@ function DropdownMenuLabel({
 	return (
 		<DropdownMenuPrimitive.Label
 			className={cn(
-				'px-2 py-1.5 text-sm font-medium data-[inset]:pl-8',
+				'text-muted-foreground px-2 py-1.5 text-xs font-medium data-[inset]:pl-8',
 				className,
 			)}
 			data-inset={inset}
