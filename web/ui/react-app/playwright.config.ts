@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type Project } from '@playwright/test';
 
 /**
  * Read environment variables from file.
@@ -68,13 +68,13 @@ export default defineConfig({
 	/* One project per browser, split into a parallel-safe project and a
 	 * single-worker `-mutating` project. */
 	projects: [
-		...Object.entries(BROWSERS).flatMap(([name, use], i, browsers) => [
-			{
+		...Object.entries(BROWSERS).flatMap(([name, use], i, browsers) => {
+			const readOnly = {
 				name,
 				testIgnore: [...SERIAL_SPECS, ...AUTH_SPECS],
 				use,
-			},
-			{
+			} satisfies Project;
+			const mutating = {
 				// Chained onto the previous browser: only one may mutate at a time.
 				...(i > 0 && {
 					dependencies: [`${browsers[i - 1][0]}-mutating`],
@@ -85,8 +85,11 @@ export default defineConfig({
 				use,
 				/* Mutating specs run one-at-a-time per browser. */
 				workers: 1,
-			},
-		]),
+			} satisfies Project;
+			/* CI's WebKit job passes --no-deps, so listing its mutating project
+			 * first starts it alongside the read-only tests. */
+			return name === 'webkit' ? [mutating, readOnly] : [readOnly, mutating];
+		}),
 
 		/* Auth specs: stateful (users/groups/tokens CRUD on a shared
 		 * auth-enabled backend) and rate-limited on login, so single-browser,
