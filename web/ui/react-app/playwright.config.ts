@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type Project } from '@playwright/test';
 
 /**
  * Read environment variables from file.
@@ -68,13 +68,13 @@ export default defineConfig({
 	/* One project per browser, split into a parallel-safe project and a
 	 * single-worker `-mutating` project. */
 	projects: [
-		...Object.entries(BROWSERS).flatMap(([name, use], i, browsers) => [
-			{
+		...Object.entries(BROWSERS).flatMap(([name, use], i, browsers) => {
+			const readOnly = {
 				name,
 				testIgnore: [...SERIAL_SPECS, ...AUTH_SPECS],
 				use,
-			},
-			{
+			} satisfies Project;
+			const mutating = {
 				// Chained onto the previous browser: only one may mutate at a time.
 				...(i > 0 && {
 					dependencies: [`${browsers[i - 1][0]}-mutating`],
@@ -85,8 +85,11 @@ export default defineConfig({
 				use,
 				/* Mutating specs run one-at-a-time per browser. */
 				workers: 1,
-			},
-		]),
+			} satisfies Project;
+			/* CI's WebKit job passes --no-deps, so listing its mutating project
+			 * first starts it alongside the read-only tests. */
+			return name === 'webkit' ? [mutating, readOnly] : [readOnly, mutating];
+		}),
 
 		/* Auth specs: stateful (users/groups/tokens CRUD on a shared
 		 * auth-enabled backend) and rate-limited on login, so single-browser,
@@ -111,15 +114,16 @@ export default defineConfig({
 			use: devices['Pixel 8'],
 		},
 		{
+			/* Holds it back to run beside firefox-mutating, which alone leaves workers idle. */
+			dependencies: ['chromium'],
 			name: 'mobile--safari',
 			testIgnore: [...SERIAL_SPECS, ...AUTH_SPECS, 'navigation.spec.ts'],
 			use: devices['iPhone 16'],
 		},
 	],
 	/* Reporter to use. See https://playwright.dev/docs/test-reporters */
-	reporter: process.env.CI
-		? [['github'], ['html'], ['json', { outputFile: 'results.json' }]]
-		: [['html']],
+	/* CI runs the projects across jobs; a later job merges their blob reports. */
+	reporter: process.env.CI ? [['github'], ['blob']] : [['html']],
 	/* Retry on CI only */
 	retries: process.env.CI ? 2 : 0,
 	testDir: './tests',
@@ -132,12 +136,14 @@ export default defineConfig({
 		/* Base URL to use in actions like `await page.goto('')`. */
 		baseURL: process.env.BASE_URL ?? 'http://localhost:8080',
 		navigationTimeout: 30_000,
+		/* The app drops its animations for reduced motion, so tests don't wait them out. */
+		reducedMotion: 'reduce',
 
 		/* Keep the trace of the attempt that failed.
 		 * See https://playwright.dev/docs/trace-viewer */
 		trace: 'retain-on-failure',
 	},
-	/* Total worker pool. The `-mutating` projects cap themselves to 1 worker
-	 * each regardless of this value; everything else uses the full pool. */
+	/* Total worker pool. The `-mutating` and auth projects cap themselves to 1
+	 * worker each; everything else uses the full pool. */
 	workers: process.env.CI ? '50%' : undefined,
 });
