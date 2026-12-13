@@ -5,14 +5,10 @@
 		"@commitlint/config-conventional": "^21.2.4"
 	},
 	"description": "",
-	"devDependencies": {
-		"husky": "9.1.7"
-	},
 	"license": "ISC",
 	"main": "index.js",
 	"name": "commit-check",
 	"scripts": {
-		"prepare": "husky",
 		"tailwind-sort": "prettier './web/ui/react-app/src/**/*{.ts,.tsx}' --write",
 		"test": "echo \"Error: no test specified\" && exit 1"
 	},

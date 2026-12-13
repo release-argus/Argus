@@ -1,5 +1,6 @@
 # !! Requires Pre-Commit
 # !!    https://pre-commit.com
+default_install_hook_types: [pre-commit, commit-msg]
 repos:
   # ==========================================================================
   # Golang Pre-Commit Hooks | https://github.com/tekwizely/pre-commit-golang
@@ -153,9 +154,18 @@ repos:
   #    -   id: golangci-lint-pkg
   #    -   id: golangci-lint-repo-mod
   #    -   id: golangci-lint-repo-pkg
-  - repo: https://github.com/compilerla/conventional-pre-commit
-    rev: v4.0.0
+  - repo: local
     hooks:
-      - id: conventional-pre-commit
+      # Type-check the web UI (needs `npm ci` in web/ui).
+      - id: tsc
+        name: tsc (web UI)
+        entry: web/ui/node_modules/.bin/tsc -b web/ui/react-app
+        language: system
+        files: ^web/ui/react-app/
+        pass_filenames: false
+      # Check the commit message is a Conventional Commit (needs `npm ci` in the root).
+      - id: commitlint
+        name: commitlint
+        entry: npx --no-install commitlint --edit
+        language: system
         stages: [commit-msg]
-        args: [] # optional: list of Conventional Commits types to allow

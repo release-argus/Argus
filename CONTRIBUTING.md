@@ -33,17 +33,13 @@ go test ./...
 
 If you're not making a small change, please set up and run the pre-commit checkers.
 
-To check the commits, we use [Pre-Commit-GoLang](https://github.com/tekwizely/pre-commit-golang) and [Husky](https://typicode.github.io/husky/#/).
+We use [pre-commit](https://pre-commit.com) to run the Go checks from [Pre-Commit-GoLang](https://github.com/tekwizely/pre-commit-golang) and a type-check of the web UI, and [commitlint](https://commitlint.js.org) to check that commit messages follow [Conventional Commits](https://www.conventionalcommits.org).
 
-Pre-Commit-Golang:
-
-- Simply run `bash .pre-commit-config.requirements.sh` and the various GoLang modules required will be installed.
-- After this, run `pre-commit run --all-files`
-
-Husky:
-
-- Simply `npm install` in the root directory.
-  (This checks that the commit message matches the [Conventional Commits](https://www.conventionalcommits.org) standard).
+- Run `bash .pre-commit-config.requirements.sh` to install the Go tools the hooks use.
+- Run `npm ci` in the root directory (commitlint) and in `web/ui` (the type-check).
+- Run `pre-commit install` to install the `pre-commit` and `commit-msg` hooks.
+  If it refuses because `core.hooksPath` is set (left by Husky, which we used before), run `git config --unset core.hooksPath` first.
+- To check everything at once, run `pre-commit run --all-files`.
 
 ## Pull Request Checklist
 
