@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.43.1](https://github.com/release-argus/Argus/compare/0.43.0...0.43.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **api:** omit zero `next_runnable` from action summaries ([#1164](https://github.com/release-argus/Argus/issues/1164)) ([cc5e0b7](https://github.com/release-argus/Argus/commit/cc5e0b7cc6c090de27012a2da21ed44a42a88ee6))
+* **lv-forgejo:** stop double-escaping API request paths ([#1160](https://github.com/release-argus/Argus/issues/1160)) ([da940f2](https://github.com/release-argus/Argus/commit/da940f20be13eb541966e30df2e4993f4811ea31))
+
 ## [0.43.0](https://github.com/release-argus/Argus/compare/0.42.0...0.43.0) (2026-12-13)
 
 
