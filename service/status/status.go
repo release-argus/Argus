@@ -145,7 +145,7 @@ func (s *Status) Copy(withChannels bool) *Status {
 	}
 
 	newStatus.Init(
-		len(s.Fails.Shoutrrr.fails), newStatus.Fails.Command.Length(), newStatus.Fails.Webhook.Length(),
+		s.Fails.Command.Length(), s.Fails.Shoutrrr.Length(), s.Fails.Webhook.Length(),
 		ServiceInfo{
 			ID:                       s.ServiceInfo.ID,
 			Name:                     s.ServiceInfo.Name,

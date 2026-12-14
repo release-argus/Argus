@@ -170,6 +170,38 @@ func TestStatus_Copy(t *testing.T) {
 	}
 }
 
+func TestStatus_Copy__commandFails(t *testing.T) {
+	tests := []struct {
+		name          string
+		commands      int
+		notifierFails int
+	}{
+		{name: "more commands than notifier fails", commands: 2, notifierFails: 0},
+		{name: "fewer commands than notifier fails", commands: 0, notifierFails: 1},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			status := New(nil, nil, nil, "", "", "", "", "", "", &dashboard.Options{})
+			status.Init(tc.commands, tc.notifierFails, 0, ServiceInfo{}, &dashboard.Options{})
+			for i := range tc.notifierFails {
+				status.Fails.Shoutrrr.Set(strconv.Itoa(i), new(true))
+			}
+
+			got := status.Copy(false)
+
+			if gotLen := got.Fails.Command.Length(); gotLen != tc.commands {
+				t.Errorf(
+					"Status.Fails.Command.Length() mismatch\ngot:  %d\nwant: %d",
+					gotLen, tc.commands,
+				)
+			}
+		})
+	}
+}
+
 func TestStatus_Copy__nil(t *testing.T) {
 	var status *Status
 
