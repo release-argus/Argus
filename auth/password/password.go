@@ -102,6 +102,7 @@ func Verify(password, encoded string) (match, needsRehash bool, err error) {
 		return false, false, err
 	}
 
+	//#nosec G115 -- Stored keys come from Hash, so are keyLength bytes.
 	computed := idKey(
 		[]byte(password), salt,
 		time, memory, threads, uint32(len(key)),
@@ -112,7 +113,7 @@ func Verify(password, encoded string) (match, needsRehash bool, err error) {
 		memory != argonMemory ||
 		time != argonTime ||
 		threads != argonThreads ||
-		uint32(len(key)) != keyLength
+		len(key) != int(keyLength)
 
 	return match, needsRehash, nil
 }
@@ -155,7 +156,7 @@ func decodeHash(encoded string) (
 	}
 
 	// Reject a too-short salt/key.
-	if uint32(len(salt)) < saltLength/2 || uint32(len(key)) < keyLength/2 {
+	if len(salt) < int(saltLength/2) || len(key) < int(keyLength/2) {
 		return fail(fmt.Errorf("%w: salt/key too short", ErrMalformedHash))
 	}
 

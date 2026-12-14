@@ -21,6 +21,7 @@
 package main
 
 import (
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -45,14 +46,15 @@ func run(args []string) error {
 
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	//#nosec G402 -- Ignore TLS for the health check.
-	tr.TLSClientConfig.InsecureSkipVerify = true
-	http.DefaultTransport.(*http.Transport).TLSClientConfig.InsecureSkipVerify = true
+	tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	client := &http.Client{Transport: tr}
 
-	//#nosec G107 -- explicitly set URL.
-	if _, err := client.Get(url); err != nil {
+	//#nosec G704 -- The URL is the health check's own argument.
+	resp, err := client.Get(url)
+	if err != nil {
 		return fmt.Errorf("error: %w", err)
 	}
+	_ = resp.Body.Close()
 
 	return nil
 }

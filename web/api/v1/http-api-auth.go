@@ -546,6 +546,7 @@ func (api *API) sessionCookie(r *http.Request, token string, maxAge int) *http.C
 	if override := api.Config.Settings.AuthSessionSecureCookie(); override != nil {
 		secure = *override
 	}
+	//#nosec G124 -- Secure follows TLS, X-Forwarded-Proto or auth.session.secure_cookie.
 	return &http.Cookie{
 		Name:     authCookieName,
 		Value:    token,
