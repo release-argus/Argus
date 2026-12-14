@@ -17,9 +17,11 @@
 package main
 
 import (
+	"bytes"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"testing"
 
@@ -76,6 +78,64 @@ func TestRun(t *testing.T) {
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.errRegex, e) {
 				t.Errorf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+			}
+		})
+	}
+}
+
+func TestMain__exit(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {}))
+	t.Cleanup(server.Close)
+
+	tests := []struct {
+		name       string
+		args       []string
+		wantExit   bool
+		wantCode   int
+		wantStderr string
+	}{
+		{
+			name:       "missing arguments",
+			args:       []string{},
+			wantExit:   true,
+			wantCode:   1,
+			wantStderr: "expected URL as command-line argument",
+		},
+		{
+			name:       "valid URL",
+			args:       []string{server.URL},
+			wantExit:   false,
+			wantStderr: "",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: swaps os.Args, exit and stderr.
+
+			argsHad, exitHad, stderrHad := os.Args, exit, stderr
+			t.Cleanup(func() { os.Args, exit, stderr = argsHad, exitHad, stderrHad })
+
+			os.Args = append([]string{"healthcheck"}, tc.args...)
+			var exited bool
+			var code int
+			exit = func(c int) {
+				exited = true
+				code = c
+			}
+			var buf bytes.Buffer
+			stderr = &buf
+
+			main()
+
+			if exited != tc.wantExit {
+				t.Fatalf("exited mismatch\ngot:  %t\nwant: %t", exited, tc.wantExit)
+			}
+			if exited && code != tc.wantCode {
+				t.Errorf("exit code mismatch\ngot:  %d\nwant: %d", code, tc.wantCode)
+			}
+			if got := buf.String(); got != tc.wantStderr {
+				t.Errorf("stderr mismatch\ngot:  %q\nwant: %q", got, tc.wantStderr)
 			}
 		})
 	}
