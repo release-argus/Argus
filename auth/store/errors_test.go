@@ -634,6 +634,11 @@ func TestNew__faultInjection(t *testing.T) {
 			pattern: `INSERT OR IGNORE INTO group_permissions`,
 		},
 		{
+			name:    "admin grant re-sync fails on restart",
+			setup:   presetInstalled,
+			pattern: `INSERT OR IGNORE INTO group_permissions`,
+		},
+		{
 			name:    "stale permission retire fails",
 			setup:   presetStalePermission,
 			pattern: `SET retired_at = ?`,
@@ -685,23 +690,6 @@ func TestNew__faultInjection(t *testing.T) {
 	}
 }
 
-func TestSeedGroups__newPermissionGrantError(t *testing.T) {
-	db, state := storetest.FaultDB(t)
-	if _, err := New(t.Context(), db); err != nil {
-		t.Fatalf("New() failed: %v", err)
-	}
-	removePermission(t, db, rbac.ResourceConfig, rbac.ActionRead)
-
-	state.Set(`INSERT OR IGNORE INTO group_permissions`)
-	_, err := New(t.Context(), db)
-	state.Set("")
-
-	// Admin's re-sync hits the fault: starters are granted only on a fresh install.
-	if !errors.Is(err, errInjected) {
-		t.Errorf("error type mismatch\ngot:  %v\nwant: %v", err, errInjected)
-	}
-}
-
 // mustCreateSessions creates username with count sessions, oldest first.
 func mustCreateSessions(t *testing.T, store *Store, username string, count int) {
 	t.Helper()
@@ -749,6 +737,16 @@ func presetStalePermission(t *testing.T, db *sql.DB) {
 				(SELECT id FROM permissions WHERE resource = 'legacy'),
 				'global', '');`,
 	)
+}
+
+// presetInstalled initialises the schema (fault disarmed),
+// so the next start is not a fresh install.
+func presetInstalled(t *testing.T, db *sql.DB) {
+	t.Helper()
+
+	if _, err := New(t.Context(), db); err != nil {
+		t.Fatalf("New() failed: %v", err)
+	}
 }
 
 func TestStore__corruptRows(t *testing.T) {
