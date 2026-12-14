@@ -74,6 +74,10 @@ const sendableTimeout = ({
 	};
 };
 
+/** Parses next_runnable, where absent means runnable now. */
+const parseNextRunnable = (nextRunnable?: string): Date =>
+	nextRunnable ? new Date(nextRunnable) : new Date(0);
+
 type ItemProps = {
 	itemType: 'COMMAND' | 'WEBHOOK';
 	modalType: ModalType;
@@ -81,7 +85,7 @@ type ItemProps = {
 	loading?: boolean;
 	failed?: boolean;
 	sending: boolean;
-	next_runnable: string;
+	next_runnable?: string;
 	ack: (target: string, isWebhook: boolean) => void;
 };
 
@@ -108,13 +112,13 @@ export const Item: FC<ItemProps> = ({
 	next_runnable,
 	ack,
 }) => {
-	const nextRunnable = new Date(next_runnable);
+	const nextRunnable = parseNextRunnable(next_runnable);
 	const now = new Date();
 	const [sendable, setSendable] = useState(!sending && nextRunnable <= now);
 
 	// Disable resend button until nextRunnable.
 	useEffect(() => {
-		const nextRunnable = new Date(next_runnable);
+		const nextRunnable = parseNextRunnable(next_runnable);
 		const now = new Date();
 
 		return sendableTimeout({
@@ -139,7 +143,7 @@ export const Item: FC<ItemProps> = ({
 				{!sendable && !sending && (
 					<Tip
 						content={
-							<p>{`Can resend ${formatRelative(new Date(next_runnable), new Date())}`}</p>
+							<p>{`Can resend ${formatRelative(nextRunnable, new Date())}`}</p>
 						}
 						contentProps={{ id: `${id}-resend-date` }}
 					>

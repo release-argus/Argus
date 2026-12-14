@@ -151,8 +151,8 @@ type ActionSummary struct {
 
 // WebhookSummary is the summary of a Webhook.
 type WebhookSummary struct {
-	Failed       *bool     `json:"failed,omitzero" yaml:"failed,omitzero"`                 // Whether this Webhook failed to send successfully for the LatestVersion.
-	NextRunnable time.Time `json:"next_runnable,omitempty" yaml:"next_runnable,omitempty"` // Time the Webhook can next run (for staggering).
+	Failed       *bool     `json:"failed,omitzero" yaml:"failed,omitzero"`               // Whether this Webhook failed to send successfully for the LatestVersion.
+	NextRunnable time.Time `json:"next_runnable,omitzero" yaml:"next_runnable,omitzero"` // Time the Webhook can next run (for staggering).
 }
 
 // BuildInfo is information from build time.
@@ -912,8 +912,8 @@ func (w *Webhook) Censor() {
 
 // CommandSummary holds the summary of a Command.
 type CommandSummary struct {
-	Failed       *bool     `json:"failed,omitzero" yaml:"failed,omitzero"`                 // Whether the last run failed.
-	NextRunnable time.Time `json:"next_runnable,omitempty" yaml:"next_runnable,omitempty"` // Time at which the Command can next run (for staggering).
+	Failed       *bool     `json:"failed,omitzero" yaml:"failed,omitzero"`               // Whether the last run failed.
+	NextRunnable time.Time `json:"next_runnable,omitzero" yaml:"next_runnable,omitzero"` // Time at which the Command can next run (for staggering).
 }
 
 // CommandStatusUpdate holds the current state of a Command at a given index.

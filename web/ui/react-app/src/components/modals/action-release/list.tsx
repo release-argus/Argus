@@ -63,7 +63,7 @@ export const ModalList: FC<ModalListProps> = ({
 						key={title}
 						loading={item.loading}
 						modalType={modalType}
-						next_runnable={item.next_runnable ?? ''}
+						next_runnable={item.next_runnable}
 						sending={sending}
 						title={title}
 					/>

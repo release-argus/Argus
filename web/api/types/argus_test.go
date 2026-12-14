@@ -166,7 +166,7 @@ func TestWebhookSummary_Marshal(t *testing.T) {
 		{
 			name:  "empty",
 			input: &WebhookSummary{},
-			want:  `{"next_runnable":"0001-01-01T00:00:00Z"}`,
+			want:  `{}`,
 		},
 		{
 			name: "filled",
@@ -210,7 +210,7 @@ func TestCommandSummary_Marshal(t *testing.T) {
 		{
 			name:  "empty",
 			input: &CommandSummary{},
-			want:  `{"next_runnable":"0001-01-01T00:00:00Z"}`,
+			want:  `{}`,
 		},
 		{
 			name: "filled",
