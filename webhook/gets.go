@@ -58,6 +58,8 @@ func (w *Webhook) BuildRequest() (req *http.Request) {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 		SetGitLabParameter(req, w.GetSecret())
+	default:
+		return nil
 	}
 	w.setHeaders(req)
 	return
