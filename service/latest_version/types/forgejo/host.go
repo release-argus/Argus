@@ -53,9 +53,10 @@ func parseInstanceURL(address string) (*url.URL, error) {
 	}
 
 	return &url.URL{
-		Scheme: parsed.Scheme,
-		Host:   parsed.Host,
-		Path:   strings.TrimRight(parsed.Path, "/"),
+		Scheme:  parsed.Scheme,
+		Host:    parsed.Host,
+		Path:    strings.TrimRight(parsed.Path, "/"),
+		RawPath: strings.TrimRight(parsed.RawPath, "/"),
 	}, nil
 }
 
@@ -98,13 +99,11 @@ func (l *Lookup) apiURL(endpoint string, page int) (string, error) {
 		query.Set("page", strconv.Itoa(page))
 	}
 
-	return (&url.URL{
-		Scheme: host.Scheme,
-		Host:   host.Host,
-		Path: fmt.Sprintf(
-			"%s/api/v1/repos/%s/%s",
-			host.Path, forge.EscapedOwnerRepo(util.EvalEnvVars(l.URL)), endpoint,
-		),
-		RawQuery: query.Encode(),
-	}).String(), nil
+	// Every part is already escaped, so join them as-is.
+	return fmt.Sprintf(
+		"%s://%s%s/api/v1/repos/%s/%s?%s",
+		host.Scheme, host.Host, host.EscapedPath(),
+		forge.EscapedOwnerRepo(util.EvalEnvVars(l.URL)), endpoint,
+		query.Encode(),
+	), nil
 }
