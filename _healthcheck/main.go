@@ -23,8 +23,17 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
+)
+
+var (
+	// exit terminates the process (overridable for tests).
+	// see [os.Exit].
+	exit = os.Exit
+	// stderr receives the error message on failure (overridable for tests).
+	stderr io.Writer = os.Stderr
 )
 
 func run(args []string) error {
@@ -50,7 +59,7 @@ func run(args []string) error {
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprint(os.Stderr, err)
-		os.Exit(1)
+		fmt.Fprint(stderr, err)
+		exit(1)
 	}
 }
