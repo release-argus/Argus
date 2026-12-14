@@ -1813,7 +1813,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 			env: map[string]string{
 				"ARGUS_WEBHOOK_MAX_TRIES": "-1",
 			},
-			errRegex: `^ARGUS_WEBHOOK_MAX_TRIES: "-1" <invalid> \(expected an unsigned .+\)$`,
+			errRegex: `^ARGUS_WEBHOOK_MAX_TRIES: "-1" <invalid> \(expected an unsigned \(non-negative\) integer between 0 and 255\)$`,
 		},
 		{
 			name: "webhook/invalid bool/allow_invalid_certs",
@@ -1827,7 +1827,7 @@ func TestDefaults_MapEnvToStruct(t *testing.T) {
 			env: map[string]string{
 				"ARGUS_WEBHOOK_DESIRED_STATUS_CODE": "okay",
 			},
-			errRegex: `^ARGUS_WEBHOOK_DESIRED_STATUS_CODE: "okay" <invalid> \(expected an unsigned .+\)$`,
+			errRegex: `^ARGUS_WEBHOOK_DESIRED_STATUS_CODE: "okay" <invalid> \(expected an unsigned \(non-negative\) integer between 0 and 65535\)$`,
 		},
 		{
 			name: "webhook/invalid bool/silent_fails",
