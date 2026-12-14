@@ -83,18 +83,6 @@ func testStatus() (status *Status) {
 	return status
 }
 
-// failSliceValues renders fails by value, as [test.AssertSlicesEqual] compares pointers by address.
-func failSliceValues(fails []*bool) []string {
-	if fails == nil {
-		return nil
-	}
-	values := make([]string, len(fails))
-	for i, v := range fails {
-		values[i] = test.StringifyPtr(v)
-	}
-	return values
-}
-
 // failValues renders fails by value, as [test.AssertMapEqual] compares pointers by address.
 func failValues(fails map[string]*bool) map[string]string {
 	if fails == nil {

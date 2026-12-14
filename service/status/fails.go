@@ -16,7 +16,6 @@
 package status
 
 import (
-	"maps"
 	"strconv"
 	"strings"
 	"sync"
@@ -311,36 +310,6 @@ func (f *Fails) String(prefix string) string {
 
 	result := builder.String()
 	return result
-}
-
-// Copy returns a deep copy of the receiver.
-func (f *Fails) Copy(from *Fails) {
-	// Command.
-	f.Command.mu.Lock()
-	defer from.Command.mu.RUnlock()
-	from.Command.mu.RLock()
-	defer f.Command.mu.Unlock()
-
-	f.Command.fails = make([]*bool, len(from.Command.fails))
-	copy(f.Command.fails, from.Command.fails)
-
-	// Shoutrrr.
-	f.Shoutrrr.mu.Lock()
-	defer f.Shoutrrr.mu.Unlock()
-	from.Shoutrrr.mu.RLock()
-	defer from.Shoutrrr.mu.RUnlock()
-
-	f.Shoutrrr.fails = make(map[string]*bool, len(from.Shoutrrr.fails))
-	maps.Copy(f.Shoutrrr.fails, from.Shoutrrr.fails)
-
-	// Webhook.
-	f.Webhook.mu.Lock()
-	defer f.Webhook.mu.Unlock()
-	from.Webhook.mu.RLock()
-	defer from.Webhook.mu.RUnlock()
-
-	f.Webhook.fails = make(map[string]*bool, len(from.Webhook.fails))
-	maps.Copy(f.Webhook.fails, from.Webhook.fails)
 }
 
 // resetFails clears command, shoutrrr, and webhook failure tracking.
