@@ -86,9 +86,9 @@ repos:
       #
       # Go Test
       #
+      # Replaced by go-test-staged in the local repo below.
       #    -   id: go-test-mod
-      - id: go-test-pkg
-        args: [--tags, "unit"]
+      #    -   id: go-test-pkg
       #    -   id: go-test-repo-mod
       #    -   id: go-test-repo-pkg
       #
@@ -156,6 +156,13 @@ repos:
   #    -   id: golangci-lint-repo-pkg
   - repo: local
     hooks:
+      # Run the unit tests of the packages with staged Go files.
+      - id: go-test-staged
+        name: go test (staged packages)
+        entry: bash -c 'go test -tags unit $(printf "./%s\n" "$@" | xargs -n1 dirname | sort -u)' --
+        language: system
+        types: [go]
+        require_serial: true
       # Type-check the web UI (needs `npm ci` in web/ui).
       - id: tsc
         name: tsc (web UI)
