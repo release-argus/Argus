@@ -33,6 +33,7 @@ import (
 
 var (
 	// ecrTokenAddress is the Amazon ECR Public Gallery anonymous token endpoint.
+	//#nosec G101 -- A token endpoint URL, not a credential.
 	ecrTokenAddress = "https://public.ecr.aws/token/"
 	// ecrQueryURL is the Amazon ECR Public Gallery query endpoint for image:tag queries.
 	ecrQueryURL = "https://public.ecr.aws/v2/%s/manifests/%s"

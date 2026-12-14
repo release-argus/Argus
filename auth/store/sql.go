@@ -185,6 +185,7 @@ func (u *rowUpdate) set(column string, value any) {
 
 // exec runs "UPDATE <table> SET <assignments> WHERE id = ?" within tx.
 func (u *rowUpdate) exec(ctx context.Context, tx *sql.Tx, table, id string) error {
+	//#nosec G202 -- Callers pass literal table and column names.
 	_, err := tx.ExecContext(ctx,
 		`UPDATE `+table+` SET `+strings.Join(u.sets, ", ")+` WHERE id = ?;`,
 		append(u.args, id)...,

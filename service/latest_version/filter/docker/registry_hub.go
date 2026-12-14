@@ -37,6 +37,7 @@ import (
 
 var (
 	// hubTokenAddress is the Docker Hub token endpoint.
+	//#nosec G101 -- A token endpoint URL, not a credential.
 	hubTokenAddress = "https://registry.hub.docker.com/v2/auth/token"
 	// hubQueryURL is Docker Hub query endpoint for image:tag queries.
 	hubQueryURL = "https://registry.hub.docker.com/v2/repositories/%s/tags/%s"

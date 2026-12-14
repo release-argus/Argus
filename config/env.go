@@ -33,7 +33,7 @@ import (
 )
 
 // deprecatedConfigEnvVars maps deprecated 'ARGUS_*' env vars to their new name.
-var deprecatedConfigEnvVars = map[string]string{
+var deprecatedConfigEnvVars = map[string]string{ //#nosec G101 -- Env var names, not credentials.
 	"ARGUS_SERVICE_LATEST_VERSION_ACCESS_TOKEN":        "ARGUS_SERVICE_LATEST_VERSION_GITHUB_ACCESS_TOKEN",
 	"ARGUS_SERVICE_LATEST_VERSION_USE_PRERELEASE":      "ARGUS_SERVICE_LATEST_VERSION_GITHUB_USE_PRERELEASE",
 	"ARGUS_SERVICE_LATEST_VERSION_ALLOW_INVALID_CERTS": "ARGUS_SERVICE_LATEST_VERSION_URL_ALLOW_INVALID_CERTS",
@@ -74,7 +74,7 @@ func migrateDeprecatedEnvVars(envVars []string) []string {
 				"Dropping deprecated env var %q (%q already set)",
 				oldName, newName,
 			))
-			os.Unsetenv(oldName) //nolint:errcheck // best-effort; avoid leaving a stale duplicate.
+			_ = os.Unsetenv(oldName) // Best-effort; avoid leaving a stale duplicate.
 			envVars = append(envVars[:oldIdx], envVars[oldIdx+1:]...)
 			continue
 		}
@@ -83,8 +83,8 @@ func migrateDeprecatedEnvVars(envVars []string) []string {
 			oldName, newName,
 		))
 		value := strings.TrimPrefix(envVars[oldIdx], oldPrefix)
-		os.Setenv(newName, value) //nolint:errcheck // best-effort; value/key are known-valid.
-		os.Unsetenv(oldName)      //nolint:errcheck // best-effort; avoid leaving a stale duplicate.
+		_ = os.Setenv(newName, value) // Best-effort; value/key are known-valid.
+		_ = os.Unsetenv(oldName)      // Best-effort; avoid leaving a stale duplicate.
 		envVars[oldIdx] = newName + "=" + value
 	}
 
@@ -128,11 +128,11 @@ func migrateDeprecatedEnvVarPrefixes(envVars []string) []string {
 		newKey := newPrefix + strings.TrimPrefix(key, oldPrefix)
 		if existingKeys[newKey] {
 			// The new name is already set explicitly - drop the deprecated one, new wins.
-			os.Unsetenv(key) //nolint:errcheck // best-effort; avoid leaving a stale duplicate.
+			_ = os.Unsetenv(key) // Best-effort; avoid leaving a stale duplicate.
 			continue
 		}
-		os.Setenv(newKey, value) //nolint:errcheck // best-effort; value/key are known-valid.
-		os.Unsetenv(key)         //nolint:errcheck // best-effort; avoid leaving a stale duplicate.
+		_ = os.Setenv(newKey, value) // Best-effort; value/key are known-valid.
+		_ = os.Unsetenv(key)         // Best-effort; avoid leaving a stale duplicate.
 		result = append(result, newKey+"="+value)
 	}
 
@@ -289,6 +289,7 @@ func setStringField(field reflect.Value, value string) error {
 func setUintField(field reflect.Value, value, envKey string, bitSize int) error {
 	parser := func(s string) (uint16, error) {
 		v, err := strconv.ParseUint(s, 10, bitSize)
+		//#nosec G115 -- ParseUint bounds v to bitSize, which is 8 or 16.
 		return uint16(v), err
 	}
 
@@ -597,6 +598,7 @@ func loadEnvFile(filePath string) error {
 	}
 
 	// Open the file.
+	//#nosec G304 -- The .env file beside the user's config file.
 	file, err := os.Open(filePath)
 	if err != nil {
 		return fmt.Errorf(
