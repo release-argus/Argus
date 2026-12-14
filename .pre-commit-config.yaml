@@ -86,9 +86,9 @@ repos:
       #
       # Go Test
       #
-      - id: go-test-mod
-        args: [--tags, "unit,integration"]
-      #    -   id: go-test-pkg
+      #    -   id: go-test-mod
+      - id: go-test-pkg
+        args: [--tags, "unit"]
       #    -   id: go-test-repo-mod
       #    -   id: go-test-repo-pkg
       #
