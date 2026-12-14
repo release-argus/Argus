@@ -37,29 +37,29 @@ func TestWebhook_BuildRequest(t *testing.T) {
 		wantNil     bool
 	}{
 		{
-			name:        "valid github type",
+			name:        "github/valid type",
 			webhookType: "github",
 			url:         test.ArgusGitHubRepo,
 		},
 		{
-			name:        "catch invalid github request",
+			name:        "github/catch invalid request",
 			webhookType: "github",
 			url:         "release-argus	/	Argus",
 			wantNil:     true,
 		},
 		{
-			name:        "valid gitlab type",
+			name:        "gitlab/valid type",
 			webhookType: "gitlab",
 			url:         "https://release-argus.io",
 		},
 		{
-			name:        "catch invalid gitlab request",
+			name:        "gitlab/catch invalid request",
 			webhookType: "gitlab",
 			url:         "release-argus	/	Argus",
 			wantNil:     true,
 		},
 		{
-			name:        "sets custom headers for github",
+			name:        "github/sets custom headers",
 			webhookType: "github",
 			url:         test.ArgusGitHubRepo,
 			headers: Headers{
@@ -67,12 +67,21 @@ func TestWebhook_BuildRequest(t *testing.T) {
 			},
 		},
 		{
-			name:        "sets custom headers for gitlab",
+			name:        "gitlab/sets custom headers",
 			webhookType: "gitlab",
 			url:         "https://release-argus.io",
 			headers: Headers{
 				{Key: "X-Foo", Value: "bar"},
 			},
+		},
+		{
+			name:        "unknown/sets custom headers",
+			webhookType: "unknown",
+			url:         "https://release-argus.io",
+			headers: Headers{
+				{Key: "X-Foo", Value: "bar"},
+			},
+			wantNil: true,
 		},
 	}
 
