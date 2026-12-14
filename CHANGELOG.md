@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.43.0](https://github.com/release-argus/Argus/compare/0.42.0...0.43.0) (2026-12-13)
+
+
+### Features
+
+* **ui:** list the services behind each bulk refresh ([#1145](https://github.com/release-argus/Argus/issues/1145)) ([35de1fc](https://github.com/release-argus/Argus/commit/35de1fcc543f5d4b529732c982114ac45b5bad0e))
+
 ## [0.42.0](https://github.com/release-argus/Argus/compare/0.41.2...0.42.0) (2026-12-10)
 
 
