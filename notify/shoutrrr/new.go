@@ -69,10 +69,10 @@ func FromPayload(
 		return nil, err
 	}
 
-	// Merge the payload with the original.
-	payload.Options = util.EnsureMap(payload.Options)
-	payload.URLFields = util.EnsureMap(payload.URLFields)
-	payload.Params = util.EnsureMap(payload.Params)
+	// Merge the payload with a copy of the original.
+	payload.Options = util.CopyMap(payload.Options)
+	payload.URLFields = util.CopyMap(payload.URLFields)
+	payload.Params = util.CopyMap(payload.Params)
 	var originalURLFields, originalParams map[string]string
 	if original != nil {
 		payload.Options = util.MergeMaps(original.Options, payload.Options)
