@@ -75,6 +75,7 @@ repos:
       # Go Build
       #
       - id: go-build-mod
+        args: [./_healthcheck, --]
       #    -   id: go-build-pkg
       #    -   id: go-build-repo-mod
       #    -   id: go-build-repo-pkg
@@ -96,6 +97,7 @@ repos:
       #
       #    -   id: go-vet
       - id: go-vet-mod
+        args: [./_healthcheck, --]
       #    -   id: go-vet-pkg
       #    -   id: go-vet-repo-mod
       #    -   id: go-vet-repo-pkg
@@ -104,6 +106,7 @@ repos:
       #
       #    -   id: go-revive
       - id: go-revive-mod
+        args: [./_healthcheck, --]
       #    -   id: go-revive-repo-mod
       #
       # GoSec
@@ -151,6 +154,7 @@ repos:
       #
       #    -   id: golangci-lint
       - id: golangci-lint-mod
+        args: [./_healthcheck, --]
   #    -   id: golangci-lint-pkg
   #    -   id: golangci-lint-repo-mod
   #    -   id: golangci-lint-repo-pkg

@@ -14,11 +14,11 @@ go-build: commit-prereqs common-build
 
 .PHONY: go-test
 go-test:
-	go test --tags unit,integration ./...
+	go test --tags unit,integration ./... ./_healthcheck
 
 .PHONY: go-test-coverage
 go-test-coverage:
-	go test ./...  -coverpkg=./... -coverprofile ./coverage.out --tags unit,integration
+	go test ./... ./_healthcheck -coverpkg=./...,./_healthcheck -coverprofile ./coverage.out --tags unit,integration
 	go tool cover -func ./coverage.out
 
 .PHONY: web-install
