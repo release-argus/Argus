@@ -20,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"os"
 	"reflect"
 	"regexp"
@@ -298,7 +297,7 @@ func setUintField(field reflect.Value, value, envKey string, bitSize int) error 
 		value,
 		envKey,
 		parser,
-		fmt.Sprintf("(expected an unsigned (non-negative) integer between 0 and %d)", math.MaxUint16),
+		fmt.Sprintf("(expected an unsigned (non-negative) integer between 0 and %d)", uint64(1)<<bitSize-1),
 	)
 }
 
