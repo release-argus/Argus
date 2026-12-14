@@ -82,31 +82,33 @@ func (c *Command) Copy() Command {
 	return newCommand
 }
 
-// CopyFailsFrom copies failure and cooldown state from target into the receiver.
-func (c *Controller) CopyFailsFrom(target *Controller) {
-	if c == nil || c.Command == nil ||
-		target == nil {
+// CarryOverFrom keeps the fail state and next runnable time of each unchanged Command in old.
+//
+// Commands pair one-to-one by content, in order, so identical Commands keep their own state.
+func (c *Controller) CarryOverFrom(old *Controller) {
+	if c == nil || old == nil {
 		return
 	}
 
-	target.mu.RLock()
-	defer target.mu.RUnlock()
+	old.mu.RLock()
+	defer old.mu.RUnlock()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	// Loop through old fails.
-	for i := 0; i < target.Failed.Length(); i++ {
-		// Loop through new commands and look for a match.
-		for j := 0; j < c.Failed.Length(); j++ {
-			// If the command has been run (has a failed state),
-			// and the commands match, copy the failed status.
-			if target.Failed.Get(i) != nil &&
-				target.Command[i].JSON() == c.Command[j].JSON() {
-				failed := target.Failed.Get(i)
-				c.Failed.Set(j, *failed)
-				c.nextRunnable[j] = target.nextRunnable[i]
-				break
+	used := make([]bool, len(old.Command))
+	for j, cmd := range c.Command {
+		key := cmd.JSON()
+		for i, oldCmd := range old.Command {
+			if used[i] || oldCmd.JSON() != key {
+				continue
 			}
+			used[i] = true
+
+			if failed := old.Failed.Get(i); failed != nil {
+				c.Failed.Set(j, *failed)
+			}
+			c.nextRunnable[j] = old.nextRunnable[i]
+			break
 		}
 	}
 }

@@ -25,6 +25,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
@@ -1507,6 +1508,195 @@ func TestFromPayload(t *testing.T) {
 	}
 }
 
+func TestFromPayload_CarryOver(t *testing.T) {
+	svcCfg := plainDefaultsConfig()
+	notifyCfg := shoutrrrtest.PlainConfig()
+	whCfg := whtest.PlainConfig()
+
+	type state struct {
+		failed       *bool
+		nextRunnable time.Time
+	}
+	time2021 := time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC)
+	time2022 := time.Date(2022, 2, 2, 0, 0, 0, 0, time.UTC)
+
+	oldYAML := test.TrimYAML(`
+		latest_version:
+			type: github
+			url: ` + test.ArgusGitHubRepo + `
+		command:
+			- - ls
+		webhook:
+			foo:
+				type: github
+				url: https://example.com
+				secret: s3cr3t
+	`)
+	oldCommand := state{failed: new(true), nextRunnable: time2021}
+	oldWebhook := state{failed: new(false), nextRunnable: time2022}
+
+	tests := []struct {
+		name        string
+		payload     string
+		wantCommand state
+		wantWebhook map[string]state
+	}{
+		{
+			name: "unchanged/keeps state without secretRefs",
+			payload: `{
+				"latest_version": {
+					"type": "github",
+					"url": "` + test.ArgusGitHubRepo + `"
+				},
+				"command": [["ls"]],
+				"webhook": [
+					{
+						"name": "foo",
+						"type": "github",
+						"url": "https://example.com",
+						"secret": "s3cr3t"
+					}
+				]
+			}`,
+			wantCommand: oldCommand,
+			wantWebhook: map[string]state{"foo": oldWebhook},
+		},
+		{
+			name: "latest_version/changed lookup starts every action fresh",
+			payload: `{
+				"latest_version": {
+					"type": "github",
+					"url": "release-argus/other"
+				},
+				"command": [["ls"]],
+				"webhook": [
+					{
+						"name": "foo",
+						"type": "github",
+						"url": "https://example.com",
+						"secret": "s3cr3t"
+					}
+				]
+			}`,
+			wantCommand: state{},
+			wantWebhook: map[string]state{"foo": {}},
+		},
+		{
+			name: "deployed_version/changed lookup keeps action states",
+			payload: `{
+				"latest_version": {
+					"type": "github",
+					"url": "` + test.ArgusGitHubRepo + `"
+				},
+				"deployed_version": {
+					"type": "url",
+					"url": "https://example.com"
+				},
+				"command": [["ls"]],
+				"webhook": [
+					{
+						"name": "foo",
+						"type": "github",
+						"url": "https://example.com",
+						"secret": "s3cr3t"
+					}
+				]
+			}`,
+			wantCommand: oldCommand,
+			wantWebhook: map[string]state{"foo": oldWebhook},
+		},
+		{
+			name: "webhook/changed starts fresh",
+			payload: `{
+				"latest_version": {
+					"type": "github",
+					"url": "` + test.ArgusGitHubRepo + `"
+				},
+				"command": [["ls"]],
+				"webhook": [
+					{
+						"name": "foo",
+						"type": "github",
+						"url": "https://example.com/other",
+						"secret": "` + util.SecretValue + `",
+						"old_index": "foo"
+					}
+				]
+			}`,
+			wantCommand: oldCommand,
+			wantWebhook: map[string]state{"foo": {}},
+		},
+		{
+			name: "webhook/renamed compared after secret restored",
+			payload: `{
+				"latest_version": {
+					"type": "github",
+					"url": "` + test.ArgusGitHubRepo + `"
+				},
+				"command": [["ls"]],
+				"webhook": [
+					{
+						"name": "bar",
+						"type": "github",
+						"url": "https://example.com",
+						"secret": "` + util.SecretValue + `",
+						"old_index": "foo"
+					}
+				]
+			}`,
+			wantCommand: oldCommand,
+			wantWebhook: map[string]state{"bar": oldWebhook},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			oldService := test.Must(t, func() (*Service, error) {
+				return DecodeService("yaml", []byte(oldYAML), "carry-over", svcCfg, notifyCfg, whCfg)
+			})
+			oldService.Defaults = svcCfg.Soft
+			oldService.HardDefaults = svcCfg.Hard
+			oldService.Status.Init(
+				len(oldService.Command), len(oldService.Notify), len(oldService.Webhook),
+				status.ServiceInfo{ID: oldService.ID},
+				&oldService.Dashboard,
+			)
+			oldService.init(notifyCfg, whCfg, nil, nil, nil)
+			oldService.CommandController.Failed.Set(0, *oldCommand.failed)
+			oldService.CommandController.SetNextRunnable(0, oldCommand.nextRunnable)
+			oldService.Webhook["foo"].SetFail(oldWebhook.failed)
+			oldService.Webhook["foo"].SetNextRunnable(oldWebhook.nextRunnable)
+
+			payload := io.NopCloser(bytes.NewReader([]byte(test.TrimJSON(tc.payload))))
+
+			svc, err := FromPayload(oldService, &payload, svcCfg, notifyCfg, whCfg)
+			if err != nil {
+				t.Fatalf("FromPayload() error: %v", err)
+			}
+
+			fieldTests := []test.FieldAssertion{
+				{Name: "Command[0] fail state", Got: test.StringifyPtr(svc.CommandController.Failed.Get(0)), Want: test.StringifyPtr(tc.wantCommand.failed), Mode: test.CompareEqual},
+				{Name: "Command[0] next runnable time", Got: svc.CommandController.NextRunnable(0), Want: tc.wantCommand.nextRunnable, Mode: test.CompareEqual},
+			}
+			for id, want := range tc.wantWebhook {
+				wh := svc.Webhook[id]
+				if wh == nil {
+					t.Fatalf("Webhook[%q] mismatch\ngot:  nil\nwant: non-nil", id)
+				}
+				fieldTests = append(fieldTests,
+					test.FieldAssertion{Name: "Webhook[" + id + "] fail state", Got: test.StringifyPtr(wh.DidFail()), Want: test.StringifyPtr(want.failed), Mode: test.CompareEqual},
+					test.FieldAssertion{Name: "Webhook[" + id + "] next runnable time", Got: wh.NextRunnable(), Want: want.nextRunnable, Mode: test.CompareEqual},
+				)
+			}
+			if testErr := test.AssertFields(t, fieldTests, ""); testErr != nil {
+				t.Error(testErr)
+			}
+		})
+	}
+}
+
 func TestFromPayload__noServiceCreated(t *testing.T) {
 	svcCfg := plainDefaultsConfig()
 	notifyCfg := shoutrrrtest.PlainConfig()
@@ -1936,21 +2126,10 @@ func TestService_GiveSecrets(t *testing.T) {
 		oldDeployedVersion, expectedDeployedVersion                   string
 		oldDeployedVersionTimestamp, expectedDeployedVersionTimestamp string
 	}
-	type commandTests struct {
-		oldFails      []*bool
-		expectedFails []*bool
-	}
-	type webhookTests struct {
-		oldFails      map[string]*bool
-		expectedFails map[string]*bool
-	}
-
 	tests := []struct {
 		name            string
 		svc, oldService *Service
 		statusTests     statusTests
-		commandTests    commandTests
-		webhookTests    webhookTests
 		secretRefs      secretRefs
 		want            string
 	}{
@@ -2237,16 +2416,6 @@ func TestService_GiveSecrets(t *testing.T) {
 					svcCfg, notifyCfg, whCfg,
 				)
 			}),
-			webhookTests: webhookTests{
-				oldFails: map[string]*bool{
-					"foo": new(false),
-					"bar": new(true),
-				},
-				expectedFails: map[string]*bool{
-					"foo": nil,
-					"bar": nil,
-				},
-			},
 			secretRefs: secretRefs{},
 			// Without secretRefs, only access_token and the basic_auth password are inherited.
 			want: test.TrimYAML(`
@@ -2736,210 +2905,6 @@ func TestService_GiveSecrets(t *testing.T) {
 					url: https://example.com
 			`),
 		},
-		{
-			name: "Webhook/unchanged retains Failed",
-			svc: test.Must(t, func() (*Service, error) {
-				return DecodeService(
-					"yaml", []byte(test.TrimYAML(`
-						latest_version:
-							type: github
-							url: `+test.ArgusGitHubRepo+`
-
-						webhook:
-							test:
-								url: https://example.com
-						`)),
-					id,
-					svcCfg, notifyCfg, whCfg,
-				)
-			}),
-			oldService: test.Must(t, func() (*Service, error) {
-				return DecodeService(
-					"yaml", []byte(test.TrimYAML(`
-						latest_version:
-							type: github
-							url: `+test.ArgusGitHubRepo+`
-
-						webhook:
-							test:
-								url: https://example.com
-						`)),
-					id,
-					svcCfg, notifyCfg, whCfg,
-				)
-			}),
-			secretRefs: secretRefs{
-				Webhook: map[string]shared.WHSecretRef{
-					"test": {OldIndex: "test"},
-				},
-			},
-			want: test.TrimYAML(`
-				latest_version:
-					type: github
-					url: ` + test.ArgusGitHubRepo + `
-				webhook:
-					test:
-						url: https://example.com
-			`),
-			webhookTests: webhookTests{
-				oldFails: map[string]*bool{
-					"test": new(true),
-				},
-				expectedFails: map[string]*bool{
-					"test": new(true),
-				},
-			},
-		},
-		{
-			name: "Webhook/changed loses Failed",
-			svc: test.Must(t, func() (*Service, error) {
-				return DecodeService(
-					"yaml", []byte(test.TrimYAML(`
-						latest_version:
-							type: github
-							url: `+test.ArgusGitHubRepo+`
-
-						webhook:
-							test:
-								url: https://example.com/other
-						`)),
-					id,
-					svcCfg, notifyCfg, whCfg,
-				)
-			}),
-			oldService: test.Must(t, func() (*Service, error) {
-				return DecodeService(
-					"yaml", []byte(test.TrimYAML(`
-						latest_version:
-							type: github
-							url: `+test.ArgusGitHubRepo+`
-
-						webhook:
-							test:
-								url: https://example.com
-						`)),
-					id,
-					svcCfg, notifyCfg, whCfg,
-				)
-			}),
-			secretRefs: secretRefs{},
-			want: test.TrimYAML(`
-				latest_version:
-					type: github
-					url: ` + test.ArgusGitHubRepo + `
-				webhook:
-					test:
-						url: https://example.com/other
-			`),
-			webhookTests: webhookTests{
-				oldFails: map[string]*bool{
-					"test": new(true),
-				},
-				expectedFails: map[string]*bool{
-					"test": nil,
-				},
-			},
-		},
-		{
-			name: "Command/unchanged retains Failed",
-			svc: test.Must(t, func() (*Service, error) {
-				return DecodeService(
-					"yaml", []byte(test.TrimYAML(`
-						latest_version:
-							type: github
-							url: `+test.ArgusGitHubRepo+`
-
-						command:
-							- - ls
-								- -la
-						`)),
-					id,
-					svcCfg, notifyCfg, whCfg,
-				)
-			}),
-			oldService: test.Must(t, func() (*Service, error) {
-				return DecodeService(
-					"yaml", []byte(test.TrimYAML(`
-						latest_version:
-							type: github
-							url: `+test.ArgusGitHubRepo+`
-
-						command:
-							- - ls
-								- -la
-						`)),
-					id,
-					svcCfg, notifyCfg, whCfg,
-				)
-			}),
-			want: test.TrimYAML(`
-				latest_version:
-					type: github
-					url: ` + test.ArgusGitHubRepo + `
-				command:
-					- - ls
-						- -la
-			`),
-			secretRefs: secretRefs{},
-			commandTests: commandTests{
-				oldFails: []*bool{
-					new(true),
-				},
-				expectedFails: []*bool{
-					new(true),
-				},
-			},
-		},
-		{
-			name: "Command/changed loses Failed",
-			svc: test.Must(t, func() (*Service, error) {
-				return DecodeService(
-					"yaml", []byte(test.TrimYAML(`
-						latest_version:
-							type: github
-							url: `+test.ArgusGitHubRepo+`
-
-						command:
-							- - ls
-								- -lah
-						`)),
-					id,
-					svcCfg, notifyCfg, whCfg,
-				)
-			}),
-			oldService: test.Must(t, func() (*Service, error) {
-				return DecodeService(
-					"yaml", []byte(test.TrimYAML(`
-						latest_version:
-							type: github
-							url: `+test.ArgusGitHubRepo+`
-
-						command:
-							- - ls
-								- -la
-						`)),
-					id,
-					svcCfg, notifyCfg, whCfg,
-				)
-			}),
-			secretRefs: secretRefs{},
-			want: test.TrimYAML(`
-				latest_version:
-					type: github
-					url: ` + test.ArgusGitHubRepo + `
-				command:
-					- - ls
-						- -lah
-			`),
-			commandTests: commandTests{
-				oldFails: []*bool{
-					new(true),
-				},
-				expectedFails: []*bool{
-					nil,
-				},
-			},
-		},
 	}
 
 	for _, tc := range tests {
@@ -2955,14 +2920,6 @@ func TestService_GiveSecrets(t *testing.T) {
 					tc.statusTests.oldDeployedVersion, tc.statusTests.oldDeployedVersionTimestamp,
 					false,
 				)
-				for k, v := range tc.commandTests.oldFails {
-					if v != nil {
-						tc.oldService.Status.Fails.Command.Set(k, *v)
-					}
-				}
-				for k, v := range tc.webhookTests.oldFails {
-					tc.oldService.Status.Fails.Webhook.Set(k, v)
-				}
 			}
 
 			tc.svc.giveSecrets(tc.oldService, tc.secretRefs)
@@ -2982,33 +2939,6 @@ func TestService_GiveSecrets(t *testing.T) {
 				"Status",
 			); testErr != nil {
 				t.Error(testErr)
-			}
-
-			for i, want := range tc.commandTests.expectedFails {
-				gotStr := test.StringifyPtr(tc.svc.Status.Fails.Command.Get(i))
-				wantStr := test.StringifyPtr(want)
-				if gotStr != wantStr {
-					t.Errorf(
-						"Status.Fails.Command.Get(%d) mismatch\ngot:  %q\nwant: %q",
-						i, gotStr, wantStr,
-					)
-				}
-			}
-
-			for key, want := range tc.webhookTests.expectedFails {
-				wh, ok := tc.svc.Webhook[key]
-				if !ok {
-					t.Errorf("Service.Webhook[%q] mismatch\ngot:  absent\nwant: present", key)
-					continue
-				}
-				gotStr := test.StringifyPtr(wh.DidFail())
-				wantStr := test.StringifyPtr(want)
-				if gotStr != wantStr {
-					t.Errorf(
-						"Service.Webhook[%q].DidFail() mismatch\ngot:  %q\nwant: %q",
-						key, gotStr, wantStr,
-					)
-				}
 			}
 		})
 	}

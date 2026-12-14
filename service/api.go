@@ -127,6 +127,8 @@ func FromPayload(
 
 	// If EDIT, give the secrets from the previous.
 	field.giveSecrets(previous, secretRefs)
+	// If EDIT, keep the state of unchanged Actions.
+	field.carryOver(previous)
 
 	// Turn Active true into nil.
 	if field.Options.GetActive() {
@@ -214,8 +216,6 @@ func (s *Service) giveSecrets(oldService *Service, secretRefs secretRefs) {
 	s.giveSecretsNotify(oldService.Notify, secretRefs.Notify)
 	// Webhook.
 	s.giveSecretsWebhook(oldService.Webhook, secretRefs.Webhook)
-	// Command.
-	s.CommandController.CopyFailsFrom(oldService.CommandController)
 
 	// Keep LatestVersion if the LatestVersion Lookup is unchanged.
 	if latestver.IsEqual(s.LatestVersion, oldService.LatestVersion) {
@@ -318,12 +318,18 @@ func (s *Service) giveSecretsWebhook(oldWebhooks webhook.Webhooks, secretRefs ma
 				wh.Headers[headerIndex].Value = oldWebhook.Headers[*oldHeaderIndex].Value
 			}
 		}
-
-		// failed
-		if oldWebhook.String("") == wh.String("") {
-			wh.SetFail(oldWebhook.DidFail())
-		}
-		// next_runnable
-		wh.SetNextRunnable(oldWebhook.NextRunnable())
 	}
+}
+
+// carryOver keeps the fail state and next runnable time of each unchanged Action in oldService.
+//
+// A changed LatestVersion lookup may have found the wrong version, so every Action then starts fresh.
+func (s *Service) carryOver(oldService *Service) {
+	if oldService == nil ||
+		!latestver.IsEqual(s.LatestVersion, oldService.LatestVersion) {
+		return
+	}
+
+	s.CommandController.CarryOverFrom(oldService.CommandController)
+	s.Webhook.CarryOverFrom(oldService.Webhook)
 }
