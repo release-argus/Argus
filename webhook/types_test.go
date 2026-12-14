@@ -495,6 +495,124 @@ func TestWebhooks_Copy(t *testing.T) {
 	}
 }
 
+func TestWebhooks_CarryOverFrom(t *testing.T) {
+	type state struct {
+		failed       *bool
+		nextRunnable time.Time
+	}
+	time2021 := time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name     string
+		root     WebhooksDefaults
+		old      Webhooks
+		oldState map[string]state
+		current  Webhooks
+		want     map[string]state
+	}{
+		{
+			name: "renamed/unchanged keeps its state",
+			old: Webhooks{
+				"foo": {Base: Base{Type: "github", URL: "https://example.com"}},
+			},
+			oldState: map[string]state{
+				"foo": {failed: new(true), nextRunnable: time2021},
+			},
+			current: Webhooks{
+				"bar": {Base: Base{Type: "github", URL: "https://example.com"}},
+			},
+			want: map[string]state{
+				"bar": {failed: new(true), nextRunnable: time2021},
+			},
+		},
+		{
+			name: "renamed/different root Webhook starts fresh",
+			root: WebhooksDefaults{
+				"foo": {Base: Base{URL: "https://foo.example.com"}},
+				"bar": {Base: Base{URL: "https://bar.example.com"}},
+			},
+			old: Webhooks{
+				"foo": {Base: Base{Type: "github", Secret: "secret"}},
+			},
+			oldState: map[string]state{
+				"foo": {failed: new(true), nextRunnable: time2021},
+			},
+			current: Webhooks{
+				"bar": {Base: Base{Type: "github", Secret: "secret"}},
+			},
+			want: map[string]state{
+				"bar": {},
+			},
+		},
+		{
+			name: "changed/starts fresh",
+			old: Webhooks{
+				"foo": {Base: Base{Type: "github", URL: "https://example.com"}},
+			},
+			oldState: map[string]state{
+				"foo": {failed: new(true), nextRunnable: time2021},
+			},
+			current: Webhooks{
+				"foo": {Base: Base{Type: "github", URL: "https://example.com/other"}},
+			},
+			want: map[string]state{
+				"foo": {},
+			},
+		},
+		{
+			name: "duplicates/pair one-to-one in name order",
+			old: Webhooks{
+				"a": {Base: Base{Type: "github", URL: "https://example.com"}},
+				"b": {Base: Base{Type: "github", URL: "https://example.com"}},
+			},
+			oldState: map[string]state{
+				"a": {failed: new(true), nextRunnable: time2021},
+				"b": {failed: new(false)},
+			},
+			current: Webhooks{
+				"a": {Base: Base{Type: "github", URL: "https://example.com"}},
+				"b": {Base: Base{Type: "github", URL: "https://example.com"}},
+			},
+			want: map[string]state{
+				"a": {failed: new(true), nextRunnable: time2021},
+				"b": {failed: new(false)},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := Config{Root: tc.root}
+			initWebhooks := func(webhooks Webhooks) {
+				svcStatus, _ := statustest.New("yaml", nil)
+				svcStatus.Fails.Webhook.Init(len(webhooks))
+				webhooks.Init(svcStatus, cfg, &shoutrrr.Shoutrrrs{}, new("5m"))
+			}
+			initWebhooks(tc.old)
+			initWebhooks(tc.current)
+			for id, s := range tc.oldState {
+				tc.old[id].SetFail(s.failed)
+				tc.old[id].SetNextRunnable(s.nextRunnable)
+			}
+
+			tc.current.CarryOverFrom(tc.old)
+
+			for id, want := range tc.want {
+				wh := tc.current[id]
+				fieldTests := []test.FieldAssertion{
+					{Name: "DidFail()", Got: test.StringifyPtr(wh.DidFail()), Want: test.StringifyPtr(want.failed), Mode: test.CompareEqual},
+					{Name: "NextRunnable()", Got: wh.NextRunnable(), Want: want.nextRunnable, Mode: test.CompareEqual},
+				}
+				if testErr := test.AssertFields(t, fieldTests, "Webhook["+id+"]"); testErr != nil {
+					t.Error(testErr)
+				}
+			}
+		})
+	}
+}
+
 func TestWebhook_Copy(t *testing.T) {
 	tests := []struct {
 		name     string

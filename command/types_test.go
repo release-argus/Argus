@@ -179,7 +179,7 @@ func TestCommand_Copy(t *testing.T) {
 	}
 }
 
-func TestController_CopyFailsFrom(t *testing.T) {
+func TestController_CarryOverFrom(t *testing.T) {
 	tests := []struct {
 		name                             string
 		from, to                         *Controller
@@ -288,6 +288,37 @@ func TestController_CopyFailsFrom(t *testing.T) {
 				time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC),
 			},
 		},
+		{
+			name: "duplicate commands pair one-to-one in order",
+			from: &Controller{
+				Command: Commands{
+					{"ls"},
+					{"ls"},
+				},
+			},
+			to: &Controller{
+				Command: Commands{
+					{"ls"},
+					{"ls"},
+				},
+			},
+			fromFails: []*bool{
+				new(true),
+				new(false),
+			},
+			toFails: []*bool{
+				new(true),
+				new(false),
+			},
+			fromNextRunnable: []time.Time{
+				time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC),
+				time.Date(2022, 2, 2, 0, 0, 0, 0, time.UTC),
+			},
+			toNextRunnable: []time.Time{
+				time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC),
+				time.Date(2022, 2, 2, 0, 0, 0, 0, time.UTC),
+			},
+		},
 	}
 
 	for _, tc := range tests {
@@ -317,7 +348,7 @@ func TestController_CopyFailsFrom(t *testing.T) {
 				)
 			}
 
-			tc.to.CopyFailsFrom(tc.from)
+			tc.to.CarryOverFrom(tc.from)
 
 			if tc.toFails == nil && (tc.to == nil || tc.to.Failed == nil) {
 				return

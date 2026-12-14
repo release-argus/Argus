@@ -249,6 +249,47 @@ func (w *Webhook) Copy(serviceStatus *status.Status, notifiers Notifiers) *Webho
 	}
 }
 
+// CarryOverFrom keeps the fail state and next runnable time of each unchanged Webhook in old.
+//
+// Webhooks pair one-to-one by content, in name order, so a renamed but unchanged Webhook keeps its state.
+func (w *Webhooks) CarryOverFrom(old Webhooks) {
+	if w == nil || len(old) == 0 {
+		return
+	}
+
+	oldIDs := util.SortedKeys(old)
+	used := make([]bool, len(oldIDs))
+	for _, id := range util.SortedKeys(*w) {
+		wh := (*w)[id]
+		key := wh.carryOverKey()
+		for i, oldID := range oldIDs {
+			oldWH := old[oldID]
+			if used[i] || oldWH.carryOverKey() != key {
+				continue
+			}
+			used[i] = true
+
+			wh.SetFail(oldWH.DidFail())
+			wh.SetNextRunnable(oldWH.NextRunnable())
+			break
+		}
+	}
+}
+
+// carryOverKey identifies a Webhook by its own config and the root Webhook it inherits from.
+type carryOverKey struct {
+	own, main string
+}
+
+// carryOverKey returns the key that an unchanged Webhook shares with its old self.
+func (w *Webhook) carryOverKey() carryOverKey {
+	key := carryOverKey{own: w.String("")}
+	if w.Main != nil {
+		key.main = w.Main.String("")
+	}
+	return key
+}
+
 // #########
 // # STATE #
 // #########
