@@ -26,7 +26,7 @@ make go-build
 
 ```
 # For testing.
-go test ./...
+make go-test
 ```
 
 ## Pre-commit Hooks
@@ -34,6 +34,8 @@ go test ./...
 If you're not making a small change, please set up and run the pre-commit checkers.
 
 We use [pre-commit](https://pre-commit.com) to run the Go checks from [Pre-Commit-GoLang](https://github.com/tekwizely/pre-commit-golang) and a type-check of the web UI, and [commitlint](https://commitlint.js.org) to check that commit messages follow [Conventional Commits](https://www.conventionalcommits.org).
+
+To keep commits quick, the test hook runs only the `unit` tests of packages with staged files. CI runs the full suite, including the `integration` tests that call live services; to run it locally, use `make go-test`.
 
 - Run `bash .pre-commit-config.requirements.sh` to install the Go tools the hooks use.
 - Run `npm ci` in the root directory (commitlint) and in `web/ui` (the type-check).
