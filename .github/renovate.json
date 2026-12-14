@@ -15,8 +15,8 @@
       "versioningTemplate": "regex:^qemu-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
     }
   ],
-  "enabledManagers": ["custom.regex", "dockerfile", "github-actions", "gomod", "npm"],
-  "extends": ["config:best-practices"],
+  "enabledManagers": ["custom.jsonata", "custom.regex", "dockerfile", "github-actions", "gomod", "npm"],
+  "extends": ["config:best-practices", "customManagers:biomeVersions"],
   "lockFileMaintenance": {
     "enabled": true
   },
@@ -115,6 +115,13 @@
     {
       "groupName": "babel",
       "matchPackageNames": ["/babel/"],
+      "semanticCommitScope": "deps-npm-dev",
+      "semanticCommitType": "build"
+    },
+    {
+      "groupName": "biome",
+      "labels": ["dependencies", "javascript"],
+      "matchPackageNames": ["@biomejs/biome"],
       "semanticCommitScope": "deps-npm-dev",
       "semanticCommitType": "build"
     },
