@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.43.3](https://github.com/release-argus/Argus/compare/0.43.2...0.43.3) (2026-12-15)
+
+
+### Bug Fixes
+
+* **ui:** open table action modals for the clicked row's service ([#1181](https://github.com/release-argus/Argus/issues/1181)) ([7f77d2e](https://github.com/release-argus/Argus/commit/7f77d2efbcf41f96743fbf75fd5328115d6538bc))
+
 ## [0.43.2](https://github.com/release-argus/Argus/compare/0.43.1...0.43.2) (2026-12-15)
 
 
