@@ -78,8 +78,6 @@ export type DataTableFeatures = typeof dataTableFeatures;
 type SortableRowProps<TData extends RowData> = {
 	/* React Table row. */
 	row: Row<DataTableFeatures, TData>;
-	/* Function to get the unique ID of a row. */
-	getItemId: (row: TData) => string;
 	/* Function to get extra row CSS class names. */
 	getRowClassName?: (row: Row<DataTableFeatures, TData>) => string | undefined;
 };
@@ -88,16 +86,14 @@ type SortableRowProps<TData extends RowData> = {
  * A drag-and-drop sortable table row.
  *
  * @param row - React Table row.
- * @param getItemId - Function to get the unique ID of a row.
  * @param enabled - Whether drag-and-drop sorting is enabled.
  * @param getRowClassName - Function to get extra row CSS class names.
  */
 const SortableRow = <TData extends RowData>({
 	row,
-	getItemId,
 	getRowClassName,
 }: SortableRowProps<TData>) => {
-	const id = getItemId(row.original);
+	const id = row.id;
 	const {
 		attributes,
 		listeners,
@@ -147,7 +143,7 @@ const SortableRow = <TData extends RowData>({
 };
 
 /* Drag and drop properties. */
-type DataTableDndProps<TData extends RowData> = {
+type DataTableDndProps = {
 	dnd:
 		| {
 				/* Flag to indicate whether drag-and-drop sorting is enabled. */
@@ -162,13 +158,11 @@ type DataTableDndProps<TData extends RowData> = {
 				sensors: SensorDescriptor<SensorOptions>[];
 				/* A function invoked after the drag-and-drop interaction on services is completed. */
 				onDragEnd: (event: DragEndEvent) => void;
-				/* Function to get the unique ID of a row. */
-				getItemId: (row: TData) => string;
 		  };
 };
 
 /* Sorting properties that can optionally push sorting upwards. */
-type DataTableSortPushProps<TData extends RowData> = {
+type DataTableSortPushProps = {
 	sortToOrder:
 		| {
 				/* Flag to indicate whether sorting is enabled */
@@ -181,8 +175,6 @@ type DataTableSortPushProps<TData extends RowData> = {
 		| {
 				/* Flag to indicate whether sorting is enabled */
 				enabled: true;
-				/* Function to get the unique ID of a row. */
-				getItemId: (row: TData) => string;
 				/* Function to run when the row order changes. */
 				onOrderChange: (ids: string[]) => void;
 		  };
@@ -219,12 +211,14 @@ type DataTableProps<TData extends RowData> = {
 	data: TData[];
 	/* Function to get extra row CSS class names. */
 	getRowClassName?: (row: Row<DataTableFeatures, TData>) => string | undefined;
+	/* Function to get the unique ID of a row. */
+	getRowID: (row: TData) => string;
 	/* Message to display when there is no data. */
 	noDataMessage?: string;
 	/* Callback invoked when the table is ready. */
 	onTableReady?: (table: TableInstance<DataTableFeatures, TData>) => void;
-} & DataTableDndProps<TData> &
-	DataTableSortPushProps<TData> &
+} & DataTableDndProps &
+	DataTableSortPushProps &
 	DataTableResetProps &
 	DataTableColumnOrderProps &
 	DataTableColumnVisibilityProps;
@@ -239,6 +233,7 @@ type DataTableProps<TData extends RowData> = {
  * @param resetSortingSignal - When this numeric signal changes, the table sorting will be reset.
  * @param resetSorting - Resets the table sorting.
  * @param getRowClassName - Function to get extra row CSS class names.
+ * @param getRowID - Function to get the unique ID of a row.
  * @param noDataMessage - Message to display when there is no data.
  * @param onTableReady - Callback invoked when the table is ready.
  * @param columnOrder - Order of columns.
@@ -254,6 +249,7 @@ export const DataTable = <TData extends RowData>({
 	resetSortingSignal,
 	resetSorting,
 	getRowClassName,
+	getRowID,
 	noDataMessage,
 	onTableReady,
 	columnOrder,
@@ -284,6 +280,7 @@ export const DataTable = <TData extends RowData>({
 		data: data,
 		enableSorting: sortToOrder.enabled,
 		features: dataTableFeatures,
+		getRowId: getRowID,
 		meta: { resetSorting: resetSorting },
 		onColumnOrderChange: setColumnOrder,
 		onColumnVisibilityChange: setColumnVisibility,
@@ -309,9 +306,9 @@ export const DataTable = <TData extends RowData>({
 	}, [resetSortingSignal]);
 
 	// Optionally, push the current sorted row order upwards.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: sortToOrder.getItemId stable.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: sortToOrder.onOrderChange stable.
 	useEffect(() => {
-		if (!sortToOrder.enabled || !('getItemId' in sortToOrder)) return;
+		if (!sortToOrder.enabled || !('onOrderChange' in sortToOrder)) return;
 
 		// If a reset just happened, skip this cycle once.
 		if (orderRef.current.skipNextPush) {
@@ -320,9 +317,7 @@ export const DataTable = <TData extends RowData>({
 		}
 
 		// Compute current visible row order according to sorting.
-		const ids = table
-			.getRowModel()
-			.rows.map((r) => sortToOrder.getItemId(r.original));
+		const ids = table.getRowModel().rows.map((r) => r.id);
 		const key = ids.join('\u0001');
 		if (orderRef.current.lastEmittedOrder !== key) {
 			orderRef.current.lastEmittedOrder = key;
@@ -331,12 +326,6 @@ export const DataTable = <TData extends RowData>({
 	}, [sorting, data]);
 
 	const rows = table.getRowModel().rows;
-
-	const getItemId = dnd.enabled
-		? dnd.getItemId
-		: 'getItemId' in sortToOrder
-			? sortToOrder.getItemId
-			: undefined;
 
 	const tableElement = (
 		<Table>
@@ -363,15 +352,14 @@ export const DataTable = <TData extends RowData>({
 					rows.map((row) =>
 						dnd.enabled ? (
 							<SortableRow
-								getItemId={dnd.getItemId}
 								getRowClassName={getRowClassName}
-								key={dnd.getItemId(row.original)}
+								key={row.id}
 								row={row}
 							/>
 						) : (
 							<TableRow
 								className={cn('odd:bg-muted/30', getRowClassName?.(row))}
-								data-service-id={getItemId?.(row.original)}
+								data-service-id={row.id}
 								key={row.id}
 							>
 								{row.getVisibleCells().map((cell) => (
@@ -415,11 +403,7 @@ export const DataTable = <TData extends RowData>({
 					}}
 					sensors={dnd.sensors}
 				>
-					<SortableContext
-						items={table
-							.getRowModel()
-							.rows.map((r) => dnd.getItemId(r.original))}
-					>
+					<SortableContext items={table.getRowModel().rows.map((r) => r.id)}>
 						{tableElement}
 					</SortableContext>
 				</DndContext>

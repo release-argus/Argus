@@ -1,6 +1,6 @@
 import type { Row } from '@tanstack/react-table';
 import { Pencil } from 'lucide-react';
-import { type FC, useCallback } from 'react';
+import type { FC } from 'react';
 import { useToolbar } from '@/components/approvals/toolbar/toolbar-context';
 import { Button } from '@/components/ui/button';
 import type { DataTableFeatures } from '@/components/ui/data-table';
@@ -41,13 +41,8 @@ export const ServiceActionRelease: FC<ServiceActionReleaseProps> = ({
 	} = useToolbar();
 
 	const service = row.original;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: setModal stable.
-	const showModal = useCallback(
-		(type: ModalType) => {
-			setModal({ actionType: type, service: service });
-		},
-		[setModal],
-	);
+	const showModal = (type: ModalType) =>
+		setModal({ actionType: type, service: service });
 
 	const scope = { serviceID: service.id, tags: service.tags };
 	const canEdit = hasPermission('service', 'update', scope);

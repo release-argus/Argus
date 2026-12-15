@@ -67,7 +67,7 @@ export const TableLayout: FC<TableLayoutProps> = ({
 		tableColumnOrder,
 		setTableColumnOrder,
 	} = useToolbar();
-	const getItemId = useCallback((row: ServiceSummary) => row.id, []);
+	const getRowID = useCallback((row: ServiceSummary) => row.id, []);
 
 	// Inactive service colouring.
 	const getRowClassName = useCallback(
@@ -148,12 +148,12 @@ export const TableLayout: FC<TableLayoutProps> = ({
 				data={services}
 				dnd={{
 					enabled: editMode,
-					getItemId: getItemId,
 					onDragEnd: handleDragEnd,
 					order: order,
 					sensors: sensors,
 				}}
 				getRowClassName={getRowClassName}
+				getRowID={getRowID}
 				noDataMessage="No services."
 				onTableReady={setTableInstance}
 				resetSorting={resetSorting}
@@ -162,7 +162,6 @@ export const TableLayout: FC<TableLayoutProps> = ({
 				setColumnVisibility={setColumnVisibilityMaster}
 				sortToOrder={{
 					enabled: editMode,
-					getItemId: getItemId,
 					onOrderChange: onSortedOrderChange,
 				}}
 			/>

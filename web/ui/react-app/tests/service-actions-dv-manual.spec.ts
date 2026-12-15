@@ -1,17 +1,20 @@
 import { expect, test } from '@playwright/test';
 import {
+	filterServices,
 	openDashboardInEditMode,
 	serviceCard,
 	waitForVersionRefresh,
 } from './fixtures/dashboard';
 import {
 	createService,
+	createServiceViaAPI,
 	LOOKUP_LATEST_VERSION_JSON,
 	saveDeployedVersionManual,
 	screenshotsUnder,
 	trackCreatedServices,
 	withProject,
 } from './fixtures/service';
+import { bareEndpoint } from './fixtures/test-endpoints';
 import { openSection } from './fixtures/validation';
 
 // The manual Approve action is only offered to a service with no Webhooks or Commands.
@@ -307,5 +310,83 @@ test.describe('deployed_version=manual approve/skip actions', () => {
 		await expect(card.getByText('1.2.3', { exact: true })).toBeVisible();
 		await expect(card.getByText('0.0.1', { exact: true })).toHaveCount(0);
 		await shot('02-actions-shown-again', card);
+	});
+
+	test('table view/Skip opens the modal for its own row after the filter changes', async ({
+		page,
+	}, testInfo) => {
+		const [idA, idB] = [
+			'DV=MANUAL, TABLE ROW, A',
+			'DV=MANUAL, TABLE ROW, B',
+		].map((baseID) => withProject(baseID, testInfo.project.name));
+		createdIDs.push(idA, idB);
+		for (const id of [idA, idB]) {
+			await createServiceViaAPI(page, id, {
+				deployed_version: { type: 'manual', version: '0.0.1' },
+			});
+		}
+
+		await page.goto('/approvals?view=table');
+		const rowB = serviceCard(page, idB);
+		await expect(
+			rowB.getByRole('button', { name: 'Reject release' }),
+		).toBeVisible();
+		await expect(serviceCard(page, idA)).toBeVisible();
+
+		// Row B moves into a position first rendered for another service.
+		await filterServices(page, idB);
+		await expect(serviceCard(page, idA)).toBeHidden();
+		await rowB.getByRole('button', { name: 'Reject release' }).click();
+
+		await expect(
+			page.getByRole('dialog', { name: /skip this release\?/i }),
+		).toContainText(idB);
+	});
+
+	test('table view/Skip shows the latest version after the row is edited', async ({
+		page,
+	}, testInfo) => {
+		const id = withProject(
+			'DV=MANUAL, TABLE ROW, EDITED',
+			testInfo.project.name,
+		);
+		createdIDs.push(id);
+		await createServiceViaAPI(page, id, {
+			deployed_version: { type: 'manual', version: '0.0.1' },
+		});
+
+		await page.goto('/approvals?view=table');
+		const row = serviceCard(page, id);
+		await expect(row.getByText('1.2.3', { exact: true })).toBeVisible();
+
+		// Edited through the API, as edit mode remounts the rows and would hide a stale handler.
+		const response = await page.request.put(
+			`api/v1/service/config?service_id=${encodeURIComponent(id)}`,
+			{
+				data: {
+					deployed_version: { type: 'manual', version: '0.0.1' },
+					id,
+					latest_version: {
+						type: 'url',
+						url: bareEndpoint('{"version":"1.2.4"}'),
+						url_commands: [
+							{
+								index: 0,
+								regex: LOOKUP_LATEST_VERSION_JSON.urlCommandRegex?.regex,
+								type: 'regex',
+							},
+						],
+					},
+				},
+			},
+		);
+		expect(response.ok(), await response.text()).toBeTruthy();
+		await expect(row.getByText('1.2.4', { exact: true })).toBeVisible();
+
+		await row.getByRole('button', { name: 'Reject release' }).click();
+
+		await expect(
+			page.getByRole('dialog', { name: /skip this release\?/i }),
+		).toContainText('Skip: 1.2.4');
 	});
 });
