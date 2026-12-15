@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.43.2](https://github.com/release-argus/Argus/compare/0.43.1...0.43.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* **config:** report 255 as the maximum for 8-bit env vars ([#1175](https://github.com/release-argus/Argus/issues/1175)) ([fc8f5b2](https://github.com/release-argus/Argus/commit/fc8f5b2ef34f98cecf4f58aa6b9cb67ba5fbb071))
+* **service:** carry over action state by content on edit ([#1171](https://github.com/release-argus/Argus/issues/1171)) ([aa4404a](https://github.com/release-argus/Argus/commit/aa4404a745b3fb3f95f5c5b5a31b968f49311f70))
+
 ## [0.43.1](https://github.com/release-argus/Argus/compare/0.43.0...0.43.1) (2026-12-14)
 
 
