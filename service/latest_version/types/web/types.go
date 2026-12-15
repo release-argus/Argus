@@ -54,14 +54,14 @@ type LookupDecode struct {
 // # DECODING #
 // ############
 
-// UnmarshalJSON implements the json.Unmarshaler interface.
-// Use [Decode] for a complete Lookup.
+// UnmarshalJSON implements json.Unmarshaler. It does not decode
+// [Lookup.Require]; use [Decode] or [Lookup.ApplyOverrides] for that.
 func (l *Lookup) UnmarshalJSON(data []byte) error {
 	return l.unmarshal("json", data)
 }
 
-// UnmarshalYAML implements the yaml.Unmarshaler interface.
-// Use [Decode] for a complete Lookup.
+// UnmarshalYAML implements yaml.BytesUnmarshaler. It does not decode
+// [Lookup.Require]; use [Decode] or [Lookup.ApplyOverrides] for that.
 func (l *Lookup) UnmarshalYAML(data []byte) error {
 	return l.unmarshal("yaml", data)
 }
@@ -87,18 +87,6 @@ func (l *Lookup) unmarshal(format string, data []byte) error {
 	// Normalise Type.
 	if l.Type == "web" {
 		l.Type = Type
-	}
-
-	// Require.
-	if l.Defaults != nil && l.HardDefaults != nil {
-		if err := base.UnmarshalRequire(
-			format, data,
-			l,
-			l.Status,
-			&l.Defaults.Require,
-		); err != nil {
-			return err //nolint:wrapcheck
-		}
 	}
 
 	return nil

@@ -22,7 +22,6 @@ import (
 	"os"
 	"testing"
 
-	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/internal/logx"
 	logtest "github.com/release-argus/Argus/internal/test/log"
 	opt "github.com/release-argus/Argus/service/option"
@@ -54,22 +53,19 @@ func decodeTestLookup(
 	svcStatus *status.Status,
 	cfg DefaultsConfig,
 ) (*testLookup, error) {
-	field := testLookup{
-		Defaults:     cfg.Soft,
-		HardDefaults: cfg.Hard,
-	}
+	var field testLookup
 
-	if err := decode.Unmarshal(format, data, &field); err != nil {
-		return nil, err
-	}
-
-	if err := UnmarshalRequire(
+	lookup, err := Decode(
 		format, data,
-		&field,
+		options,
 		svcStatus,
-		&cfg.Soft.Require,
-	); err != nil {
+		cfg,
+	)
+	if err != nil {
 		return nil, err
+	}
+	if lookup != nil {
+		field.Lookup = *lookup
 	}
 
 	field.Init(

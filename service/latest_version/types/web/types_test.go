@@ -37,8 +37,6 @@ import (
 // ############
 
 func TestLookup_Unmarshal(t *testing.T) {
-	lvCfg := lvbasetest.PlainDefaultsConfig()
-
 	tests := []struct {
 		name         string
 		format, data string
@@ -85,8 +83,6 @@ func TestLookup_Unmarshal(t *testing.T) {
 				"use_prerelease": true
 			}`),
 			want: test.TrimYAML(`
-				require:
-					regex_version: v.+
 				allow_invalid_certs: true
 				headers:
 					- key: X-Something
@@ -111,8 +107,6 @@ func TestLookup_Unmarshal(t *testing.T) {
 						regex: foo
 			`),
 			want: test.TrimYAML(`
-				require:
-					regex_version: v.+
 				allow_invalid_certs: true
 				headers:
 					- key: X-Something
@@ -142,23 +136,6 @@ func TestLookup_Unmarshal(t *testing.T) {
 			data:     `{"url": "https://example.com`,
 			errRegex: `unexpected`,
 		},
-		{
-			name:   "Require/error",
-			format: "yaml",
-			data: test.TrimYAML(`
-				url: https://example.com
-				allow_invalid_certs: true
-				url_commands:
-					- type: regex
-						regex: foo
-				require:
-					regex_version: [ v.+ ]
-			`),
-			errRegex: test.TrimYAML(`
-				^require:
-					[^\s]+ .*unmarshal .*`,
-			),
-		},
 	}
 
 	for _, tc := range tests {
@@ -168,10 +145,7 @@ func TestLookup_Unmarshal(t *testing.T) {
 			if _, _, testErr := test.AssertDecode(
 				t,
 				func(format string, data []byte) (*Lookup, error) {
-					v := Lookup{
-						Defaults:     lvCfg.Soft,
-						HardDefaults: lvCfg.Hard,
-					}
+					var v Lookup
 					err := decode.Unmarshal(format, data, &v)
 					return &v, err
 				},

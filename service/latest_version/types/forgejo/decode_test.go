@@ -89,6 +89,48 @@ func TestLookup_DecodeSelf(t *testing.T) {
 			errRegex: `^json: .*unmarshal.*$`,
 		},
 		{
+			name:   "JSON/require/extraction, invalid type",
+			format: "json",
+			data: test.TrimJSON(`{
+				"type": "forgejo",
+				"require": 123
+			}`),
+			errRegex: test.TrimYAML(`
+				^require:
+					extract "docker":
+						json: .*unmarshal.* number.*$`,
+			),
+		},
+		{
+			name:   "YAML/require/invalid data type",
+			format: "yaml",
+			data: test.TrimYAML(`
+				type: forgejo
+				require:
+					regex_version: [ v.+ ]
+			`),
+			errRegex: test.TrimYAML(`
+				^require:
+					[^\s]+ .*unmarshal .*`,
+			),
+		},
+		{
+			name:   "JSON/require/valid block",
+			format: "json",
+			data: test.TrimJSON(`{
+				"type": "forgejo",
+				"require": {
+					"regex_content": "v?"
+				}
+			}`),
+			errRegex: `^$`,
+			want: test.TrimYAML(`
+				type: forgejo
+				require:
+					regex_content: v?
+			`),
+		},
+		{
 			name:   "YAML/filled",
 			format: "yaml",
 			data: test.TrimYAML(`
