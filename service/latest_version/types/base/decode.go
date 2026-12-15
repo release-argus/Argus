@@ -132,39 +132,3 @@ func (l *Lookup) unmarshalStatic(format string, data []byte) error {
 
 	return nil
 }
-
-type lookupWithRequire interface {
-	GetRequire() *filter.Require
-	SetRequire(req *filter.Require)
-}
-
-// UnmarshalRequire decodes format-encoded data overrides onto target.
-func UnmarshalRequire(
-	format string, data []byte,
-	target lookupWithRequire,
-	svcStatus *status.Status,
-	defaults *filter.RequireDefaults,
-) error {
-	// Extract.
-	requireRaw, err := polymorphic.Extract(format, data, "require")
-	if err != nil {
-		return err //nolint:wrapcheck
-	}
-	if requireRaw == nil {
-		return nil
-	}
-
-	// Overrides on existing Require.
-	t := target.GetRequire()
-	newReq, err := t.ApplyOverrides(
-		format, requireRaw,
-		svcStatus,
-		defaults,
-	)
-	if err != nil {
-		return err //nolint:wrapcheck
-	}
-	target.SetRequire(newReq)
-
-	return nil
-}

@@ -59,7 +59,7 @@ func TestLookup_DecodeSelf(t *testing.T) {
 			want:     "{}\n",
 		},
 		{
-			name:   "invalid payload causes decode error",
+			name:   "JSON/invalid payload decode error",
 			format: "json",
 			data:   `{`,
 			errRegex: test.TrimYAML(`
@@ -68,7 +68,7 @@ func TestLookup_DecodeSelf(t *testing.T) {
 			),
 		},
 		{
-			name:   "valid payload, no require",
+			name:   "JSON/valid payload, no require",
 			format: "json",
 			data: test.TrimJSON(`{
 				"type": "github",
@@ -84,13 +84,13 @@ func TestLookup_DecodeSelf(t *testing.T) {
 			`),
 		},
 		{
-			name:     "invalid data types",
+			name:     "JSON/invalid data types",
 			format:   "json",
 			data:     `{"use_prerelease": "true"}`,
 			errRegex: `^json: .*unmarshal.*$`,
 		},
 		{
-			name:   "require extraction, invalid type",
+			name:   "JSON/require/extraction, invalid type",
 			format: "json",
 			data: test.TrimJSON(`{
 				"type": "github",
@@ -103,7 +103,20 @@ func TestLookup_DecodeSelf(t *testing.T) {
 			),
 		},
 		{
-			name:   "valid require block",
+			name:   "YAML/require/invalid data type",
+			format: "yaml",
+			data: test.TrimYAML(`
+				type: github
+				require:
+					regex_version: [ v.+ ]
+			`),
+			errRegex: test.TrimYAML(`
+				^require:
+					[^\s]+ .*unmarshal .*`,
+			),
+		},
+		{
+			name:   "JSON/require/valid block",
 			format: "json",
 			data: test.TrimJSON(`{
 				"type":"github",
@@ -119,7 +132,7 @@ func TestLookup_DecodeSelf(t *testing.T) {
 			`),
 		},
 		{
-			name:   "filled",
+			name:   "JSON/filled",
 			format: "json",
 			data: test.TrimJSON(`{
 				"type": "github",

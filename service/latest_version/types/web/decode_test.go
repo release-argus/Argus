@@ -105,7 +105,7 @@ func TestLookup_DecodeSelf(t *testing.T) {
 			errRegex: `^json: .*unmarshal.*$`,
 		},
 		{
-			name:   "JSON/require extraction, invalid type",
+			name:   "JSON/require/extraction, invalid type",
 			format: "json",
 			data: test.TrimJSON(`{
 				"type":"url",
@@ -118,7 +118,20 @@ func TestLookup_DecodeSelf(t *testing.T) {
 			),
 		},
 		{
-			name:   "JSON/valid require block",
+			name:   "YAML/require/invalid data type",
+			format: "yaml",
+			data: test.TrimYAML(`
+				type: url
+				require:
+					regex_version: [ v.+ ]
+			`),
+			errRegex: test.TrimYAML(`
+				^require:
+					[^\s]+ .*unmarshal .*`,
+			),
+		},
+		{
+			name:   "JSON/require/valid block",
 			format: "json",
 			data: test.TrimJSON(`{
 				"type":"url",

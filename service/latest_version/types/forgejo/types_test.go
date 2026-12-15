@@ -127,8 +127,6 @@ func TestLookup_Marshal_dropsNothing(t *testing.T) {
 }
 
 func TestLookup_Unmarshal(t *testing.T) {
-	lvCfg := lvbasetest.PlainDefaultsConfig()
-
 	tests := []struct {
 		name              string
 		format            string
@@ -187,14 +185,6 @@ func TestLookup_Unmarshal(t *testing.T) {
 			data:     `{"host":`,
 			errRegex: `unexpected EOF|invalid`,
 		},
-		{
-			name:   "yaml/require that cannot be decoded",
-			format: "yaml",
-			data:   "require: 123",
-			errRegex: test.TrimYAML(`
-				^require:
-					extract "docker":`),
-		},
 	}
 
 	for _, tc := range tests {
@@ -204,8 +194,6 @@ func TestLookup_Unmarshal(t *testing.T) {
 			lookup := &Lookup{
 				Host:          "https://codeberg.org",
 				UsePreRelease: new(true),
-				Defaults:      lvCfg.Soft,
-				HardDefaults:  lvCfg.Hard,
 			}
 
 			var err error

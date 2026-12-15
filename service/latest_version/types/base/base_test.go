@@ -495,14 +495,13 @@ func TestLookup_InheritSecrets(t *testing.T) {
 			if decode.IsNull(overridesRaw) {
 				fromLookup.Require = nil
 			} else {
-				err = UnmarshalRequire(
-					"yaml", []byte(tc.overrides),
-					fromLookup,
+				fromLookup.Require, err = fromLookup.Require.ApplyOverrides(
+					"yaml", overridesRaw,
 					fromLookup.Status,
 					&lvCfg.Soft.Require,
 				)
 				if err != nil {
-					t.Fatalf("UnmarshalRequire() failed: %v", err)
+					t.Fatalf("Require.ApplyOverrides() failed: %v", err)
 				}
 			}
 
