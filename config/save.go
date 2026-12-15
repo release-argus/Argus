@@ -33,6 +33,7 @@ import (
 // openSaveFile opens (or creates) the named file for writing (overridable for tests).
 // see [os.OpenFile].
 var openSaveFile = func(name string) (io.WriteCloser, error) {
+	//#nosec G304 -- Saving to the config file the user loaded.
 	return os.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0600)
 }
 

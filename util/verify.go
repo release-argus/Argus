@@ -38,6 +38,7 @@ func CheckFileReadable(path string) error {
 		return nil
 	}
 
+	//#nosec G304 -- Checking a file the user configured.
 	f, err := os.Open(path)
 	// Failed to open.
 	if err != nil {

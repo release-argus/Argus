@@ -33,6 +33,8 @@ import (
 func TestRun(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {}))
 	t.Cleanup(server.Close)
+	tlsServer := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {}))
+	t.Cleanup(tlsServer.Close)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("net.Listen() failed: %v", err)
@@ -68,11 +70,16 @@ func TestRun(t *testing.T) {
 			args:     []string{server.URL},
 			errRegex: `^$`,
 		},
+		{
+			name:     "valid URL/self-signed certificate",
+			args:     []string{tlsServer.URL},
+			errRegex: `^$`,
+		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// Serial: shares http.DefaultTransport, which run writes.
+			t.Parallel()
 
 			err := run(tc.args)
 			e := errfmt.FormatError(err)

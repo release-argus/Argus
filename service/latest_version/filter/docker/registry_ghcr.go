@@ -36,6 +36,7 @@ import (
 
 var (
 	// ghcrTokenAddress is the GHCR token endpoint.
+	//#nosec G101 -- A token endpoint URL, not a credential.
 	ghcrTokenAddress = "https://ghcr.io/token?scope=repository:%s:pull"
 	// ghcrQueryURL is the GHCR query endpoint for image:tag queries.
 	ghcrQueryURL = "https://ghcr.io/v2/%s/manifests/%s"
