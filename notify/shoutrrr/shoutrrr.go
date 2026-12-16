@@ -66,8 +66,6 @@ func (s *Shoutrrr) BuildURL() (url string) {
 		)
 	case "smtp":
 		// smtp://username:password@host[:port]/?fromaddress=X&toaddresses=Y[&fromname=X]
-		login := s.GetURLField("password")
-		login = s.GetURLField("username") + util.ValueUnlessZero(login, ":"+login)
 		port := s.GetURLField("port")
 		fromAddress := s.GetParam("fromaddress")
 		fromName := s.GetParam("fromname")
@@ -80,7 +78,7 @@ func (s *Shoutrrr) BuildURL() (url string) {
 
 		url = fmt.Sprintf(
 			"smtp://%s%s%s/%s",
-			util.ValueUnlessZero(login, login+"@"),
+			userInfo(s.GetURLField("username"), s.GetURLField("password")),
 			s.GetURLField("host"),
 			util.ValueUnlessZero(port, ":"+port),
 			query,
@@ -144,7 +142,7 @@ func (s *Shoutrrr) BuildURL() (url string) {
 			s.GetURLField("token"),
 		)
 	case "matrix":
-		// matrix://user:password@host[:port]/[?disabletls=yes][&rooms=!roomID1[,roomAlias2]]
+		// matrix://[user]:password@host[:port]/[?disabletls=yes][&rooms=!roomID1[,roomAlias2]]
 		port := s.GetURLField("port")
 		disableTLS := s.GetParam("disabletls")
 		rooms := s.GetParam("rooms")
@@ -154,9 +152,8 @@ func (s *Shoutrrr) BuildURL() (url string) {
 		)
 
 		url = fmt.Sprintf(
-			"matrix://%s:%s@%s%s/%s",
-			s.GetURLField("user"),
-			s.GetURLField("password"),
+			"matrix://%s%s%s/%s",
+			userInfo(s.GetURLField("user"), s.GetURLField("password")),
 			s.GetURLField("host"),
 			util.ValueUnlessZero(port, ":"+port),
 			query,
@@ -207,13 +204,12 @@ func (s *Shoutrrr) BuildURL() (url string) {
 			query,
 		)
 	case "ntfy":
-		// ntfy://[username]:[password]@[host][:port]/topic
+		// ntfy://[username[:password]@][host][:port]/topic
 		port := s.GetURLField("port")
 
 		url = fmt.Sprintf(
-			"ntfy://%s:%s@%s%s/%s",
-			s.GetURLField("username"),
-			s.GetURLField("password"),
+			"ntfy://%s%s%s/%s",
+			userInfo(s.GetURLField("username"), s.GetURLField("password")),
 			s.GetURLField("host"),
 			util.ValueUnlessZero(port, ":"+port),
 			s.GetURLField("topic"),
