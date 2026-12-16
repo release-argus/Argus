@@ -26,6 +26,7 @@ function ButtonGroup({
 	...props
 }: React.ComponentProps<'div'> & VariantProps<typeof buttonGroupVariants>) {
 	return (
+		// biome-ignore lint/a11y/useSemanticElements: a fieldset brings UA border, padding and min-inline-size.
 		<div
 			className={cn(buttonGroupVariants({ orientation }), className)}
 			data-orientation={orientation}

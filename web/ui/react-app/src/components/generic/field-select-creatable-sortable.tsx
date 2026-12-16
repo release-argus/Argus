@@ -73,6 +73,27 @@ type FieldSelectCreatableSortableProps = BaseProps & {
 };
 
 /**
+ * A menu option showing its label, with a check icon when selected.
+ *
+ * @param props - The react-select option props.
+ */
+const FormattedOption = <
+	FinalOptionType extends OptionType,
+	IsMulti extends boolean,
+	Group extends GroupBase<FinalOptionType>,
+>({
+	children,
+	...props
+}: OptionProps<FinalOptionType, IsMulti, Group>) => (
+	<components.Option {...props}>
+		<div className="flex items-center justify-between">
+			<div>{children}</div>
+			{props.isSelected && <CheckIcon className="shrink-0" />}
+		</div>
+	</components.Option>
+);
+
+/**
  * A labelled select form item supporting creation of new options,
  * sorted by pick-order and re-arrangeable by dragging.
  *
@@ -206,25 +227,6 @@ const FieldSelectCreatableSortable: FC<FieldSelectCreatableSortableProps> = ({
 							(counts && data.value in counts ? counts[data.value] : 0);
 						return count ? `${data.label} (${count})` : data.label;
 					};
-
-					const FormattedOption = <
-						FinalOptionType extends OptionType,
-						IsMulti extends boolean,
-						Group extends GroupBase<FinalOptionType>,
-					>(
-						props: OptionProps<FinalOptionType, IsMulti, Group>,
-					) => (
-						<components.Option {...props}>
-							<div className="flex items-center justify-between">
-								<div>
-									{counts
-										? handleFormatOptionLabel(props.data)
-										: props.data.label}
-								</div>
-								{props.isSelected && <CheckIcon className="shrink-0" />}
-							</div>
-						</components.Option>
-					);
 
 					const valueAsOptions = selectedValues.map(
 						(val) =>
