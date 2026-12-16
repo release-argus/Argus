@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 // levels deep. A `<div>` carries the same grid classes without that limitation.
 function FieldSet({ className, ...props }: React.ComponentProps<'div'>) {
 	return (
+		// biome-ignore lint/a11y/useSemanticElements: a fieldset breaks nested subgrid sizing.
 		<div
 			className={cn(
 				'flex flex-col gap-2',
@@ -87,6 +88,7 @@ function Field({
 	...props
 }: React.ComponentProps<'div'> & VariantProps<typeof fieldVariants>) {
 	return (
+		// biome-ignore lint/a11y/useSemanticElements: a fieldset brings UA border, padding and min-inline-size.
 		<div
 			className={cn(fieldVariants({ orientation }), className)}
 			data-orientation={orientation}

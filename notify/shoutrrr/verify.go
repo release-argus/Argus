@@ -849,7 +849,7 @@ func (s *Shoutrrr) checkValuesURLFields() error {
 			)
 		}
 	case "matrix":
-		// matrix://user:password@host[:port]/[?rooms=!roomID1,roomAlias2][&disabletls=yes]
+		// matrix://[user:]password@host[:port]/[?rooms=!roomID1,roomAlias2][&disabletls=yes]
 		if s.GetURLField("host") == "" {
 			errs = append(
 				errs,
@@ -909,7 +909,7 @@ func (s *Shoutrrr) checkValuesURLFields() error {
 			)
 		}
 	case "ntfy":
-		// ntfy://[username]:[password]@[host][:port]/topic
+		// ntfy://[username[:password]@][host][:port]/topic
 		if s.GetURLField("topic") == "" {
 			errs = append(
 				errs,
