@@ -190,8 +190,8 @@ func (c *Config) reorderYAML(lines []string) []string {
 			parentKey[0] == "service" {
 			currentServiceNumber++
 
-			// Service data.
-			currentOrder[currentServiceNumber] = key
+			// Service data (decoded, as the raw key may be quoted).
+			currentOrder[currentServiceNumber] = serviceKeyName(line)
 			currentOrderIndexStart[currentServiceNumber] = index
 
 			// Get the index that this service ends on.

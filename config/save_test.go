@@ -440,11 +440,10 @@ func TestConfig_Save__indentation(t *testing.T) {
 				strings.Split(string(hadData), "\n"),
 				int(hadIndentation), int(tc.indentation),
 			)
-			if testErr := test.AssertSlicesEqualFunc(
+			if testErr := test.AssertSlicesEqual(
 				t,
 				gotLines,
 				wantLines,
-				func(a, b string) bool { return a == b },
 				"",
 			); testErr != nil {
 				t.Fatal(testErr)
@@ -471,6 +470,140 @@ func TestConfig_Save__indentation(t *testing.T) {
 				t.Errorf("len(Service.Command) mismatch\ngot:  %d\nwant: %d", got, want)
 			}
 		})
+	}
+}
+
+func TestConfig_Save__orderRoundTrip(t *testing.T) {
+	tests := []struct {
+		name string
+		// fileKeys are the service keys as written in the YAML file, in file order.
+		fileKeys []string
+		// orders are the Config.Order to set before saving (decoded service IDs), by subtest name.
+		orders map[string][]string
+	}{
+		{
+			name:     "unquoted/plain",
+			fileKeys: []string{"plain", "mid"},
+			orders: map[string][]string{
+				"at front": {"mid", "plain"},
+				"at end":   {"plain", "mid"},
+			},
+		},
+		{
+			name:     "unquoted/containing a colon",
+			fileKeys: []string{"plain", "a:b"},
+			orders: map[string][]string{
+				"at front": {"a:b", "plain"},
+				"at end":   {"plain", "a:b"},
+			},
+		},
+		{
+			name:     "single-quoted/containing a spaced dash",
+			fileKeys: []string{"plain", "'HA - Core'"},
+			orders: map[string][]string{
+				"at front": {"HA - Core", "plain"},
+				"at end":   {"plain", "HA - Core"},
+			},
+		},
+		{
+			name:     "single-quoted/containing a colon",
+			fileKeys: []string{"plain", "'a: b'"},
+			orders: map[string][]string{
+				"at front": {"a: b", "plain"},
+				"at end":   {"plain", "a: b"},
+			},
+		},
+		{
+			name:     "single-quoted/containing an escaped quote",
+			fileKeys: []string{"plain", "'#it''s'"},
+			orders: map[string][]string{
+				"at front": {"#it's", "plain"},
+				"at end":   {"plain", "#it's"},
+			},
+		},
+		{
+			name:     "single-quoted/with a leading space",
+			fileKeys: []string{"plain", "' lead'"},
+			orders: map[string][]string{
+				"at front": {" lead", "plain"},
+				"at end":   {"plain", " lead"},
+			},
+		},
+		{
+			name:     "single-quoted/with a trailing space",
+			fileKeys: []string{"plain", "'trail '"},
+			orders: map[string][]string{
+				"at front": {"trail ", "plain"},
+				"at end":   {"plain", "trail "},
+			},
+		},
+		{
+			name:     "single-quoted/containing backticks",
+			fileKeys: []string{"plain", "'`tick`'"},
+			orders: map[string][]string{
+				"at front": {"`tick`", "plain"},
+				"at end":   {"plain", "`tick`"},
+			},
+		},
+		{
+			name:     "double-quoted/containing a spaced dash",
+			fileKeys: []string{"plain", `"HA - Core"`},
+			orders: map[string][]string{
+				"at front": {"HA - Core", "plain"},
+				"at end":   {"plain", "HA - Core"},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		for name, order := range tc.orders {
+			t.Run(tc.name+"/"+name, func(t *testing.T) {
+				// Serial: captures stdout.
+
+				releaseStdout := test.CaptureLog(t, logx.Default())
+
+				lines := []string{"service:"}
+				for _, key := range tc.fileKeys {
+					lines = append(lines,
+						"  "+key+":",
+						"    latest_version:",
+						"      type: github",
+						"      url: "+test.ArgusGitHubRepo,
+					)
+				}
+				file := filepath.Join(t.TempDir(), "config.yml")
+				test.WriteFile(t, file, strings.Join(lines, "\n")+"\n")
+				cfg := testLoadBasic(t, file)
+
+				cfg.OrderMu.Lock()
+				cfg.Order = order
+				cfg.OrderMu.Unlock()
+
+				saveDone := make(chan struct{})
+				go func() {
+					loadMu.RLock()
+					cfg.Save()
+					loadMu.RUnlock()
+					close(saveDone)
+				}()
+
+				gotExit := gotExitCodeDuringSave(saveDone, false)
+				releaseStdout()
+				if gotExit {
+					t.Fatal("logx.ExitCodeChannel() message mismatch\ngot:  present\nwant: absent")
+				}
+
+				reloaded := testLoadBasic(t, cfg.File)
+				if testErr := test.AssertSlicesEqual(
+					t,
+					reloaded.Order,
+					order,
+					"",
+				); testErr != nil {
+					t.Fatal(testErr)
+				}
+			})
+		}
 	}
 }
 

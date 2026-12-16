@@ -95,10 +95,7 @@ func (c *Config) GetOrder(data []byte) {
 
 		if afterService && util.RegexCheck(fmt.Sprintf(`^%s[^ ].*:$`, indentation), line) {
 			// Check whether it is a service and not a setting for a service.
-			yamlLine := strings.TrimSpace(strings.TrimRight(line, ":"))
-			var serviceName string
-			// Unmarshal YAML to handle any special characters.
-			_ = decode.Unmarshal("yaml", []byte(yamlLine), &serviceName) // Unmarshal decode caught earlier.
+			serviceName := serviceKeyName(line)
 			if serviceName != "" && c.Service[serviceName] != nil {
 				order = append(order, serviceName)
 			}
@@ -108,6 +105,17 @@ func (c *Config) GetOrder(data []byte) {
 	c.OrderMu.Lock()
 	c.Order = order
 	c.OrderMu.Unlock()
+}
+
+// serviceKeyName returns the decoded service ID from a service key line
+// (e.g. `  'HA - Core':` -> `HA - Core`), or "" if it does not decode to a string.
+// The encoder quotes and escapes some IDs, so the raw text cannot be compared to [Config.Order].
+func serviceKeyName(line string) string {
+	yamlLine := strings.TrimSpace(strings.TrimRight(line, ":"))
+	var serviceName string
+	// Unmarshal YAML to handle any special characters.
+	_ = decode.Unmarshal("yaml", []byte(yamlLine), &serviceName) // Unmarshal decode caught earlier.
+	return serviceName
 }
 
 // Indentation returns the indentation (leading spaces) of the line.
