@@ -75,9 +75,8 @@ export const expectVersions = async (
 	for (const versionType of ['deployed', 'latest'] as const) {
 		const item = versionItem(page, serviceID, versionType);
 		const expected = versions[versionType];
-		await (expected === null
-			? expect(item).toHaveCount(0)
-			: expect(item).toHaveText(expected));
+		if (expected === null) await expect(item).toHaveCount(0);
+		else await expect(item).toHaveText(expected);
 	}
 };
 

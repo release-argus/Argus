@@ -127,6 +127,7 @@ const Tip = ({
 			<Tooltip delayDuration={delayDuration} open={open}>
 				<TooltipTrigger asChild>
 					{isButton ? (
+						// biome-ignore lint/a11y/noStaticElementInteractions: the span listens to the wrapped Button's events to show the tooltip.
 						<span
 							className={cn('inline-flex', className)}
 							onBlur={handleBlur}

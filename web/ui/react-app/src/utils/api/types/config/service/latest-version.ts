@@ -73,9 +73,7 @@ export const latestVersionURLCommandTypeOptions = Object.values(
 );
 export type URLCommand = URLCommandRegex | URLCommandReplace | URLCommandSplit;
 export type FormURLCommand =
-	| FormURLCommandRegex
-	| URLCommandReplace
-	| FormURLCommandSplit;
+	FormURLCommandRegex | URLCommandReplace | FormURLCommandSplit;
 
 type URLCommandRegex = {
 	type: typeof LATEST_VERSION__URL_COMMAND_TYPE.REGEX.value;
@@ -157,9 +155,7 @@ export type DockerType =
 	| NullString;
 
 export type DockerFilter =
-	| DockerFilterBase
-	| DockerFilterToken
-	| DockerFilterUsernameToken;
+	DockerFilterBase | DockerFilterToken | DockerFilterUsernameToken;
 
 export type DockerRegistryDefaults = {
 	auth?: { token?: string };

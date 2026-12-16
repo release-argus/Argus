@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 
 function InputGroup({ className, ...props }: React.ComponentProps<'div'>) {
 	return (
+		// biome-ignore lint/a11y/useSemanticElements: a fieldset brings UA border, padding and min-inline-size.
 		<div
 			className={cn(
 				'group/input-group border-input dark:bg-input/30 relative flex w-full items-center rounded-md border shadow-xs transition-[color,box-shadow] outline-none',
@@ -61,6 +62,8 @@ function InputGroupAddon({
 	...props
 }: React.ComponentProps<'div'> & VariantProps<typeof inputGroupAddonVariants>) {
 	return (
+		// biome-ignore lint/a11y/useKeyWithClickEvents: the click only forwards focus to the input, which keyboard users reach directly.
+		// biome-ignore lint/a11y/useSemanticElements: a fieldset brings UA border, padding and min-inline-size.
 		<div
 			className={cn(inputGroupAddonVariants({ align }), className)}
 			data-align={align}
