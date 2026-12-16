@@ -69,11 +69,11 @@
 	"proxy": "http://localhost:8080",
 	"scripts": {
 		"build": "tsc -b && vite build",
-		"lint": "biome check .",
+		"lint": "biome lint .",
 		"preview": "vite preview",
 		"start": "vite --host",
 		"typecheck:e2e": "tsc -p tsconfig.playwright.json"
 	},
 	"type": "module",
-	"version": "0.43.3"
+	"version": "0.43.4"
 }
