@@ -75,5 +75,5 @@
     "typecheck:e2e": "tsc -p tsconfig.playwright.json"
   },
   "type": "module",
-  "version": "0.43.3"
+  "version": "0.43.4"
 }

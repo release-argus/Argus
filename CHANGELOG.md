@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.43.4](https://github.com/release-argus/Argus/compare/0.43.3...0.43.4) (2026-12-16)
+
+
+### Bug Fixes
+
+* **notify:** read smtp, matrix and ntfy logins as plain text ([#1187](https://github.com/release-argus/Argus/issues/1187)) ([a5f6bb9](https://github.com/release-argus/Argus/commit/a5f6bb90e6f6cc4c3dae2863c9b94a4bb4383692))
+
 ## [0.43.3](https://github.com/release-argus/Argus/compare/0.43.2...0.43.3) (2026-12-15)
 
 
