@@ -378,9 +378,28 @@ func TestShoutrrr_BuildURL(t *testing.T) {
 			},
 		},
 		{
+			name:  "matrix/login escaped",
+			sType: "matrix",
+			want:  "matrix://%40argus%3Aexample.com:p%40ss%2Fword%231@HOST/",
+			urlFields: map[string]string{
+				"host":     "HOST",
+				"user":     "@argus:example.com",
+				"password": "p@ss/word#1",
+			},
+		},
+		{
+			name:  "matrix/password only escaped",
+			sType: "matrix",
+			want:  "matrix://:t%40k%2Fen%3A1@HOST/",
+			urlFields: map[string]string{
+				"host":     "HOST",
+				"password": "t@k/en:1",
+			},
+		},
+		{
 			name:  "ntfy/base",
 			sType: "ntfy",
-			want:  "ntfy://:@/TOPIC",
+			want:  "ntfy:///TOPIC",
 			urlFields: map[string]string{
 				"topic": "TOPIC",
 			},
@@ -388,7 +407,7 @@ func TestShoutrrr_BuildURL(t *testing.T) {
 		{
 			name:  "ntfy/base + username",
 			sType: "ntfy",
-			want:  "ntfy://USER:@/TOPIC",
+			want:  "ntfy://USER@/TOPIC",
 			urlFields: map[string]string{
 				"topic":    "TOPIC",
 				"username": "USER",
@@ -425,6 +444,27 @@ func TestShoutrrr_BuildURL(t *testing.T) {
 				"password": "PASS",
 				"host":     "HOST",
 				"port":     "8443",
+			},
+		},
+		{
+			name:  "ntfy/password only",
+			sType: "ntfy",
+			want:  "ntfy://:tk_TOKEN@HOST/TOPIC",
+			urlFields: map[string]string{
+				"topic":    "TOPIC",
+				"password": "tk_TOKEN",
+				"host":     "HOST",
+			},
+		},
+		{
+			name:  "ntfy/login escaped",
+			sType: "ntfy",
+			want:  "ntfy://us%40er:p%40ss%2Fword%231@HOST/TOPIC",
+			urlFields: map[string]string{
+				"topic":    "TOPIC",
+				"username": "us@er",
+				"password": "p@ss/word#1",
+				"host":     "HOST",
 			},
 		},
 		{
@@ -584,6 +624,20 @@ func TestShoutrrr_BuildURL(t *testing.T) {
 				"username": "USERNAME",
 				"password": "PASSWORD",
 				"port":     "587",
+			},
+			params: map[string]string{
+				"fromaddress": "FROMADDRESS",
+				"toaddresses": "TO_ADDRESS1,TO_ADDRESS2",
+			},
+		},
+		{
+			name:  "smtp/login escaped",
+			sType: "smtp",
+			want:  "smtp://argus%40example.com:p%40ss%2Fword%231@HOST/?fromaddress=FROMADDRESS&toaddresses=TO_ADDRESS1%2CTO_ADDRESS2",
+			urlFields: map[string]string{
+				"host":     "HOST",
+				"username": "argus@example.com",
+				"password": "p@ss/word#1",
 			},
 			params: map[string]string{
 				"fromaddress": "FROMADDRESS",
