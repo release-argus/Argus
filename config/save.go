@@ -259,6 +259,11 @@ func (c *Config) reorderYAML(lines []string) []string {
 			previousIndex := i - 1
 			previousID := currentOrder[previousIndex]
 
+			// Keys can decode to the same ID, and swapping equal IDs never settles.
+			if currentID == previousID {
+				continue
+			}
+
 			swap := false
 			// swap = true if currentID before previousID in c.Order.
 			for _, id := range c.Order {

@@ -107,14 +107,13 @@ func (c *Config) GetOrder(data []byte) {
 	c.OrderMu.Unlock()
 }
 
-// serviceKeyName returns the decoded service ID from a service key line
-// (e.g. `  'HA - Core':` -> `HA - Core`), or "" if it does not decode to a string.
-// The encoder quotes and escapes some IDs, so the raw text cannot be compared to [Config.Order].
+// serviceKeyName returns the ID a service key line decodes to, or "" if it is not a string.
+// The encoder can quote or escape an ID (`'A - Dev':`), so the raw key text may not match it.
 func serviceKeyName(line string) string {
-	yamlLine := strings.TrimSpace(strings.TrimRight(line, ":"))
+	// Trim only ASCII spaces, as YAML keeps other Unicode whitespace in the key.
+	yamlLine := strings.Trim(strings.TrimRight(line, ":"), " ")
 	var serviceName string
-	// Unmarshal YAML to handle any special characters.
-	_ = decode.Unmarshal("yaml", []byte(yamlLine), &serviceName) // Unmarshal decode caught earlier.
+	_ = decode.Unmarshal("yaml", []byte(yamlLine), &serviceName)
 	return serviceName
 }
 

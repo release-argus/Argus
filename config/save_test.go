@@ -28,6 +28,7 @@ import (
 
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/internal/test"
+	"github.com/release-argus/Argus/service"
 	"github.com/release-argus/Argus/util"
 	"github.com/release-argus/Argus/util/errfmt"
 )
@@ -338,14 +339,7 @@ func TestConfig_Save(t *testing.T) {
 			}
 
 			t.Cleanup(func() { _ = os.Remove(cfg.File) })
-			saveDone := make(chan struct{})
-			go func() {
-				loadMu.RLock()
-				cfg.Save()
-				loadMu.RUnlock()
-				close(saveDone)
-			}()
-			gotExit := gotExitCodeDuringSave(saveDone, tc.fatal)
+			gotExit := saveAndCheckExit(cfg, tc.fatal)
 
 			stdout := releaseStdout()
 			if !util.RegexCheck(tc.stdoutRegex, stdout) {
@@ -416,14 +410,7 @@ func TestConfig_Save__indentation(t *testing.T) {
 
 			cfg.Settings.Indentation = tc.indentation
 
-			saveDone := make(chan struct{})
-			go func() {
-				loadMu.RLock()
-				cfg.Save()
-				loadMu.RUnlock()
-				close(saveDone)
-			}()
-			gotExit := gotExitCodeDuringSave(saveDone, false)
+			gotExit := saveAndCheckExit(cfg, false)
 
 			releaseStdout()
 
@@ -476,134 +463,76 @@ func TestConfig_Save__indentation(t *testing.T) {
 func TestConfig_Save__orderRoundTrip(t *testing.T) {
 	tests := []struct {
 		name string
-		// fileKeys are the service keys as written in the YAML file, in file order.
-		fileKeys []string
-		// orders are the Config.Order to set before saving (decoded service IDs), by subtest name.
-		orders map[string][]string
+		// fileKey is the service key as written in the YAML file, between "first" and "last".
+		fileKey string
+		// id is fileKey decoded, as held in Config.Order.
+		id string
 	}{
-		{
-			name:     "unquoted/plain",
-			fileKeys: []string{"plain", "mid"},
-			orders: map[string][]string{
-				"at front": {"mid", "plain"},
-				"at end":   {"plain", "mid"},
-			},
-		},
-		{
-			name:     "unquoted/containing a colon",
-			fileKeys: []string{"plain", "a:b"},
-			orders: map[string][]string{
-				"at front": {"a:b", "plain"},
-				"at end":   {"plain", "a:b"},
-			},
-		},
-		{
-			name:     "single-quoted/containing a spaced dash",
-			fileKeys: []string{"plain", "'HA - Core'"},
-			orders: map[string][]string{
-				"at front": {"HA - Core", "plain"},
-				"at end":   {"plain", "HA - Core"},
-			},
-		},
-		{
-			name:     "single-quoted/containing a colon",
-			fileKeys: []string{"plain", "'a: b'"},
-			orders: map[string][]string{
-				"at front": {"a: b", "plain"},
-				"at end":   {"plain", "a: b"},
-			},
-		},
-		{
-			name:     "single-quoted/containing an escaped quote",
-			fileKeys: []string{"plain", "'#it''s'"},
-			orders: map[string][]string{
-				"at front": {"#it's", "plain"},
-				"at end":   {"plain", "#it's"},
-			},
-		},
-		{
-			name:     "single-quoted/with a leading space",
-			fileKeys: []string{"plain", "' lead'"},
-			orders: map[string][]string{
-				"at front": {" lead", "plain"},
-				"at end":   {"plain", " lead"},
-			},
-		},
-		{
-			name:     "single-quoted/with a trailing space",
-			fileKeys: []string{"plain", "'trail '"},
-			orders: map[string][]string{
-				"at front": {"trail ", "plain"},
-				"at end":   {"plain", "trail "},
-			},
-		},
-		{
-			name:     "single-quoted/containing backticks",
-			fileKeys: []string{"plain", "'`tick`'"},
-			orders: map[string][]string{
-				"at front": {"`tick`", "plain"},
-				"at end":   {"plain", "`tick`"},
-			},
-		},
-		{
-			name:     "double-quoted/containing a spaced dash",
-			fileKeys: []string{"plain", `"HA - Core"`},
-			orders: map[string][]string{
-				"at front": {"HA - Core", "plain"},
-				"at end":   {"plain", "HA - Core"},
-			},
-		},
+		{name: "unquoted/plain", fileKey: "mid", id: "mid"},
+		{name: "unquoted/containing a colon", fileKey: "a:b", id: "a:b"},
+		{name: "unquoted/with a trailing no-break space beside its trimmed twin", fileKey: "first\u00a0", id: "first\u00a0"},
+		{name: "single-quoted/containing a spaced dash", fileKey: "'A - Dev'", id: "A - Dev"},
+		{name: "single-quoted/containing a colon", fileKey: "'a: b'", id: "a: b"},
+		{name: "single-quoted/containing an escaped quote", fileKey: "'#it''s'", id: "#it's"},
+		{name: "single-quoted/with a leading space", fileKey: "' lead'", id: " lead"},
+		{name: "single-quoted/with a trailing space", fileKey: "'trail '", id: "trail "},
+		{name: "single-quoted/containing backticks", fileKey: "'`tick`'", id: "`tick`"},
+		{name: "double-quoted/containing a spaced dash", fileKey: `"A - Dev"`, id: "A - Dev"},
 	}
 
 	for _, tc := range tests {
-		for name, order := range tc.orders {
-			t.Run(tc.name+"/"+name, func(t *testing.T) {
-				// Serial: captures stdout.
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: subtests capture stdout.
 
-				releaseStdout := test.CaptureLog(t, logx.Default())
+			// Neither order ends with id, as an unmatched key sinks to the end and would pass.
+			orders := []struct {
+				name  string
+				order []string
+			}{
+				{name: "to front", order: []string{tc.id, "first", "last"}},
+				{name: "reversed", order: []string{"last", tc.id, "first"}},
+			}
+			for _, o := range orders {
+				t.Run(o.name, func(t *testing.T) {
+					// Serial: captures stdout.
 
-				lines := []string{"service:"}
-				for _, key := range tc.fileKeys {
-					lines = append(lines,
-						"  "+key+":",
-						"    latest_version:",
-						"      type: github",
-						"      url: "+test.ArgusGitHubRepo,
-					)
-				}
-				file := filepath.Join(t.TempDir(), "config.yml")
-				test.WriteFile(t, file, strings.Join(lines, "\n")+"\n")
-				cfg := testLoadBasic(t, file)
+					releaseStdout := test.CaptureLog(t, logx.Default())
 
-				cfg.OrderMu.Lock()
-				cfg.Order = order
-				cfg.OrderMu.Unlock()
+					lines := []string{"service:"}
+					for _, key := range []string{"first", tc.fileKey, "last"} {
+						lines = append(lines,
+							"  "+key+":",
+							"    latest_version:",
+							"      type: github",
+							"      url: "+test.ArgusGitHubRepo,
+						)
+					}
+					file := filepath.Join(t.TempDir(), "config.yml")
+					test.WriteFile(t, file, strings.Join(lines, "\n")+"\n")
+					cfg := testLoadBasic(t, file)
 
-				saveDone := make(chan struct{})
-				go func() {
-					loadMu.RLock()
-					cfg.Save()
-					loadMu.RUnlock()
-					close(saveDone)
-				}()
+					cfg.OrderMu.Lock()
+					cfg.Order = o.order
+					cfg.OrderMu.Unlock()
 
-				gotExit := gotExitCodeDuringSave(saveDone, false)
-				releaseStdout()
-				if gotExit {
-					t.Fatal("logx.ExitCodeChannel() message mismatch\ngot:  present\nwant: absent")
-				}
+					gotExit := saveAndCheckExit(cfg, false)
+					releaseStdout()
+					if gotExit {
+						t.Fatal("logx.ExitCodeChannel() message mismatch\ngot:  present\nwant: absent")
+					}
 
-				reloaded := testLoadBasic(t, cfg.File)
-				if testErr := test.AssertSlicesEqual(
-					t,
-					reloaded.Order,
-					order,
-					"",
-				); testErr != nil {
-					t.Fatal(testErr)
-				}
-			})
-		}
+					reloaded := testLoadBasic(t, cfg.File)
+					if testErr := test.AssertSlicesEqual(
+						t,
+						reloaded.Order,
+						o.order,
+						"Config.Order",
+					); testErr != nil {
+						t.Fatal(testErr)
+					}
+				})
+			}
+		})
 	}
 }
 
@@ -620,12 +549,7 @@ func TestConfig_Save__encodeError(t *testing.T) {
 
 	releaseStdout := test.CaptureLog(t, logx.Default())
 
-	saveDone := make(chan struct{})
-	go func() {
-		cfg.Save()
-		close(saveDone)
-	}()
-	gotExit := gotExitCodeDuringSave(saveDone, true)
+	gotExit := saveAndCheckExit(cfg, true)
 
 	stdout := releaseStdout()
 	wantRegex := `failed to encode config`
@@ -702,7 +626,16 @@ func (f *failAfterNBytesWriter) Write(p []byte) (int, error) {
 }
 func (f *failAfterNBytesWriter) Close() error { return nil }
 
-func gotExitCodeDuringSave(saveDone <-chan struct{}, expectFatal bool) bool {
+// saveAndCheckExit runs cfg.Save() and reports whether it sent a logx exit code.
+func saveAndCheckExit(cfg *Config, expectFatal bool) bool {
+	saveDone := make(chan struct{})
+	go func() {
+		loadMu.RLock()
+		cfg.Save()
+		loadMu.RUnlock()
+		close(saveDone)
+	}()
+
 	gotExit := false
 	for {
 		select {
@@ -985,5 +918,37 @@ func TestConfig_ReorderYAML(t *testing.T) {
 				t.Errorf("mismatch\ngot:  %q\nwant: %q", gotStr, wantStr)
 			}
 		})
+	}
+}
+
+func TestConfig_ReorderYAML__equalDecodedIDs(t *testing.T) {
+	t.Parallel()
+
+	lines := []string{
+		"service:",
+		"  tab\there:",
+		"    name: Tab",
+		"  tabhere:",
+		"    name: Plain",
+	}
+	// The YAML decoder drops the unquoted tab, so both keys read as tabhere.
+	cfg := Config{Service: service.Services{"tab\there": nil, "tabhere": nil}}
+	cfg.Order = []string{"tabhere", "tab\there"}
+	cfg.Settings.Indentation = 2
+
+	var got []string
+	done := make(chan struct{})
+	go func() {
+		got = cfg.reorderYAML(append([]string(nil), lines...))
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Config.reorderYAML() did not return")
+	}
+
+	if testErr := test.AssertSlicesEqual(t, got, lines, ""); testErr != nil {
+		t.Fatal(testErr)
 	}
 }

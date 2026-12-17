@@ -116,6 +116,47 @@ func TestConfig_LoadOrdering(t *testing.T) {
 	}
 }
 
+func TestServiceKeyName(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		line, want string
+	}{
+		{name: "unquoted/plain", line: "plain:", want: "plain"},
+		{name: "unquoted/one indent", line: "  deep:", want: "deep"},
+		{name: "unquoted/two indents", line: "    deeper:", want: "deeper"},
+		{name: "unquoted/number", line: "  123:", want: "123"},
+		{name: "unquoted/containing a colon", line: "  foo:bar:", want: "foo:bar"},
+		{name: "single-quoted/containing a spaced dash", line: "  'A - Dev':", want: "A - Dev"},
+		{name: "single-quoted/escaped quote", line: "  '#it''s':", want: "#it's"},
+		{name: "single-quoted/leading space", line: "  ' lead':", want: " lead"},
+		{name: "single-quoted/trailing space", line: "  'trail ':", want: "trail "},
+		{name: "double-quoted/containing a colon", line: `  "a: b":`, want: "a: b"},
+		{name: "unicode whitespace/trailing no-break space", line: "  first\u00a0:", want: "first\u00a0"},
+		{name: "unicode whitespace/leading no-break space", line: "  \u00a0first:", want: "\u00a0first"},
+		{name: "unicode whitespace/trailing em space", line: "  x\u2003:", want: "x\u2003"},
+		{name: "not a string/null", line: "  ~:", want: ""},
+		{name: "not a string/sequence", line: "  [a]:", want: ""},
+		{name: "not a string/empty quotes", line: "  '':", want: ""},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := serviceKeyName(tc.line)
+
+			if got != tc.want {
+				t.Errorf(
+					"serviceKeyName(line=%q) mismatch\ngot:  %q\nwant: %q",
+					tc.line, got, tc.want,
+				)
+			}
+		})
+	}
+}
+
 func TestIndentation(t *testing.T) {
 	tests := []struct {
 		name        string
