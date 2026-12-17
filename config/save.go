@@ -190,8 +190,8 @@ func (c *Config) reorderYAML(lines []string) []string {
 			parentKey[0] == "service" {
 			currentServiceNumber++
 
-			// Service data.
-			currentOrder[currentServiceNumber] = key
+			// Service data (decoded, as the raw key may be quoted).
+			currentOrder[currentServiceNumber] = serviceKeyName(line)
 			currentOrderIndexStart[currentServiceNumber] = index
 
 			// Get the index that this service ends on.
@@ -258,6 +258,11 @@ func (c *Config) reorderYAML(lines []string) []string {
 			currentID := currentOrder[currentIndex]
 			previousIndex := i - 1
 			previousID := currentOrder[previousIndex]
+
+			// Keys can decode to the same ID, and swapping equal IDs never settles.
+			if currentID == previousID {
+				continue
+			}
 
 			swap := false
 			// swap = true if currentID before previousID in c.Order.
