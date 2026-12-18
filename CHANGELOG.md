@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.43.5](https://github.com/release-argus/Argus/compare/0.43.4...0.43.5) (2026-12-18)
+
+
+### Bug Fixes
+
+* **config:** preserve order of services with special characters ([#1194](https://github.com/release-argus/Argus/issues/1194)) ([7893dab](https://github.com/release-argus/Argus/commit/7893dabb2992ec16304e9f82b6aa97264cff2a85))
+* **db:** move the status row when a service is renamed ([#1199](https://github.com/release-argus/Argus/issues/1199)) ([14f6075](https://github.com/release-argus/Argus/commit/14f607577134f96719a4daf7ada81f229d07abff))
+
 ## [0.43.4](https://github.com/release-argus/Argus/compare/0.43.3...0.43.4) (2026-12-16)
 
 
