@@ -265,13 +265,35 @@ func (l LogSettings) IsZero() bool {
 
 // WebSettings contains web settings for the program.
 type WebSettings struct {
-	ListenHost     string   `json:"listen_host,omitzero" yaml:"listen_host,omitzero"`           // Web listen host.
-	ListenPort     string   `json:"listen_port,omitzero" yaml:"listen_port,omitzero"`           // Web listen port.
-	CertFile       string   `json:"cert_file,omitzero" yaml:"cert_file,omitzero"`               // HTTPS certificate path.
-	KeyFile        string   `json:"pkey_file,omitzero" yaml:"pkey_file,omitzero"`               // HTTPS privkey path.
-	RoutePrefix    string   `json:"route_prefix,omitzero" yaml:"route_prefix,omitzero"`         // Web endpoint prefix.
-	DisabledRoutes []string `json:"disabled_routes,omitempty" yaml:"disabled_routes,omitempty"` // Disabled API routes.
-	TrustedProxies []string `json:"trusted_proxies,omitempty" yaml:"trusted_proxies,omitempty"` // Peers whose forwarded headers are honoured.
+	ListenHost     string               `json:"listen_host,omitzero" yaml:"listen_host,omitzero"`           // Web listen host.
+	ListenPort     string               `json:"listen_port,omitzero" yaml:"listen_port,omitzero"`           // Web listen port.
+	CertFile       string               `json:"cert_file,omitzero" yaml:"cert_file,omitzero"`               // HTTPS certificate path.
+	KeyFile        string               `json:"pkey_file,omitzero" yaml:"pkey_file,omitzero"`               // HTTPS privkey path.
+	RoutePrefix    string               `json:"route_prefix,omitzero" yaml:"route_prefix,omitzero"`         // Web endpoint prefix.
+	DisabledRoutes []string             `json:"disabled_routes,omitempty" yaml:"disabled_routes,omitempty"` // Disabled API routes.
+	TrustedProxies []string             `json:"trusted_proxies,omitempty" yaml:"trusted_proxies,omitempty"` // Peers whose forwarded headers are honoured.
+	Dashboard      WebDashboardSettings `json:"dashboard,omitzero" yaml:"dashboard,omitzero"`               // Dashboard display defaults.
+}
+
+// WebDashboardSettings contains dashboard display settings.
+type WebDashboardSettings struct {
+	Table WebTableSettings `json:"table,omitzero" yaml:"table,omitzero"`
+}
+
+// IsZero reports whether dashboard settings are absent.
+func (d WebDashboardSettings) IsZero() bool {
+	return d.Table.IsZero()
+}
+
+// WebTableSettings contains the dashboard table defaults.
+type WebTableSettings struct {
+	ColumnOrder   []string `json:"column_order,omitzero" yaml:"column_order,omitzero"`
+	HiddenColumns []string `json:"hidden_columns,omitzero" yaml:"hidden_columns,omitzero"`
+}
+
+// IsZero reports whether table settings are absent.
+func (t WebTableSettings) IsZero() bool {
+	return t.ColumnOrder == nil && t.HiddenColumns == nil
 }
 
 // IsZero implements the yaml.IsZeroer interface.
@@ -282,7 +304,8 @@ func (w WebSettings) IsZero() bool {
 		w.KeyFile == "" &&
 		w.RoutePrefix == "" &&
 		len(w.DisabledRoutes) == 0 &&
-		len(w.TrustedProxies) == 0
+		len(w.TrustedProxies) == 0 &&
+		w.Dashboard.IsZero()
 }
 
 // AuthSettings contains the authentication settings for the program.
