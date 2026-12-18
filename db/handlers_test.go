@@ -18,6 +18,7 @@ package db
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -363,6 +364,281 @@ func TestAPI_UpdateRow(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSplitIDCell(t *testing.T) {
+	id := dbtype.Cell{Column: "id", Value: "new"}
+	serviceID := "old"
+	latest := dbtype.Cell{Column: "latest_version", Value: "1.2.3"}
+	deployed := dbtype.Cell{Column: "deployed_version", Value: "1.2.2"}
+	tests := []struct {
+		name      string
+		cells     []dbtype.Cell
+		wantID    string
+		wantCells []dbtype.Cell
+	}{
+		{
+			name:      "no cells",
+			cells:     nil,
+			wantID:    serviceID,
+			wantCells: nil,
+		},
+		{
+			name:      "no id cell",
+			cells:     []dbtype.Cell{latest, deployed},
+			wantID:    serviceID,
+			wantCells: []dbtype.Cell{latest, deployed},
+		},
+		{
+			name:      "id cell only",
+			cells:     []dbtype.Cell{id},
+			wantID:    id.Value,
+			wantCells: []dbtype.Cell{},
+		},
+		{
+			name:      "id cell first",
+			cells:     []dbtype.Cell{id, latest, deployed},
+			wantID:    id.Value,
+			wantCells: []dbtype.Cell{latest, deployed},
+		},
+		{
+			name:      "id cell between others",
+			cells:     []dbtype.Cell{latest, id, deployed},
+			wantID:    id.Value,
+			wantCells: []dbtype.Cell{latest, deployed},
+		},
+		{
+			name:      "id cell last",
+			cells:     []dbtype.Cell{latest, deployed, id},
+			wantID:    id.Value,
+			wantCells: []dbtype.Cell{latest, deployed},
+		},
+		{
+			name:      "id cell matching the service ID",
+			cells:     []dbtype.Cell{{Column: "id", Value: serviceID}, latest},
+			wantID:    serviceID,
+			wantCells: []dbtype.Cell{latest},
+		},
+		{
+			name:      "multiple id cells/only the first is taken",
+			cells:     []dbtype.Cell{id, latest, {Column: "id", Value: "newer"}},
+			wantID:    id.Value,
+			wantCells: []dbtype.Cell{latest, {Column: "id", Value: "newer"}},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			cells := slices.Clone(tc.cells)
+
+			gotID, gotCells := splitIDCell(serviceID, cells)
+
+			if gotID != tc.wantID {
+				t.Errorf("ID mismatch\ngot:  %q\nwant: %q", gotID, tc.wantID)
+			}
+			if !util.AreSlicesEqual(gotCells, tc.wantCells) {
+				t.Errorf("cells mismatch\ngot:  %q\nwant: %q", gotCells, tc.wantCells)
+			}
+			if !util.AreSlicesEqual(cells, tc.cells) {
+				t.Errorf("input cells mismatch\ngot:  %q\nwant: %q (unmodified)", cells, tc.cells)
+			}
+		})
+	}
+}
+
+func TestAPI_RenameRow(t *testing.T) {
+	oldRow := []string{"old", "1.0.0", "2026-01-01T00:00:00Z", "0.9.0", "2026-01-02T00:00:00Z", "SKIP_1.0.0"}
+	newRow := []string{"new", "9.9.9", "2026-03-01T00:00:00Z", "9.9.8", "2026-03-02T00:00:00Z", ""}
+	tests := []struct {
+		name          string
+		seed          [][]string
+		dropTable     bool
+		want          bool
+		wantRows      []string
+		errorLogRegex string
+	}{
+		{
+			name:     "moves the row",
+			seed:     [][]string{oldRow},
+			want:     true,
+			wantRows: []string{"new|" + strings.Join(oldRow[1:], "|")},
+		},
+		{
+			name:     "replaces a row already at the new ID",
+			seed:     [][]string{oldRow, newRow},
+			want:     true,
+			wantRows: []string{"new|" + strings.Join(oldRow[1:], "|")},
+		},
+		{
+			name:     "no row at the old ID/nothing pre-existing at the new ID",
+			want:     true,
+			wantRows: []string{},
+		},
+		{
+			name:     "no row at the old ID/keeps a row already at the new ID",
+			seed:     [][]string{newRow},
+			want:     true,
+			wantRows: []string{strings.Join(newRow, "|")},
+		},
+		{
+			name:          "fail/no status table",
+			dropTable:     true,
+			want:          false,
+			errorLogRegex: `ERROR: .*failed to rename status row "old" to "new": .*no such table: status`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: captures stdout.
+
+			releaseStdout := test.CaptureLog(t, logx.Default())
+
+			tAPI := testAPI(t)
+			tAPI.initialise()
+			seedRows(t, tAPI, tc.seed...)
+			if tc.dropTable {
+				test.DropTable(t, tAPI.db, "status")
+			}
+
+			got := tAPI.renameRow("old", "new")
+
+			stdout := releaseStdout()
+			if got != tc.want {
+				t.Errorf("mismatch\ngot:  %t\nwant: %t", got, tc.want)
+			}
+			if tc.errorLogRegex != "" {
+				if !util.RegexCheck(tc.errorLogRegex, stdout) {
+					t.Errorf("stdout mismatch\ngot:  %q\nwant: %q", stdout, tc.errorLogRegex)
+				}
+				return
+			}
+			if errPrefix := "ERROR:"; strings.Contains(stdout, errPrefix) {
+				t.Errorf("stdout mismatch\ngot:  %q\nwant: NOT %q", stdout, errPrefix)
+			}
+			if gotRows := statusRows(t, tAPI); !util.AreSlicesEqual(gotRows, tc.wantRows) {
+				t.Errorf("status rows mismatch\ngot:  %q\nwant: %q", gotRows, tc.wantRows)
+			}
+		})
+	}
+}
+
+func TestAPI_UpdateRow__rename(t *testing.T) {
+	oldRow := []string{"old", "1.0.0", "2026-01-01T00:00:00Z", "0.9.0", "2026-01-02T00:00:00Z", "SKIP_1.0.0"}
+	tests := []struct {
+		name          string
+		seed          [][]string
+		cells         []dbtype.Cell
+		dropTable     bool
+		wantRows      []string
+		errorLogRegex string
+	}{
+		{
+			name:     "rename/moves the row",
+			seed:     [][]string{oldRow},
+			cells:    []dbtype.Cell{{Column: "id", Value: "new"}},
+			wantRows: []string{"new|" + strings.Join(oldRow[1:], "|")},
+		},
+		{
+			name: "rename/other cells update the moved row",
+			seed: [][]string{oldRow},
+			cells: []dbtype.Cell{
+				{Column: "id", Value: "new"},
+				{Column: "latest_version", Value: "2.0.0"},
+			},
+			wantRows: []string{"new|2.0.0|2026-01-01T00:00:00Z|0.9.0|2026-01-02T00:00:00Z|SKIP_1.0.0"},
+		},
+		{
+			name: "rename/no row to move, so other cells insert a row under the new ID",
+			cells: []dbtype.Cell{
+				{Column: "id", Value: "new"},
+				{Column: "latest_version", Value: "2.0.0"},
+				{Column: "latest_version_timestamp", Value: "2026-04-01T00:00:00Z"},
+				{Column: "deployed_version_timestamp", Value: "2026-04-02T00:00:00Z"},
+			},
+			wantRows: []string{"new|2.0.0|2026-04-01T00:00:00Z||2026-04-02T00:00:00Z|"},
+		},
+		{
+			name: "no rename/id cell matching the service ID updates the row in place",
+			seed: [][]string{oldRow},
+			cells: []dbtype.Cell{
+				{Column: "id", Value: "old"},
+				{Column: "latest_version", Value: "2.0.0"},
+			},
+			wantRows: []string{"old|2.0.0|2026-01-01T00:00:00Z|0.9.0|2026-01-02T00:00:00Z|SKIP_1.0.0"},
+		},
+		{
+			name: "fail/rename fails, so other cells are not written",
+			cells: []dbtype.Cell{
+				{Column: "id", Value: "new"},
+				{Column: "latest_version", Value: "2.0.0"},
+			},
+			dropTable:     true,
+			errorLogRegex: `ERROR: .*failed to rename status row "old" to "new": .*no such table: status`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: captures stdout.
+
+			releaseStdout := test.CaptureLog(t, logx.Default())
+
+			tAPI := testAPI(t)
+			tAPI.initialise()
+			seedRows(t, tAPI, tc.seed...)
+			if tc.dropTable {
+				test.DropTable(t, tAPI.db, "status")
+			}
+
+			tAPI.updateRow("old", tc.cells)
+
+			stdout := releaseStdout()
+			if tc.errorLogRegex != "" {
+				if !util.RegexCheck(tc.errorLogRegex, stdout) {
+					t.Errorf("stdout mismatch\ngot:  %q\nwant: %q", stdout, tc.errorLogRegex)
+				}
+				if upsertErr := "failed to upsert"; strings.Contains(stdout, upsertErr) {
+					t.Errorf("stdout mismatch\ngot:  %q\nwant: NOT %q", stdout, upsertErr)
+				}
+				return
+			}
+			if errPrefix := "ERROR:"; strings.Contains(stdout, errPrefix) {
+				t.Errorf("stdout mismatch\ngot:  %q\nwant: NOT %q", stdout, errPrefix)
+			}
+			if gotRows := statusRows(t, tAPI); !util.AreSlicesEqual(gotRows, tc.wantRows) {
+				t.Errorf("status rows mismatch\ngot:  %q\nwant: %q", gotRows, tc.wantRows)
+			}
+		})
+	}
+}
+
+// seedRows inserts each row, given as its six status columns in table order.
+func seedRows(t *testing.T, tAPI *api, rows ...[]string) {
+	t.Helper()
+
+	for _, row := range rows {
+		if err := insertStatusRow(tAPI.db, row[0], row[1], row[2], row[3], row[4], row[5]); err != nil {
+			t.Fatalf("insertStatusRow(%q) failed: %v", row[0], err)
+		}
+	}
+}
+
+// statusRows returns the "new" and "old" status rows, in that order, each as its columns joined by "|".
+// A missing row gives no entry.
+func statusRows(t *testing.T, tAPI *api) []string {
+	t.Helper()
+
+	rows := []string{}
+	for _, id := range []string{"new", "old"} {
+		if columns := queryRowColumns(t, tAPI.db, id); columns != nil {
+			rows = append(rows, strings.Join(columns, "|"))
+		}
+	}
+
+	return rows
 }
 
 func TestAPI_DeleteRow(t *testing.T) {

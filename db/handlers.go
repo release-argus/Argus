@@ -18,6 +18,7 @@ package db
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	dbtype "github.com/release-argus/Argus/db/types"
@@ -112,7 +113,15 @@ func buildUpdateRowStatement(serviceID string, cells []dbtype.Cell) (string, []a
 }
 
 // updateRow upserts the given cells for serviceID in the status table.
+// An "id" cell with a different value first moves the row to that ID.
 func (api *api) updateRow(serviceID string, cells []dbtype.Cell) {
+	newID, cells := splitIDCell(serviceID, cells)
+	if newID != serviceID {
+		if !api.renameRow(serviceID, newID) {
+			return
+		}
+		serviceID = newID
+	}
 	if len(cells) == 0 {
 		return
 	}
@@ -136,6 +145,43 @@ func (api *api) updateRow(serviceID string, cells []dbtype.Cell) {
 			true,
 		)
 	}
+}
+
+// splitIDCell returns the ID the cells set for serviceID's row (serviceID if none),
+// and the remaining cells.
+func splitIDCell(serviceID string, cells []dbtype.Cell) (string, []dbtype.Cell) {
+	i := slices.IndexFunc(cells, func(c dbtype.Cell) bool { return c.Column == "id" })
+	if i == -1 {
+		return serviceID, cells
+	}
+
+	return cells[i].Value, slices.Concat(cells[:i], cells[i+1:])
+}
+
+// renameRow moves the status row of oldID to newID, replacing any row already at newID.
+func (api *api) renameRow(oldID, newID string) bool {
+	sqlStmt := "UPDATE OR REPLACE status SET id = ? WHERE id = ?"
+	if logx.IsLevel("DEBUG") {
+		logx.Debug(
+			fmt.Sprintf("%s, [%s %s]", sqlStmt, newID, oldID),
+			logFrom,
+			true,
+		)
+	}
+
+	if _, err := api.db.Exec(sqlStmt, newID, oldID); err != nil {
+		logx.Error(
+			fmt.Sprintf(
+				"failed to rename status row %q to %q: %v",
+				oldID, newID, err,
+			),
+			logFrom,
+			true,
+		)
+		return false
+	}
+
+	return true
 }
 
 // deleteRow removes the status row for serviceID.

@@ -22,6 +22,7 @@ import (
 	"sync"
 	"testing"
 
+	dbtype "github.com/release-argus/Argus/db/types"
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/internal/test"
 	"github.com/release-argus/Argus/service"
@@ -486,12 +487,21 @@ func TestConfig_RenameService(t *testing.T) {
 	tests := []struct {
 		name           string
 		oldID, newID   string
+		readonly       bool
 		wantOrder      []string
 		noChange, fail bool
 	}{
 		{
 			name:  "new name",
 			oldID: "bravo", newID: "foo",
+			wantOrder: []string{"alpha", "foo", "charlie"},
+			fail:      false,
+		},
+		{
+			name:  "new name/readonly",
+			oldID: "bravo", newID: "foo",
+			// The old ID stays in the config file, so its row must be left for the next start.
+			readonly:  true,
 			wantOrder: []string{"alpha", "foo", "charlie"},
 			fail:      false,
 		},
@@ -536,6 +546,7 @@ func TestConfig_RenameService(t *testing.T) {
 				logMu.Lock()
 				defer logMu.Unlock()
 				cfg := testLoadBasic(t, file)
+				cfg.Settings.FromFlags.Data.Readonly = &tc.readonly
 				cfg.renameService(tc.oldID, newSVC)
 				return cfg
 			}()
@@ -562,13 +573,32 @@ func TestConfig_RenameService(t *testing.T) {
 				t.Errorf("Config.Service[newID] mismatch\ngot:  %p\nwant: NOT %p", got, newSVC)
 			}
 
+			// Readonly leaves the db untouched on rename.
+			movesRow := renamed && !tc.readonly
 			want := 0
-			if renamed {
+			if movesRow {
 				want = 1
 			}
-			test.AssertChannelLen(
+			if !test.AssertChannelLen(
 				t, "Status.DatabaseChannel", cfg.HardDefaults.Service.Status.DatabaseChannel, want,
-			)
+			) {
+				return
+			}
+			if !movesRow {
+				return
+			}
+			// The db handler moves the row on an "id" cell, so the rename must send this.
+			got := <-cfg.HardDefaults.Service.Status.DatabaseChannel
+			wantCells := []dbtype.Cell{{Column: "id", Value: tc.newID}}
+			if got.ServiceID != tc.oldID || got.Delete || !util.AreSlicesEqual(got.Cells, wantCells) {
+				t.Errorf(
+					"Status.DatabaseChannel message mismatch\n"+
+						"got:  ServiceID=%q, Delete=%t, Cells=%q\n"+
+						"want: ServiceID=%q, Delete=false, Cells=%q",
+					got.ServiceID, got.Delete, got.Cells,
+					tc.oldID, wantCells,
+				)
+			}
 		})
 	}
 }

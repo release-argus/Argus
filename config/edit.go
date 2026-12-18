@@ -169,12 +169,14 @@ func (c *Config) renameService(oldService string, newService *service.Service) {
 	// Replace the service in the order/config.
 	c.Order = util.ReplaceFirst(c.Order, oldService, newService.ID)
 	c.Service[newService.ID] = newService
-	// Rename the primary key for this service in the database.
-	c.HardDefaults.Service.Status.DatabaseChannel <- dbtype.Message{
-		ServiceID: oldService,
-		Cells: []dbtype.Cell{
-			{Column: "id", Value: newService.ID},
-		},
+	// Move this service's row to the new ID in the database when config is writable.
+	if !c.Settings.DataReadonly() {
+		c.HardDefaults.Service.Status.DatabaseChannel <- dbtype.Message{
+			ServiceID: oldService,
+			Cells: []dbtype.Cell{
+				{Column: "id", Value: newService.ID},
+			},
+		}
 	}
 	// Remove the old service.
 	c.Service[oldService].PrepDelete(false)
