@@ -174,7 +174,9 @@ func dbCleanup(tAPI *api) {
 	_ = os.Remove(tAPI.config.Settings.Data.DatabaseFile + "-journal")
 }
 
-func queryRow(t *testing.T, db *sql.DB, serviceID string) *status.Status {
+// queryRowColumns returns the columns of the status row of serviceID, in table order,
+// or nil if it has none.
+func queryRowColumns(t *testing.T, db *sql.DB, serviceID string) []string {
 	t.Helper()
 
 	sqlStmt := `
@@ -202,16 +204,10 @@ func queryRow(t *testing.T, db *sql.DB, serviceID string) *status.Status {
 	}
 	t.Cleanup(func() { _ = row.Close() })
 
-	var (
-		id  string
-		av  string
-		dv  string
-		dvt string
-		lv  string
-		lvt string
-	)
+	var columns []string
 	for row.Next() {
-		err = row.Scan(&id, &lv, &lvt, &dv, &dvt, &av)
+		columns = make([]string, 6)
+		err = row.Scan(&columns[0], &columns[1], &columns[2], &columns[3], &columns[4], &columns[5])
 		if err != nil {
 			t.Fatalf("Rows.Scan() failed: %v", err)
 		}
@@ -219,6 +215,19 @@ func queryRow(t *testing.T, db *sql.DB, serviceID string) *status.Status {
 	if err := row.Err(); err != nil {
 		t.Fatalf("Rows.Err() failed: %v", err)
 	}
+
+	return columns
+}
+
+// queryRow returns the status row of serviceID from the db, or an empty Status if it has none.
+func queryRow(t *testing.T, db *sql.DB, serviceID string) *status.Status {
+	t.Helper()
+
+	columns := queryRowColumns(t, db, serviceID)
+	if columns == nil {
+		columns = make([]string, 6)
+	}
+	id, lv, lvt, dv, dvt, av := columns[0], columns[1], columns[2], columns[3], columns[4], columns[5]
 	svcStatus, err := statustest.New(
 		"yaml", []byte(test.TrimYAML(`
 			approved_version: '`+av+`'
