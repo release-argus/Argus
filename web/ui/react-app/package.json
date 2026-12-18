@@ -53,7 +53,7 @@
 		"@playwright/test": "1.66.0",
 		"@tanstack/react-query-devtools": "5.108.7",
 		"@types/node": "26.6.12",
-		"@types/react": "19.3.3",
+		"@types/react": "19.3.4",
 		"@types/react-dom": "19.3.0",
 		"@vitejs/plugin-react-swc": "4.3.3",
 		"babel-plugin-react-compiler": "1.0.0",
