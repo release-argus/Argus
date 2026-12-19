@@ -767,6 +767,13 @@ func TestWebSettings_IsZero(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "non-empty/Dashboard",
+			data: WebSettings{Dashboard: WebDashboardSettings{
+				Table: WebTableSettings{HiddenColumns: []string{}},
+			}},
+			want: false,
+		},
+		{
 			name: "non-empty/ListenHost",
 			data: WebSettings{
 				ListenHost: "0.0.0.0",
@@ -879,6 +886,84 @@ func TestWebSettings_IsZero(t *testing.T) {
 				t.Errorf("mismatch\ngot:  %t\nwant: %t", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestWebTableSettings_CheckValues(t *testing.T) {
+	tests := []struct {
+		name  string
+		table WebTableSettings
+		want  []string
+	}{
+		{name: "unset"},
+		{name: "explicit empty", table: WebTableSettings{ColumnOrder: []string{}, HiddenColumns: []string{}}},
+		{name: "valid subset", table: WebTableSettings{ColumnOrder: []string{"id", "icon"}, HiddenColumns: []string{"name"}}},
+		{name: "unknown and duplicate", table: WebTableSettings{
+			ColumnOrder:   []string{"id", "id", "missing"},
+			HiddenColumns: []string{"name", "name", "unknown"},
+		}, want: []string{"column_order", "hidden_columns", "duplicate table column", "unknown table column"}},
+		{name: "all hidden", table: WebTableSettings{HiddenColumns: slices.Clone(tableColumnIDs)},
+			want: []string{"hidden_columns", "at least one table column must remain visible"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := tc.table.CheckValues()
+			if len(tc.want) == 0 {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("expected validation error")
+			}
+			for _, text := range tc.want {
+				if !strings.Contains(err.Error(), text) {
+					t.Errorf("error %q does not contain %q", err, text)
+				}
+			}
+		})
+	}
+}
+
+func TestSettings_WebTableDefaults(t *testing.T) {
+	var settings Settings
+	t.Setenv("ARGUS_WEB_DASHBOARD_TABLE_COLUMN_ORDER", "id,icon")
+	t.Setenv("ARGUS_WEB_DASHBOARD_TABLE_HIDDEN_COLUMNS", "name,state")
+	if err := settings.HardDefaults.MapEnvToStruct(); err != nil {
+		t.Fatalf("MapEnvToStruct() failed: %v", err)
+	}
+	got := settings.WebTableDefaults()
+	if !slices.Equal(got.ColumnOrder, []string{"id", "icon"}) || !slices.Equal(got.HiddenColumns, []string{"name", "state"}) {
+		t.Fatalf("environment defaults mismatch: %+v", got)
+	}
+
+	if err := yaml.Unmarshal([]byte("web:\n  dashboard:\n    table:\n      column_order: [state, id]\n      hidden_columns: []\n"), &settings.SettingsBase); err != nil {
+		t.Fatalf("yaml.Unmarshal() failed: %v", err)
+	}
+	got = settings.WebTableDefaults()
+	if !slices.Equal(got.ColumnOrder, []string{"state", "id"}) || got.HiddenColumns == nil || len(got.HiddenColumns) != 0 {
+		t.Fatalf("YAML overrides mismatch: %+v", got)
+	}
+	settings.Web.Dashboard.Table.HiddenColumns = nil
+	got = settings.WebTableDefaults()
+	if !slices.Equal(got.HiddenColumns, []string{"name", "state"}) {
+		t.Fatalf("per-field environment fallback mismatch: %+v", got)
+	}
+}
+
+func TestSettings_WebTableDefaults__invalidEnvironment(t *testing.T) {
+	t.Setenv("ARGUS_WEB_DASHBOARD_TABLE_COLUMN_ORDER", "id,not_a_column")
+	var settings SettingsBase
+	err := settings.MapEnvToStruct()
+	if err == nil {
+		t.Fatal("expected invalid environment value to fail")
+	}
+	for _, part := range []string{"settings", "web", "dashboard", "table", "column_order", "not_a_column"} {
+		if !strings.Contains(err.Error(), part) {
+			t.Errorf("error %q does not contain %q", err, part)
+		}
 	}
 }
 

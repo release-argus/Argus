@@ -80,14 +80,10 @@ export const resetColumnVisibility = ({
  *
  * @returns The visibility state of every known column.
  */
-export const loadColumnVisibility = (): ColumnVisibilityState => {
-	localStorage.removeItem(TABLE_COLUMNS_VISIBLE_STORAGE_KEY_LEGACY);
-
-	const hidden = new Set(
-		(localStorage.getItem(TABLE_COLUMNS_HIDDEN_STORAGE_KEY) ?? '')
-			.split(',')
-			.filter(Boolean),
-	);
+export const columnVisibilityForHidden = (
+	hiddenColumns: readonly string[],
+): ColumnVisibilityState => {
+	const hidden = new Set(hiddenColumns);
 	// Ignore a state that would leave nothing to show.
 	const hideNone = COLUMN_IDS.every((id) => hidden.has(id));
 
@@ -95,6 +91,16 @@ export const loadColumnVisibility = (): ColumnVisibilityState => {
 		acc[id] = hideNone || !hidden.has(id);
 		return acc;
 	}, {});
+};
+
+export const loadColumnVisibility = (
+	defaultHidden: readonly string[] = [],
+): ColumnVisibilityState => {
+	localStorage.removeItem(TABLE_COLUMNS_VISIBLE_STORAGE_KEY_LEGACY);
+	const stored = localStorage.getItem(TABLE_COLUMNS_HIDDEN_STORAGE_KEY);
+	return columnVisibilityForHidden(
+		stored === null ? defaultHidden : stored.split(',').filter(Boolean),
+	);
 };
 
 /**

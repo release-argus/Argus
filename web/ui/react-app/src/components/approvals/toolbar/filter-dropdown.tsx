@@ -31,12 +31,15 @@ import {
 	approvalsToolbarViewOptions,
 	HideValue,
 	type HideValueType,
+	TABLE_COLUMNS_HIDDEN_STORAGE_KEY,
 	TABLE_COLUMNS_ORDER_STORAGE_KEY,
 	toolbarHideOptions,
 	toolbarTimestampOptions,
 } from '@/constants/toolbar';
 import { getServiceSummaries } from '@/hooks/use-services';
+import { mergeColumnOrder } from '@/pages/approvals/layouts/table/column-order';
 import {
+	columnVisibilityForHidden,
 	persistColumnVisibility,
 	resetColumnVisibility,
 } from '@/pages/approvals/layouts/table/column-visibility';
@@ -64,6 +67,7 @@ const FilterDropdown: FC = () => {
 		tableColumnVisibility,
 		setTableColumnVisibility,
 		tableColumnOrder,
+		tableDefaults,
 		setTableColumnOrder,
 		visibleServices,
 	} = useToolbar();
@@ -170,22 +174,30 @@ const FilterDropdown: FC = () => {
 	const handleResetColumns = useCallback(() => {
 		const serviceSummaries = getServiceSummaries(queryClient);
 
-		const visibility = {};
-		resetColumnVisibility({
-			data: serviceSummaries,
-			visibility: visibility,
-		});
+		const visibility =
+			tableDefaults?.hidden_columns === undefined
+				? {}
+				: columnVisibilityForHidden(tableDefaults.hidden_columns);
+		if (tableDefaults?.hidden_columns === undefined) {
+			resetColumnVisibility({ data: serviceSummaries, visibility });
+			persistColumnVisibility(visibility);
+		} else {
+			localStorage.removeItem(TABLE_COLUMNS_HIDDEN_STORAGE_KEY);
+		}
 		setTableColumnVisibility(visibility);
 
-		// Persist column visibility.
-		persistColumnVisibility(visibility);
-
 		// Reset order.
-		setTableColumnOrder([...COLUMN_IDS]);
-
-		// Persist column order.
-		localStorage.setItem(TABLE_COLUMNS_ORDER_STORAGE_KEY, COLUMN_IDS.join(','));
-	}, []);
+		if (tableDefaults?.column_order === undefined) {
+			setTableColumnOrder([...COLUMN_IDS]);
+			localStorage.setItem(
+				TABLE_COLUMNS_ORDER_STORAGE_KEY,
+				COLUMN_IDS.join(','),
+			);
+		} else {
+			setTableColumnOrder(mergeColumnOrder(tableDefaults.column_order));
+			localStorage.removeItem(TABLE_COLUMNS_ORDER_STORAGE_KEY);
+		}
+	}, [tableDefaults]);
 
 	const filterButtonTooltip = 'Filter shown services';
 

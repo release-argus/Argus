@@ -25,6 +25,15 @@ import (
 	apitype "github.com/release-argus/Argus/web/api/types"
 )
 
+// httpTableDefaults returns the non-sensitive dashboard table defaults.
+func (api *API) httpTableDefaults(w http.ResponseWriter, r *http.Request) {
+	api.writeJSON(
+		w,
+		api.Config.Settings.WebTableDefaults(),
+		logx.LogFrom{Primary: "httpTableDefaults", Secondary: getIP(r)},
+	)
+}
+
 // httpWebSocketToken handles GET /api/v1/ws-token: issuing a short-lived,
 // single-use token for authenticating the "/ws" WebSocket handshake.
 //

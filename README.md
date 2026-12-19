@@ -114,6 +114,38 @@ Notes:
 - With auth on, RBAC grants govern access. `/metrics` and `/api/v1/counts` require `metric:read`, so Prometheus scrapers and Heimdall need a token with that permission.
 - Behind a reverse proxy, set `trusted_proxies`: `X-Forwarded-For` and `X-Forwarded-Host` are ignored otherwise, and the client IP used for rate limiting and logging falls back to the peer address. `X-Forwarded-Proto: https` is honoured from any peer, so the session cookie is marked `Secure` even before `trusted_proxies` is set; a proxy that omits it needs `auth.session.secure_cookie: true`.
 
+## Dashboard table defaults
+
+Set installation-wide defaults for the table view in `config.yml`:
+
+```yaml
+settings:
+  web:
+    dashboard:
+      table:
+        column_order: [id, icon, latest_version, state]
+        hidden_columns: [deployed_version, deployed_version_timestamp]
+```
+
+The available IDs are `icon`, `id`, `name`, `deployed_version`,
+`deployed_version_timestamp`, `latest_version`, `latest_version_timestamp`,
+`last_queried`, `state`, and `actions`. IDs must be unique within each list;
+at least one column must remain visible. Missing order entries are inserted in
+their normal positions, and columns not listed as hidden start visible. An
+explicit empty list means the built-in order or no hidden columns, respectively.
+
+The corresponding environment variables are
+`ARGUS_WEB_DASHBOARD_TABLE_COLUMN_ORDER` and
+`ARGUS_WEB_DASHBOARD_TABLE_HIDDEN_COLUMNS`, each a comma-separated list.
+Configured YAML values take precedence over environment defaults, independently
+for each list.
+
+Browser-local choices take precedence over these defaults. Existing choices may
+therefore mask a newly configured layout; use **Reset columns** to clear the
+relevant browser overrides and apply the configured defaults. Without a
+configured visibility default, reset retains the usual automatic hiding of
+empty columns.
+
 ## Building from source
 
 ### Prerequisites
