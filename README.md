@@ -109,7 +109,7 @@ Notes:
 
 - `settings.auth` and `settings.web.basic_auth` are mutually exclusive.
 - The **first administrator** is created through the UI's first-run setup page, which is reachable without credentials until an account exists. Complete setup before exposing a freshly auth-enabled instance to an untrusted network, or create the account up front with `argus -auth.create-admin <username>`. It generates a password, prints it to stdout and exits, so setup is already closed by the time the server accepts connections.
-- API tokens cannot create or revoke API tokens; token management needs a browser session.
+- API tokens cannot create or revoke API tokens, or create, edit or delete users; these need a browser session.
 - Locked out? `argus -auth.reset-password <username>` generates a new password, prints it to stdout and revokes that user's sessions (their API tokens are left intact).
 - With auth on, RBAC grants govern access. `/metrics` and `/api/v1/counts` require `metric:read`, so Prometheus scrapers and Heimdall need a token with that permission.
 - Behind a reverse proxy, set `trusted_proxies`: `X-Forwarded-For` and `X-Forwarded-Host` are ignored otherwise, and the client IP used for rate limiting and logging falls back to the peer address. `X-Forwarded-Proto: https` is honoured from any peer, so the session cookie is marked `Secure` even before `trusted_proxies` is set; a proxy that omits it needs `auth.session.secure_cookie: true`.

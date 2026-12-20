@@ -427,7 +427,8 @@ func (api *API) requireAdmin(handler http.HandlerFunc) http.HandlerFunc {
 }
 
 // requireSessionAuth wraps handler so API-token requests cannot reach it,
-// preventing a leaked token from minting replacements or revoking its siblings.
+// preventing a leaked token from minting replacements, revoking its siblings,
+// or setting a password it could log in with.
 // When auth is disabled, handler is returned unchanged.
 func (api *API) requireSessionAuth(handler http.HandlerFunc) http.HandlerFunc {
 	return api.authGuard(func(authCtx *auth.Context, _ *http.Request) bool {

@@ -717,3 +717,89 @@ func TestAPI_HTTPUserDelete__cascadeFailure(t *testing.T) {
 		t.Errorf("status code mismatch\ngot:  %d - %q\nwant: %d", got, w.Body.String(), want)
 	}
 }
+
+func TestAPI_HTTPUser__bearerCannotManageUsers(t *testing.T) {
+	file := t.Name() + ".yml"
+	api, deps, _ := testAuthServer(t, file)
+	authCtx := adminContext(t, api, deps)
+	token, _ := createAPIToken(t, deps, authCtx.User.ID, "ci", nil)
+	target := createAuthUser(t, deps, "target", "target-password")
+	adminCookie := loginCookie(t, api, "admin", "admin-password")
+
+	tests := []struct {
+		name       string
+		method     string
+		target     string
+		body       string
+		wantBearer int
+		wantCookie int
+	}{
+		{
+			name:       "valid/listing users is allowed",
+			method:     http.MethodGet,
+			target:     "/api/v1/users",
+			wantBearer: http.StatusOK,
+			wantCookie: http.StatusOK,
+		},
+		{
+			name:       "invalid/creating an admin is refused",
+			method:     http.MethodPost,
+			target:     "/api/v1/users",
+			body:       `{"username":"minted","password":"minted-password","groups":["admin"]}`,
+			wantBearer: http.StatusForbidden,
+			wantCookie: http.StatusCreated,
+		},
+		{
+			name:       "invalid/resetting a password is refused",
+			method:     http.MethodPatch,
+			target:     "/api/v1/users/" + target.ID,
+			body:       `{"password":"replaced-password"}`,
+			wantBearer: http.StatusForbidden,
+			wantCookie: http.StatusOK,
+		},
+		{
+			name:       "invalid/promoting to admin is refused",
+			method:     http.MethodPatch,
+			target:     "/api/v1/users/" + target.ID,
+			body:       `{"groups":["admin"]}`,
+			wantBearer: http.StatusForbidden,
+			wantCookie: http.StatusOK,
+		},
+		{
+			name:       "invalid/deleting a user is refused",
+			method:     http.MethodDelete,
+			target:     "/api/v1/users/" + target.ID,
+			wantBearer: http.StatusForbidden,
+			wantCookie: http.StatusNoContent,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: rows share target, which the DELETE row would remove.
+
+			// Bearer token request.
+			req := authedRequest(tc.method, tc.target, tc.body, nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			w := serveAuth(api, req)
+
+			if got, want := w.Code, tc.wantBearer; got != want {
+				t.Errorf(
+					"Bearer token request: status code mismatch\ngot:  %d - %q\nwant: %d",
+					got, w.Body.String(), want,
+				)
+			}
+
+			// Browser session request.
+			req = authedRequest(tc.method, tc.target, tc.body, adminCookie)
+			w = serveAuth(api, req)
+
+			if got, want := w.Code, tc.wantCookie; got != want {
+				t.Errorf(
+					"browser session request: status code mismatch\ngot:  %d - %q\nwant: %d",
+					got, w.Body.String(), want,
+				)
+			}
+		})
+	}
+}

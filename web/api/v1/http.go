@@ -80,17 +80,17 @@ func (api *API) SetupRoutesAPI() {
 		//   DELETE, back to the built-in display defaults for the authenticated user.
 		v1Router.HandleFunc("/auth/me/preferences",
 			api.requireSessionAuth(api.httpAuthMePreferencesDelete)).Methods(http.MethodDelete)
-		// Users - CRUD.
+		// Users - CRUD. Writes are session-only.
 		v1Router.HandleFunc("/users",
 			api.requireAdmin(api.httpUserList)).Methods(http.MethodGet)
 		v1Router.HandleFunc("/users",
-			api.requireAdmin(api.httpUserCreate)).Methods(http.MethodPost)
+			api.requireAdmin(api.requireSessionAuth(api.httpUserCreate))).Methods(http.MethodPost)
 		v1Router.HandleFunc("/users/{id}",
 			api.requireAdmin(api.httpUserGet)).Methods(http.MethodGet)
 		v1Router.HandleFunc("/users/{id}",
-			api.requireAdmin(api.httpUserUpdate)).Methods(http.MethodPatch)
+			api.requireAdmin(api.requireSessionAuth(api.httpUserUpdate))).Methods(http.MethodPatch)
 		v1Router.HandleFunc("/users/{id}",
-			api.requireAdmin(api.httpUserDelete)).Methods(http.MethodDelete)
+			api.requireAdmin(api.requireSessionAuth(api.httpUserDelete))).Methods(http.MethodDelete)
 		// Groups - CRUD.
 		v1Router.HandleFunc("/groups",
 			api.requireAdmin(api.httpGroupList)).Methods(http.MethodGet)
