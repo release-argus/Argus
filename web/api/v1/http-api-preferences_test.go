@@ -257,12 +257,12 @@ func TestAPI_AuthMePreferences__perUser(t *testing.T) {
 func TestAPI_AuthMePreferencesUpdate__bearerRefused(t *testing.T) {
 	api, deps, _ := testAuthServer(t, t.Name()+".yml")
 	authCtx := adminContext(t, api, deps)
-	plaintext, _ := createAPIToken(t, deps, authCtx.User.ID, "ci", nil)
+	token, _ := createAPIToken(t, deps, authCtx.User.ID, "ci", nil)
 
 	for _, method := range []string{http.MethodPut, http.MethodDelete} {
 		t.Run(method, func(t *testing.T) {
 			req := authedRequest(method, preferencesPath, `{"view":"table"}`, nil)
-			req.Header.Set("Authorization", "Bearer "+plaintext)
+			req.Header.Set("Authorization", "Bearer "+token)
 			w := serveAuth(api, req)
 
 			// Only a session may change preferences.

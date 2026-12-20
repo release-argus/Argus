@@ -1484,13 +1484,13 @@ func TestAPI_AuthMeUpdate__bearerRefused(t *testing.T) {
 	file := t.Name() + ".yml"
 	api, deps, _ := testAuthServer(t, file)
 	authCtx := adminContext(t, api, deps)
-	plaintext, _ := createAPIToken(t, deps, authCtx.User.ID, "ci", nil)
+	token, _ := createAPIToken(t, deps, authCtx.User.ID, "ci", nil)
 
 	req := authedRequest(http.MethodPatch, "/api/v1/auth/me", test.TrimJSON(`{
 		"current_password":"admin-password",
 		"new_password":"new-admin-password"
 	}`), nil)
-	req.Header.Set("Authorization", "Bearer "+plaintext)
+	req.Header.Set("Authorization", "Bearer "+token)
 	w := serveAuth(api, req)
 
 	// The route takes only a session.
