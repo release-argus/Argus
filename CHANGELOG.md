@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.43.6](https://github.com/release-argus/Argus/compare/0.43.5...0.43.6) (2026-12-21)
+
+
+### Bug Fixes
+
+* **auth:** require a session for user writes ([#1208](https://github.com/release-argus/Argus/issues/1208)) ([c1a3d49](https://github.com/release-argus/Argus/commit/c1a3d4925648028f4eab35bae3e723ae9bc8c2a9))
+
 ## [0.43.5](https://github.com/release-argus/Argus/compare/0.43.4...0.43.5) (2026-12-18)
 
 
