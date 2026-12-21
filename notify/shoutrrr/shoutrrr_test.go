@@ -992,11 +992,13 @@ func TestShoutrrr_BuildURL(t *testing.T) {
 
 func TestShoutrrr_CensoredURL(t *testing.T) {
 	tests := []struct {
-		name                      string
-		sType                     string
-		urlFields, params         map[string]string
-		mainURLFields, mainParams map[string]string
-		want                      string
+		name                                      string
+		sType                                     string
+		urlFields, params                         map[string]string
+		mainURLFields, mainParams                 map[string]string
+		defaultsURLFields, defaultsParams         map[string]string
+		hardDefaultsURLFields, hardDefaultsParams map[string]string
+		want                                      string
 	}{
 		{
 			name:  "smtp/password censored",
@@ -1030,6 +1032,38 @@ func TestShoutrrr_CensoredURL(t *testing.T) {
 			},
 		},
 		{
+			name:  "smtp/values only in Defaults, empty on the Shoutrrr and in HardDefaults",
+			sType: "smtp",
+			want:  "smtp://USERNAME:<secret>@HOST/?fromaddress=FROMADDRESS&toaddresses=TO_ADDRESS",
+			urlFields: map[string]string{
+				"host":     "",
+				"username": "",
+				"password": "",
+			},
+			params: map[string]string{
+				"fromaddress": "",
+				"toaddresses": "",
+			},
+			defaultsURLFields: map[string]string{
+				"host":     "HOST",
+				"username": "USERNAME",
+				"password": "PASSWORD",
+			},
+			defaultsParams: map[string]string{
+				"fromaddress": "FROMADDRESS",
+				"toaddresses": "TO_ADDRESS",
+			},
+			hardDefaultsURLFields: map[string]string{
+				"host":     "",
+				"username": "",
+				"password": "",
+			},
+			hardDefaultsParams: map[string]string{
+				"fromaddress": "",
+				"toaddresses": "",
+			},
+		},
+		{
 			name:  "gotify/token censored",
 			sType: "gotify",
 			want:  "gotify://HOST:8443/<secret>",
@@ -1037,6 +1071,15 @@ func TestShoutrrr_CensoredURL(t *testing.T) {
 				"host":  "HOST",
 				"port":  "8443",
 				"token": "TOKEN",
+			},
+		},
+		{
+			name:  "generic/headers map censored by value",
+			sType: "generic",
+			want:  "generic://HOST?@Authorization=<secret>",
+			urlFields: map[string]string{
+				"host":    "HOST",
+				"headers": `{"Authorization":"Bearer HEADER_SECRET"}`,
 			},
 		},
 	}
@@ -1051,11 +1094,13 @@ func TestShoutrrr_CensoredURL(t *testing.T) {
 			shoutrrr.Params = tc.params
 			shoutrrr.Main.URLFields = tc.mainURLFields
 			shoutrrr.Main.Params = tc.mainParams
+			shoutrrr.Defaults.URLFields = tc.defaultsURLFields
+			shoutrrr.Defaults.Params = tc.defaultsParams
+			shoutrrr.HardDefaults.URLFields = tc.hardDefaultsURLFields
+			shoutrrr.HardDefaults.Params = tc.hardDefaultsParams
 
-			// WHEN censoredURL is called.
 			got := shoutrrr.censoredURL()
 
-			// THEN the secrets are censored.
 			if got != tc.want {
 				t.Errorf("mismatch\ngot:  %q\nwant: %q", got, tc.want)
 			}
@@ -1063,46 +1108,84 @@ func TestShoutrrr_CensoredURL(t *testing.T) {
 	}
 }
 
-func TestShoutrrr_Send__FailureLogCensorsURL(t *testing.T) {
-	// GIVEN an smtp Shoutrrr with a password that cannot send.
-	shoutrrr := testShoutrrr(false, false)
-	shoutrrr.Type = "smtp"
-	shoutrrr.URLFields = map[string]string{
-		"host":     "127.0.0.1",
-		"port":     "1",
-		"username": "USERNAME",
-		"password": "S3CRET_PASSWORD",
+func TestShoutrrr_Send__LogsCensorSecrets(t *testing.T) {
+	tests := []struct {
+		name              string
+		sType             string
+		urlFields, params map[string]string
+		secrets           []string
+		wantLogged        []string
+	}{
+		{
+			name:  "smtp password",
+			sType: "smtp",
+			urlFields: map[string]string{
+				// Nothing listens on port 1, so the send fails.
+				"host":     "127.0.0.1",
+				"port":     "1",
+				"username": "USERNAME",
+				"password": "S3CRET_PASSWORD",
+			},
+			params: map[string]string{
+				"fromaddress": "from@example.com",
+				"toaddresses": "to@example.com",
+			},
+			secrets: []string{"S3CRET_PASSWORD"},
+			wantLogged: []string{
+				`Sending "message" to "smtp://USERNAME:` + util.SecretValue + `@127.0.0.1:1/`,
+				`failed 1 times to send a smtp message for "TestShoutrrr_Send__LogsCensorSecrets/smtp_password" to "smtp://USERNAME:` + util.SecretValue + `@127.0.0.1:1/`,
+			},
+		},
+		{
+			name:  "gotify token and extras",
+			sType: "gotify",
+			urlFields: map[string]string{
+				// Nothing listens on port 1, so the send fails.
+				"host":  "127.0.0.1",
+				"port":  "1",
+				"token": "AS3CRET_TOKEN12",
+			},
+			params: map[string]string{
+				"extras": `{"custom::key":"S3CRET_EXTRA"}`,
+			},
+			secrets: []string{"AS3CRET_TOKEN12", "S3CRET_EXTRA"},
+			wantLogged: []string{
+				`Sending "message" to "gotify://127.0.0.1:1/` + util.SecretValue + `" with params=`,
+				`"extras":"{\"custom::key\":\"` + util.SecretValue + `\"}"`,
+				`to "gotify://127.0.0.1:1/` + util.SecretValue + `"`,
+			},
+		},
 	}
-	shoutrrr.Params = map[string]string{
-		"fromaddress": "from@example.com",
-		"toaddresses": "to@example.com",
-	}
-	svcStatus := newTestStatus("TestShoutrrr_Send__FailureLogCensorsURL", 1)
-	shoutrrr.Init(svcStatus, &Defaults{}, &Defaults{}, &Defaults{})
-	t.Cleanup(shoutrrr.deleteMetrics)
-	shoutrrr.Options["max_tries"] = "1"
-	sender, msg, params, _, err := shoutrrr.getSender("title", "message", svcStatus.ServiceInfo)
-	if err != nil {
-		t.Fatalf("getSender() error: %v", err)
-	}
-	releaseStdout := test.CaptureLog(t, logx.Default())
 
-	// WHEN the send fails.
-	err = shoutrrr.send(sender, msg, params, svcStatus.ServiceInfo.ID, logx.LogFrom{})
-	stdout := releaseStdout()
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			shoutrrr := testShoutrrr(false, false)
+			shoutrrr.Type = tc.sType
+			shoutrrr.URLFields = tc.urlFields
+			shoutrrr.Params = tc.params
+			svcStatus := newTestStatus(t.Name(), 1)
+			shoutrrr.Init(svcStatus, &Defaults{}, &Defaults{}, &Defaults{})
+			t.Cleanup(shoutrrr.deleteMetrics)
+			shoutrrr.Options["max_tries"] = "1"
+			releaseStdout := test.CaptureLog(t, logx.Default())
 
-	// THEN the failure is logged without the password.
-	if err == nil {
-		t.Fatalf("send() succeeded, want an error")
-	}
-	if !strings.Contains(stdout, "failed 1 times to send a smtp message") {
-		t.Fatalf("failure not logged:\n%s", stdout)
-	}
-	if strings.Contains(stdout, "S3CRET_PASSWORD") {
-		t.Errorf("password logged:\n%s", stdout)
-	}
-	if !strings.Contains(stdout, "smtp://USERNAME:"+util.SecretValue+"@127.0.0.1:1/") {
-		t.Errorf("censored URL not logged:\n%s", stdout)
+			err := shoutrrr.Send("", "message", svcStatus.ServiceInfo, false, false)
+			stdout := releaseStdout()
+
+			if err == nil {
+				t.Fatal("Send() succeeded, want an error")
+			}
+			for _, secret := range tc.secrets {
+				if strings.Contains(stdout, secret) {
+					t.Errorf("%q logged:\n%s", secret, stdout)
+				}
+			}
+			for _, want := range tc.wantLogged {
+				if !strings.Contains(stdout, want) {
+					t.Errorf("want %q logged:\n%s", want, stdout)
+				}
+			}
+		})
 	}
 }
 

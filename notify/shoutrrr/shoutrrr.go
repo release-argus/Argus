@@ -415,19 +415,19 @@ func (s *Shoutrrr) censoredURL() string {
 	sType := s.GetType()
 	urlFields := make(map[string]string)
 	params := make(map[string]string)
-	bases := []*Base{&s.Base}
-	for _, d := range []*Defaults{s.Main, s.Defaults, s.HardDefaults} {
-		if d != nil {
-			bases = append(bases, &d.Base)
-		}
-	}
-	for _, base := range bases {
+	for _, base := range []*Base{&s.Base, &s.Main.Base, &s.Defaults.Base, &s.HardDefaults.Base} {
 		for key := range base.URLFields {
-			urlFields[key] = s.GetURLField(key)
+			urlFields[key] = ""
 		}
 		for key := range base.Params {
-			params[key] = s.GetParam(key)
+			params[key] = ""
 		}
+	}
+	for key := range urlFields {
+		urlFields[key] = s.GetURLField(key)
+	}
+	for key := range params {
+		params[key] = s.GetParam(key)
 	}
 
 	safeFields := shoutrrr_types.SafeFieldsOf(sType)
@@ -558,7 +558,7 @@ func (s *Shoutrrr) Send(
 		time.Sleep(s.GetDelayDuration())
 	}
 
-	sender, message, params, url, err := s.getSender(title, msg, serviceInfo)
+	sender, message, params, _, err := s.getSender(title, msg, serviceInfo)
 	if err != nil {
 		return err
 	}
@@ -567,13 +567,13 @@ func (s *Shoutrrr) Send(
 	if logx.IsLevel("VERBOSE") || logx.IsLevel("DEBUG") {
 		msg := fmt.Sprintf(
 			"Sending %q to %q",
-			message, url,
+			message, s.censoredURL(),
 		)
 		logx.Verbose(msg, logFrom, !logx.IsLevel("DEBUG"))
 		logx.Debug(
 			fmt.Sprintf(
 				"%s with params=%q",
-				msg, *params,
+				msg, shoutrrr_types.SafeFieldsOf(s.GetType()).CensorParams(*params),
 			),
 			logFrom,
 			true,
