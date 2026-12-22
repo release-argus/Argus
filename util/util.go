@@ -15,6 +15,8 @@
 // Package util provides utility functions for the Argus project.
 package util
 
+import "unicode/utf8"
+
 // SecretValue defines the value used to represent a secret.
 const SecretValue = "<secret>"
 
@@ -116,10 +118,18 @@ func Indentation(line string, indentSize uint8) string {
 // MaxQuotedLength is the most bytes of a value that an error message quotes.
 const MaxQuotedLength = 100
 
-// TruncateMessage shortens a message to maxLength and appends "..." if it exceeds the limit.
+// TruncateMessage shortens msg to at most maxLength bytes (never mid-rune) and appends "..." if cut.
 func TruncateMessage(msg string, maxLength int) string {
-	if len(msg) > maxLength {
-		return msg[:maxLength] + "..."
+	if len(msg) <= maxLength {
+		return msg
 	}
-	return msg
+
+	// A rune starts at most utf8.UTFMax-1 bytes before maxLength.
+	// If none does, msg is not valid UTF-8, so cut at maxLength anyway.
+	for cut := maxLength; cut >= 0 && cut > maxLength-utf8.UTFMax; cut-- {
+		if utf8.RuneStart(msg[cut]) {
+			return msg[:cut] + "..."
+		}
+	}
+	return msg[:maxLength] + "..."
 }
