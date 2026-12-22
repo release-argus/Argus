@@ -1064,6 +1064,39 @@ func TestShoutrrr_CensoredURL(t *testing.T) {
 			},
 		},
 		{
+			name:  "smtp/keys only in Defaults",
+			sType: "smtp",
+			want:  "smtp://USERNAME:<secret>@HOST/?fromaddress=FROMADDRESS&toaddresses=TO_ADDRESS",
+			urlFields: map[string]string{
+				"host": "HOST",
+			},
+			defaultsURLFields: map[string]string{
+				"username": "USERNAME",
+				"password": "PASSWORD",
+			},
+			defaultsParams: map[string]string{
+				"fromaddress": "FROMADDRESS",
+				"toaddresses": "TO_ADDRESS",
+			},
+		},
+		{
+			name:  "smtp/keys only in HardDefaults",
+			sType: "smtp",
+			want:  "smtp://USERNAME:<secret>@HOST:587/?fromaddress=FROMADDRESS&toaddresses=TO_ADDRESS",
+			urlFields: map[string]string{
+				"host": "HOST",
+			},
+			hardDefaultsURLFields: map[string]string{
+				"port":     "587",
+				"username": "USERNAME",
+				"password": "PASSWORD",
+			},
+			hardDefaultsParams: map[string]string{
+				"fromaddress": "FROMADDRESS",
+				"toaddresses": "TO_ADDRESS",
+			},
+		},
+		{
 			name:  "gotify/token censored",
 			sType: "gotify",
 			want:  "gotify://HOST:8443/<secret>",
@@ -1080,6 +1113,18 @@ func TestShoutrrr_CensoredURL(t *testing.T) {
 			urlFields: map[string]string{
 				"host":    "HOST",
 				"headers": `{"Authorization":"Bearer HEADER_SECRET"}`,
+			},
+		},
+		{
+			name:  "pushover/devices param censored",
+			sType: "pushover",
+			want:  "pushover://shoutrrr:<secret>@<secret>/?devices=<secret>",
+			urlFields: map[string]string{
+				"token": "TOKEN",
+				"user":  "USER",
+			},
+			params: map[string]string{
+				"devices": "DEVICE",
 			},
 		},
 	}
@@ -1120,9 +1165,8 @@ func TestShoutrrr_Send__LogsCensorSecrets(t *testing.T) {
 			name:  "smtp password",
 			sType: "smtp",
 			urlFields: map[string]string{
-				// Nothing listens on port 1, so the send fails.
 				"host":     "127.0.0.1",
-				"port":     "1",
+				"port":     "1", // Nothing listens on port 1, so the send fails.
 				"username": "USERNAME",
 				"password": "S3CRET_PASSWORD",
 			},
@@ -1140,9 +1184,8 @@ func TestShoutrrr_Send__LogsCensorSecrets(t *testing.T) {
 			name:  "gotify token and extras",
 			sType: "gotify",
 			urlFields: map[string]string{
-				// Nothing listens on port 1, so the send fails.
 				"host":  "127.0.0.1",
-				"port":  "1",
+				"port":  "1", // Nothing listens on port 1, so the send fails.
 				"token": "AS3CRET_TOKEN12",
 			},
 			params: map[string]string{
@@ -1159,6 +1202,8 @@ func TestShoutrrr_Send__LogsCensorSecrets(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			// Serial: captures stdout.
+
 			shoutrrr := testShoutrrr(false, false)
 			shoutrrr.Type = tc.sType
 			shoutrrr.URLFields = tc.urlFields
@@ -1177,12 +1222,12 @@ func TestShoutrrr_Send__LogsCensorSecrets(t *testing.T) {
 			}
 			for _, secret := range tc.secrets {
 				if strings.Contains(stdout, secret) {
-					t.Errorf("%q logged:\n%s", secret, stdout)
+					t.Errorf("stdout mismatch\ngot:  %q\nwant: NOT %q", stdout, secret)
 				}
 			}
 			for _, want := range tc.wantLogged {
 				if !strings.Contains(stdout, want) {
-					t.Errorf("want %q logged:\n%s", want, stdout)
+					t.Errorf("stdout mismatch\ngot:  %q\nwant: %q", stdout, want)
 				}
 			}
 		})
@@ -1613,15 +1658,15 @@ func TestShoutrrr_GetSender(t *testing.T) {
 				&Defaults{}, hardDefaults[shoutrrr.Type],
 			)
 
-			_, message, params, url, err := shoutrrr.getSender(tc.title, tc.msg, svcInfo)
+			_, message, params, err := shoutrrr.getSender(tc.title, tc.msg, svcInfo)
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.wants.errRegex, e) {
 				t.Fatalf("error mismatch\ngot:  %q\nwant: %q", e, tc.wants.errRegex)
 			}
 
 			if err == nil {
-				if url != tc.url {
-					t.Errorf("url mismatch\ngot:  %q\nwant: %q", url, tc.url)
+				if got := shoutrrr.BuildURL(); got != tc.url {
+					t.Errorf("Shoutrrr.BuildURL() mismatch\ngot:  %q\nwant: %q", got, tc.url)
 				}
 				if message != tc.wants.msg {
 					t.Errorf("message mismatch\ngot:  %q\nwant: %q", message, tc.wants.msg)

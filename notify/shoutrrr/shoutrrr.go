@@ -410,7 +410,7 @@ func (s *Shoutrrr) BuildURL() (url string) {
 }
 
 // censoredURL returns BuildURL with each URL field and param that the web UI censors
-// replaced by util.SecretValue, so the URL can be logged without credentials.
+// replaced by [util.SecretValue], so the URL can be logged without credentials.
 func (s *Shoutrrr) censoredURL() string {
 	sType := s.GetType()
 	urlFields := make(map[string]string)
@@ -558,7 +558,7 @@ func (s *Shoutrrr) Send(
 		time.Sleep(s.GetDelayDuration())
 	}
 
-	sender, message, params, _, err := s.getSender(title, msg, serviceInfo)
+	sender, message, params, err := s.getSender(title, msg, serviceInfo)
 	if err != nil {
 		return err
 	}
@@ -592,11 +592,11 @@ func (s *Shoutrrr) Send(
 	)
 }
 
-// getSender returns the router, rendered message, params, and URL for the Shoutrrr.
+// getSender returns the router, rendered message, and params for the Shoutrrr.
 func (s *Shoutrrr) getSender(
 	title, msg string,
 	serviceInfo serviceinfo.ServiceInfo,
-) (*router.ServiceRouter, string, *types.Params, string, error) {
+) (*router.ServiceRouter, string, *types.Params, error) {
 	// Build the URL.
 	url := s.BuildURL()
 
@@ -604,7 +604,7 @@ func (s *Shoutrrr) getSender(
 	sender, err := shoutrrr.CreateSenderWithOptions(types.SenderOptions{}, url)
 	if err != nil {
 		err = fmt.Errorf("failed to create Shoutrrr sender: %w", err)
-		return nil, "", nil, "", err
+		return nil, "", nil, err
 	}
 
 	// Build the params.
@@ -622,7 +622,7 @@ func (s *Shoutrrr) getSender(
 		message = s.Message(serviceInfo)
 	}
 
-	return sender, message, params, url, nil
+	return sender, message, params, nil
 }
 
 // payloadParams are the params a Shoutrrr service reads into its message rather than its config,
