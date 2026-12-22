@@ -218,8 +218,8 @@ func (s *Service) giveSecrets(oldService *Service, secretRefs secretRefs) {
 	s.giveSecretsWebhook(oldService.Webhook, secretRefs.Webhook)
 
 	// Keep LatestVersion if the LatestVersion Lookup is unchanged.
-	if latestver.IsEqual(s.LatestVersion, oldService.LatestVersion) {
-		s.Status.SetApprovedVersion(oldService.Status.ApprovedVersion(), false)
+	sameLatestVersion := latestver.IsEqual(s.LatestVersion, oldService.LatestVersion)
+	if sameLatestVersion {
 		s.Status.SetLatestVersion(oldService.Status.LatestVersion(), oldService.Status.LatestVersionTimestamp(), false)
 		s.Status.SetLastQueried(oldService.Status.LastQueried())
 	}
@@ -227,6 +227,10 @@ func (s *Service) giveSecrets(oldService *Service, secretRefs secretRefs) {
 	if deployedver.IsEqual(s.DeployedVersionLookup, oldService.DeployedVersionLookup) &&
 		oldService.Options.SameSemanticVersioning(&s.Options) {
 		s.Status.SetDeployedVersion(oldService.Status.DeployedVersion(), oldService.Status.DeployedVersionTimestamp(), false)
+	}
+	// Keep ApprovedVersion last, as SetApprovedVersion compares LatestVersion to DeployedVersion.
+	if sameLatestVersion {
+		s.Status.SetApprovedVersion(oldService.Status.ApprovedVersion(), false)
 	}
 }
 
