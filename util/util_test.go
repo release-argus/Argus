@@ -414,6 +414,60 @@ func TestTruncateMessage(t *testing.T) {
 			maxLength: 0,
 			want:      "...",
 		},
+		{
+			name:      "multi-byte/maxLength inside a 2-byte character",
+			msg:       "abcé!",
+			maxLength: 4,
+			want:      "abc...",
+		},
+		{
+			name:      "multi-byte/maxLength inside a 3-byte character",
+			msg:       "ab€!",
+			maxLength: 4,
+			want:      "ab...",
+		},
+		{
+			name:      "multi-byte/maxLength inside a 4-byte character",
+			msg:       "a😀!",
+			maxLength: 4,
+			want:      "a...",
+		},
+		{
+			name:      "multi-byte/character ending on maxLength",
+			msg:       "abé!",
+			maxLength: 4,
+			want:      "abé...",
+		},
+		{
+			name:      "multi-byte/message equal to maxLength",
+			msg:       "abé",
+			maxLength: 4,
+			want:      "abé",
+		},
+		{
+			name:      "multi-byte/first character longer than maxLength",
+			msg:       "😀!",
+			maxLength: 2,
+			want:      "...",
+		},
+		{
+			name:      "invalid UTF-8/lead byte with no continuation bytes",
+			msg:       "ab\xc3def",
+			maxLength: 3,
+			want:      "ab\xc3...",
+		},
+		{
+			name:      "invalid UTF-8/no character start within utf8.UTFMax of maxLength",
+			msg:       "ab\x80\x80\x80\x80\x80",
+			maxLength: 6,
+			want:      "ab\x80\x80\x80\x80...",
+		},
+		{
+			name:      "invalid UTF-8/only continuation bytes, loop stops at index 0",
+			msg:       "\x80\x80\x80",
+			maxLength: 1,
+			want:      "\x80...",
+		},
 	}
 
 	for _, tc := range tests {
