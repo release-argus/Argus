@@ -2608,6 +2608,180 @@ func TestHTTP_ServiceEdit__edit__approvedVersion(t *testing.T) {
 	}
 }
 
+func TestHTTP_ServiceEdit__edit__deployedVersion(t *testing.T) {
+	svcCfg := svctest.PlainDefaultsConfig()
+	notifyCfg := shoutrrrtest.PlainConfig()
+	whCfg := whtest.PlainConfig()
+	api := testAPI(t, filepath.Join(t.TempDir(), "config.yml"))
+	lookupURL := test.LookupBare.URLValid + "/version is v"
+
+	tests := []struct {
+		name                 string
+		startWebhook         bool
+		payloadWebhook       bool
+		startApprovedVersion string
+		renameTo             string
+		payloadLatestVersion string
+		wantDeployedVersion  string
+		wantApprovedVersion  string
+	}{
+		{
+			name:                 "webhook kept",
+			startWebhook:         true,
+			payloadWebhook:       true,
+			payloadLatestVersion: "1.2.3",
+			wantDeployedVersion:  "1.0.0",
+		},
+		{
+			name:                 "webhook kept, renamed",
+			startWebhook:         true,
+			payloadWebhook:       true,
+			renameTo:             "foo",
+			payloadLatestVersion: "1.2.3",
+			wantDeployedVersion:  "1.0.0",
+		},
+		{
+			name:                 "webhook kept, skipped release",
+			startWebhook:         true,
+			payloadWebhook:       true,
+			startApprovedVersion: "SKIP_1.2.3",
+			payloadLatestVersion: "1.2.3",
+			wantDeployedVersion:  "1.0.0",
+			wantApprovedVersion:  "SKIP_1.2.3",
+		},
+		{
+			name:                 "webhook kept, latest_version.url changed",
+			startWebhook:         true,
+			payloadWebhook:       true,
+			startApprovedVersion: "SKIP_1.2.3",
+			payloadLatestVersion: "1.2.4",
+			wantDeployedVersion:  "1.0.0",
+			wantApprovedVersion:  "",
+		},
+		{
+			name:                 "last webhook removed",
+			startWebhook:         true,
+			payloadLatestVersion: "1.2.3",
+			wantDeployedVersion:  "1.2.3", // Nothing is left to approve the pending release with.
+		},
+		{
+			name:                 "no webhook, latest_version.url changed",
+			startApprovedVersion: "SKIP_1.2.3",
+			payloadLatestVersion: "1.2.4",
+			wantDeployedVersion:  "1.2.4",
+			wantApprovedVersion:  "",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: drains the shared Config.DatabaseChannel.
+
+			serviceID := tc.name
+			newID := serviceID
+			if tc.renameTo != "" {
+				newID = tc.renameTo
+			}
+			webhookYAML := ""
+			if tc.startWebhook {
+				webhookYAML = `
+						webhook:
+							test:
+								type: github
+								url: ` + test.WebhookGitHub.URLValid + `
+								secret: ` + test.WebhookGitHub.SecretPass
+			}
+			webhookJSON := ""
+			if tc.payloadWebhook {
+				webhookJSON = `,
+				"webhook": [
+					{
+						"name": "test",
+						"old_index": "test",
+						"type": "github",
+						"url": "` + test.WebhookGitHub.URLValid + `",
+						"secret": "` + util.SecretValue + `"
+					}
+				]`
+			}
+			svc := test.Must(t, func() (*service.Service, error) {
+				return service.DecodeService(
+					"yaml", []byte(test.TrimYAML(`
+						latest_version:
+							type: url
+							url: `+lookupURL+`1.2.3
+							url_commands:
+								- type: regex
+									regex: v?([0-9.]+)`+webhookYAML+`
+					`)),
+					serviceID,
+					svcCfg, notifyCfg, whCfg,
+				)
+			})
+			lv, dv, av := "1.2.3", "1.0.0", tc.startApprovedVersion
+			svc.Status.SetLatestVersion(lv, "", false)
+			svc.Status.SetDeployedVersion(dv, "", false)
+			svc.Status.SetApprovedVersion(av, false)
+			api.Config.OrderMu.Lock()
+			api.Config.Service[serviceID] = svc
+			api.Config.Order = append(api.Config.Order, serviceID)
+			api.Config.OrderMu.Unlock()
+
+			editServiceConfig(t, &api, serviceID, `{
+				"id": "`+newID+`",
+				"latest_version": {
+					"type": "url",
+					"url": "`+lookupURL+tc.payloadLatestVersion+`",
+					"url_commands": [
+						{
+							"type": "regex",
+							"regex": "v?([0-9.]+)"
+						}
+					]
+				}`+webhookJSON+`
+			}`)
+
+			api.Config.OrderMu.RLock()
+			edited := api.Config.Service[newID]
+			api.Config.OrderMu.RUnlock()
+			if edited == nil {
+				t.Fatalf("Config.Service[%q] mismatch\ngot:  nil\nwant: non-nil", newID)
+			}
+			if got, want := len(edited.Webhook) != 0, tc.payloadWebhook; got != want {
+				t.Fatalf("has Webhook mismatch\ngot:  %t\nwant: %t", got, want)
+			}
+			if testErr := test.AssertFields(
+				t,
+				[]test.FieldAssertion{
+					{Name: "LatestVersion()", Got: edited.Status.LatestVersion(), Want: tc.payloadLatestVersion, Mode: test.CompareEqual},
+					{Name: "DeployedVersion()", Got: edited.Status.DeployedVersion(), Want: tc.wantDeployedVersion, Mode: test.CompareEqual},
+					{Name: "ApprovedVersion()", Got: edited.Status.ApprovedVersion(), Want: tc.wantApprovedVersion, Mode: test.CompareEqual},
+				},
+				"Status",
+			); testErr != nil {
+				t.Error(testErr)
+			}
+
+			row := map[string]string{
+				"latest_version":   lv,
+				"deployed_version": dv,
+				"approved_version": av,
+			}
+			if rowID := replayDatabaseChannel(&api, serviceID, row); rowID != newID {
+				t.Errorf("Config.DatabaseChannel id mismatch\ngot:  %q\nwant: %q", rowID, newID)
+			}
+			wantRow := map[string]string{
+				"latest_version":   tc.payloadLatestVersion,
+				"deployed_version": tc.wantDeployedVersion,
+				"approved_version": tc.wantApprovedVersion,
+			}
+			if testErr := test.AssertMapEqual(t, row, wantRow, "Config.DatabaseChannel"); testErr != nil {
+				t.Error(testErr)
+			}
+		})
+	}
+}
+
 // editServiceConfig PUTs payload as the config of serviceID, and fails t unless it succeeds.
 func editServiceConfig(t *testing.T, api *API, serviceID, payload string) {
 	t.Helper()
