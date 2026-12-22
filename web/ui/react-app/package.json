@@ -51,7 +51,7 @@
 		"@babel/preset-typescript": "8.1.5",
 		"@biomejs/biome": "2.6.11",
 		"@playwright/test": "1.66.0",
-		"@tanstack/react-query-devtools": "5.108.8",
+		"@tanstack/react-query-devtools": "5.108.9",
 		"@types/node": "26.6.12",
 		"@types/react": "19.3.4",
 		"@types/react-dom": "19.3.0",
