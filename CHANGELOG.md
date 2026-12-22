@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.43.7](https://github.com/release-argus/Argus/compare/0.43.6...0.43.7) (2026-12-22)
+
+
+### Bug Fixes
+
+* **service:** preserve approved version on lv-lookup edits ([#1217](https://github.com/release-argus/Argus/issues/1217)) ([15078de](https://github.com/release-argus/Argus/commit/15078dedc2a76f650d978b1338a5e0718e23c7ba))
+* **util:** don't split UTF-8 characters when truncating ([#1220](https://github.com/release-argus/Argus/issues/1220)) ([bdc5d44](https://github.com/release-argus/Argus/commit/bdc5d44362e680637944a780376502021116ee6a))
+
 ## [0.43.6](https://github.com/release-argus/Argus/compare/0.43.5...0.43.6) (2026-12-21)
 
 
