@@ -2507,6 +2507,148 @@ func TestHTTP_ServiceEdit__edit(t *testing.T) {
 	}
 }
 
+func TestHTTP_ServiceEdit__edit__approvedVersion(t *testing.T) {
+	svcCfg := svctest.PlainDefaultsConfig()
+	notifyCfg := shoutrrrtest.PlainConfig()
+	whCfg := whtest.PlainConfig()
+	api := testAPI(t, filepath.Join(t.TempDir(), "config.yml"))
+	const startApprovedVersion = "SKIP_1.2.3"
+	lookupURL := test.LookupBare.URLValid + "/version is v"
+
+	tests := []struct {
+		name                   string
+		payloadLatestVersion   string
+		payloadDeployedVersion string
+		wantApprovedVersion    string
+	}{
+		{
+			name:                 "unchanged lookups",
+			payloadLatestVersion: "1.2.3",
+			wantApprovedVersion:  startApprovedVersion,
+		},
+		{
+			name:                   "deployed_version.version set",
+			payloadLatestVersion:   "1.2.3",
+			payloadDeployedVersion: "1.1.0",
+			wantApprovedVersion:    startApprovedVersion,
+		},
+		{
+			name:                 "latest_version.url changed",
+			payloadLatestVersion: "1.2.4",
+			wantApprovedVersion:  "",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: drains the shared Config.DatabaseChannel.
+
+			serviceID := tc.name
+			svc := test.Must(t, func() (*service.Service, error) {
+				return service.DecodeService(
+					"yaml", []byte(test.TrimYAML(`
+						latest_version:
+							type: url
+							url: `+lookupURL+`1.2.3
+							url_commands:
+								- type: regex
+									regex: v?([0-9.]+)
+						deployed_version:
+							type: manual
+					`)),
+					serviceID,
+					svcCfg, notifyCfg, whCfg,
+				)
+			})
+			svc.Status.SetLatestVersion("1.2.3", "", false)
+			svc.Status.SetDeployedVersion("1.0.0", "", false)
+			svc.Status.SetApprovedVersion(startApprovedVersion, false)
+			api.Config.OrderMu.Lock()
+			api.Config.Service[serviceID] = svc
+			api.Config.Order = append(api.Config.Order, serviceID)
+			api.Config.OrderMu.Unlock()
+
+			editServiceConfig(t, &api, serviceID, `{
+				"id": "`+serviceID+`",
+				"latest_version": {
+					"type": "url",
+					"url": "`+lookupURL+tc.payloadLatestVersion+`",
+					"url_commands": [
+						{
+							"type": "regex",
+							"regex": "v?([0-9.]+)"
+						}
+					]
+				},
+				"deployed_version": {
+					"type": "manual",
+					"version": "`+tc.payloadDeployedVersion+`"
+				}
+			}`)
+
+			api.Config.OrderMu.RLock()
+			edited := api.Config.Service[serviceID]
+			api.Config.OrderMu.RUnlock()
+			if got := edited.Status.ApprovedVersion(); got != tc.wantApprovedVersion {
+				t.Errorf(
+					"Status.ApprovedVersion() mismatch\ngot:  %q\nwant: %q",
+					got, tc.wantApprovedVersion,
+				)
+			}
+
+			row := map[string]string{"approved_version": startApprovedVersion}
+			replayDatabaseChannel(&api, serviceID, row)
+			if row["approved_version"] != tc.wantApprovedVersion {
+				t.Errorf(
+					"Config.DatabaseChannel approved_version mismatch\ngot:  %q\nwant: %q",
+					row["approved_version"], tc.wantApprovedVersion,
+				)
+			}
+		})
+	}
+}
+
+// editServiceConfig PUTs payload as the config of serviceID, and fails t unless it succeeds.
+func editServiceConfig(t *testing.T, api *API, serviceID, payload string) {
+	t.Helper()
+
+	params := url.Values{}
+	params.Set("service_id", serviceID)
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/service/config", strings.NewReader(test.TrimJSON(payload)))
+	req.URL.RawQuery = params.Encode()
+	w := httptest.NewRecorder()
+	api.httpServiceEdit(w, req, actionEdit)
+	res := w.Result()
+	t.Cleanup(func() { _ = res.Body.Close() })
+
+	if got, want := res.StatusCode, http.StatusOK; got != want {
+		t.Fatalf(
+			"status code mismatch\ngot:  %d - %q\nwant: %d",
+			got, w.Body.String(), want,
+		)
+	}
+}
+
+// replayDatabaseChannel drains Config.DatabaseChannel, applying each message for serviceID to the
+// columns in row and following a rename. It returns the service's final ID.
+func replayDatabaseChannel(api *API, serviceID string, row map[string]string) string {
+	for len(api.Config.DatabaseChannel) > 0 {
+		msg := <-api.Config.DatabaseChannel
+		if msg.ServiceID != serviceID {
+			continue
+		}
+		for _, cell := range msg.Cells {
+			if cell.Column == "id" {
+				serviceID = cell.Value
+			} else if _, tracked := row[cell.Column]; tracked {
+				row[cell.Column] = cell.Value
+			}
+		}
+	}
+
+	return serviceID
+}
+
 func TestHTTP_ServiceEdit__edit__missingID(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "config.yml")
 	api := testAPI(t, file)

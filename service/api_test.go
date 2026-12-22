@@ -2119,12 +2119,31 @@ func TestService_GiveSecrets(t *testing.T) {
 	whCfg := whtest.PlainConfig()
 	id := t.Name()
 	timestamp := "2024-01-02T03:04:05Z"
+	decodeService := func(yaml string) *Service {
+		return test.Must(t, func() (*Service, error) {
+			return DecodeService("yaml", []byte(test.TrimYAML(yaml)), id, svcCfg, notifyCfg, whCfg)
+		})
+	}
+	latestOnly := `
+		latest_version:
+			type: url
+			url: https://example.com
+	`
+	bothLookups := `
+		latest_version:
+			type: url
+			url: https://example.com
+		deployed_version:
+			type: url
+			url: https://example.com/deployed
+	`
 
 	type statusTests struct {
 		oldLatestVersion, expectedLatestVersion                       string
 		oldLatestVersionTimestamp, expectedLatestVersionTimestamp     string
 		oldDeployedVersion, expectedDeployedVersion                   string
 		oldDeployedVersionTimestamp, expectedDeployedVersionTimestamp string
+		oldApprovedVersion, expectedApprovedVersion                   string
 	}
 	tests := []struct {
 		name            string
@@ -2905,6 +2924,86 @@ func TestService_GiveSecrets(t *testing.T) {
 					url: https://example.com
 			`),
 		},
+		{
+			name:       "LatestVersion.URL/unchanged retains a skipped update",
+			svc:        decodeService(bothLookups),
+			oldService: decodeService(bothLookups),
+			statusTests: statusTests{
+				oldLatestVersion:                 "1.2.3",
+				expectedLatestVersion:            "1.2.3",
+				oldLatestVersionTimestamp:        timestamp,
+				expectedLatestVersionTimestamp:   timestamp,
+				oldDeployedVersion:               "1.2.2",
+				expectedDeployedVersion:          "1.2.2",
+				oldDeployedVersionTimestamp:      timestamp,
+				expectedDeployedVersionTimestamp: timestamp,
+				oldApprovedVersion:               "SKIP_1.2.3",
+				expectedApprovedVersion:          "SKIP_1.2.3",
+			},
+			secretRefs: secretRefs{},
+			want:       test.TrimYAML(bothLookups),
+		},
+		{
+			name:       "LatestVersion.URL/unchanged retains a skipped update without deployed_version",
+			svc:        decodeService(latestOnly),
+			oldService: decodeService(latestOnly),
+			statusTests: statusTests{
+				oldLatestVersion:                 "1.2.3",
+				expectedLatestVersion:            "1.2.3",
+				oldLatestVersionTimestamp:        timestamp,
+				expectedLatestVersionTimestamp:   timestamp,
+				oldDeployedVersion:               "1.2.2",
+				expectedDeployedVersion:          "1.2.2",
+				oldDeployedVersionTimestamp:      timestamp,
+				expectedDeployedVersionTimestamp: timestamp,
+				oldApprovedVersion:               "SKIP_1.2.3",
+				expectedApprovedVersion:          "SKIP_1.2.3",
+			},
+			secretRefs: secretRefs{},
+			want:       test.TrimYAML(latestOnly),
+		},
+		{
+			name:       "LatestVersion.URL/unchanged loses a skipped update once deployed",
+			svc:        decodeService(bothLookups),
+			oldService: decodeService(bothLookups),
+			statusTests: statusTests{
+				oldLatestVersion:                 "1.2.3",
+				expectedLatestVersion:            "1.2.3",
+				oldLatestVersionTimestamp:        timestamp,
+				expectedLatestVersionTimestamp:   timestamp,
+				oldDeployedVersion:               "1.2.3",
+				expectedDeployedVersion:          "1.2.3",
+				oldDeployedVersionTimestamp:      timestamp,
+				expectedDeployedVersionTimestamp: timestamp,
+				oldApprovedVersion:               "SKIP_1.2.2",
+				expectedApprovedVersion:          "",
+			},
+			secretRefs: secretRefs{},
+			want:       test.TrimYAML(bothLookups),
+		},
+		{
+			name: "LatestVersion.URL/changed loses a skipped update",
+			svc:  decodeService(bothLookups),
+			oldService: decodeService(`
+				latest_version:
+					type: url
+					url: https://example.com/somewhere-else
+				deployed_version:
+					type: url
+					url: https://example.com/deployed
+			`),
+			statusTests: statusTests{
+				oldLatestVersion:                 "1.2.3",
+				oldLatestVersionTimestamp:        timestamp,
+				oldDeployedVersion:               "1.2.2",
+				expectedDeployedVersion:          "1.2.2",
+				oldDeployedVersionTimestamp:      timestamp,
+				expectedDeployedVersionTimestamp: timestamp,
+				oldApprovedVersion:               "SKIP_1.2.3",
+			},
+			secretRefs: secretRefs{},
+			want:       test.TrimYAML(bothLookups),
+		},
 	}
 
 	for _, tc := range tests {
@@ -2916,6 +3015,7 @@ func TestService_GiveSecrets(t *testing.T) {
 					tc.statusTests.oldLatestVersion, tc.statusTests.oldLatestVersionTimestamp,
 					false,
 				)
+				tc.oldService.Status.SetApprovedVersion(tc.statusTests.oldApprovedVersion, false)
 				tc.oldService.Status.SetDeployedVersion(
 					tc.statusTests.oldDeployedVersion, tc.statusTests.oldDeployedVersionTimestamp,
 					false,
@@ -2935,6 +3035,7 @@ func TestService_GiveSecrets(t *testing.T) {
 					{Name: "LatestVersionTimestamp()", Got: tc.svc.Status.LatestVersionTimestamp(), Want: tc.statusTests.expectedLatestVersionTimestamp, Mode: test.CompareEqual},
 					{Name: "DeployedVersion()", Got: tc.svc.Status.DeployedVersion(), Want: tc.statusTests.expectedDeployedVersion, Mode: test.CompareEqual},
 					{Name: "DeployedVersionTimestamp()", Got: tc.svc.Status.DeployedVersionTimestamp(), Want: tc.statusTests.expectedDeployedVersionTimestamp, Mode: test.CompareEqual},
+					{Name: "ApprovedVersion()", Got: tc.svc.Status.ApprovedVersion(), Want: tc.statusTests.expectedApprovedVersion, Mode: test.CompareEqual},
 				},
 				"Status",
 			); testErr != nil {
