@@ -647,6 +647,7 @@ func (api *API) httpTemplateParse(w http.ResponseWriter, r *http.Request) {
 	// Decode default parameters.
 	if exists {
 		fullParams = serviceConfig.Status.GetServiceInfo()
+		fullParams.Tags = slices.Clone(fullParams.Tags)
 	}
 
 	if e := util.CheckTemplate(template); !e {

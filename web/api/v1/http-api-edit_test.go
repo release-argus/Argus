@@ -1467,6 +1467,30 @@ func TestHTTP_TemplateParse(t *testing.T) {
 	}
 }
 
+func TestHTTP_TemplateParse__paramsDoNotEditService(t *testing.T) {
+	api := testAPI(t, t.Name()+".yml")
+	svc := testService(t, t.Name(), "url", "url", true)
+	wantTags := []string{"a", "b"}
+	svc.Dashboard.Tags = slices.Clone(wantTags)
+	svc.Status.ServiceInfo.Tags = svc.Dashboard.Tags
+	api.Config.Service[svc.ID] = svc
+
+	params := url.Values{}
+	params.Set("service_id", svc.ID)
+	params.Set("template", "{{ tags|join:'-' }}")
+	params.Set("params", `{"tags":["x"]}`)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/template?"+params.Encode(), nil)
+	w := httptest.NewRecorder()
+	api.httpTemplateParse(w, req)
+
+	if got, want := strings.TrimSpace(w.Body.String()), `{"parsed":"x"}`; got != want {
+		t.Errorf("body mismatch\ngot:  %q\nwant: %q", got, want)
+	}
+	if got := svc.Dashboard.Tags; !slices.Equal(got, wantTags) {
+		t.Errorf("Service.Dashboard.Tags mismatch\ngot:  %q\nwant: %q", got, wantTags)
+	}
+}
+
 func TestHTTP_ServiceEdit__routeValidation(t *testing.T) {
 	file := t.Name() + ".yml"
 	api := testAPI(t, file)

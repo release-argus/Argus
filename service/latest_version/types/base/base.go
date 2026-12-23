@@ -106,9 +106,12 @@ func (l *Lookup) GetStatus() *status.Status {
 	return l.Status
 }
 
-// SetStatus sets the receiver's status.
+// SetStatus sets the status of the receiver and its Require.
 func (l *Lookup) SetStatus(status *status.Status) {
 	l.Status = status
+	if l.Require != nil {
+		l.Require.Status = status
+	}
 }
 
 // GetDefaults returns the receiver's defaults.

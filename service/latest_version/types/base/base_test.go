@@ -235,6 +235,20 @@ func TestLookup_SetStatus(t *testing.T) {
 	if l.Status != svcStatus {
 		t.Errorf("replaced: Lookup.Status mismatch\ngot:  %p\nwant: %p", l.Status, svcStatus)
 	}
+
+	// ---
+
+	svcStatus = &status.Status{}
+	l.Require = &filter.Require{}
+
+	l.SetStatus(svcStatus)
+
+	if l.Require.Status != svcStatus {
+		t.Errorf(
+			"with Require: Lookup.Require.Status mismatch\ngot:  %p\nwant: %p",
+			l.Require.Status, svcStatus,
+		)
+	}
 }
 
 func TestLookup_GetDefaults(t *testing.T) {
