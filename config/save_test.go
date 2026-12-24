@@ -210,6 +210,40 @@ func TestDrainAndDebounce(t *testing.T) {
 	}
 }
 
+func TestDrainAndDebounce__fullChannel(t *testing.T) {
+	t.Parallel()
+
+	// GIVEN: a debounce in progress on a channel that holds fewer messages than are sent.
+	const (
+		duration = 2 * time.Second
+		messages = 5
+	)
+	channel := make(chan bool, 1)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		drainAndDebounce(t.Context(), channel, duration)
+	}()
+
+	// WHEN: the messages are sent during the debounce.
+	time.Sleep(duration / 10)
+	start := time.Now().UTC()
+	for range messages {
+		channel <- true
+	}
+
+	// THEN: no send waits for the debounce to end.
+	if elapsed, maxWait := time.Since(start), duration/4; elapsed > maxWait {
+		t.Errorf("time to send %d messages mismatch\ngot:  %s\nwant: <= %s", messages, elapsed, maxWait)
+	}
+
+	// AND: they extend the debounce by one more interval.
+	<-done
+	if elapsed := time.Since(start); elapsed < duration {
+		t.Errorf("debounce after the last message mismatch\ngot:  %s\nwant: >= %s", elapsed, duration)
+	}
+}
+
 func TestConfig_Save(t *testing.T) {
 	tests := []struct {
 		name        string

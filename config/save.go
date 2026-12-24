@@ -76,23 +76,25 @@ func (c *Config) SaveHandler(ctx context.Context) {
 	}
 }
 
-// drainAndDebounce drains channel and waits duration, repeating until the channel is empty at the end of a debounce interval.
+// drainAndDebounce drains channel and waits duration, repeating until no message arrives during a wait.
+// It keeps receiving while it waits, so that a full channel never blocks a sender that holds a lock.
 func drainAndDebounce[T any](ctx context.Context, channel chan T, duration time.Duration) {
-	for {
-		// Drain queue.
-		drainChannel(channel)
+	drainChannel(channel)
 
-		select {
-		case <-time.After(duration):
-			// debounce elapsed, check again.
-		case <-ctx.Done():
-			// shutdown: stop waiting immediately.
-			return
-		}
+	for received := true; received; {
+		received = false
 
-		// End if channel still empty.
-		if len(channel) == 0 {
-			return
+		elapsed := time.After(duration)
+		for waiting := true; waiting; {
+			select {
+			case <-channel:
+				received = true
+			case <-elapsed:
+				waiting = false
+			case <-ctx.Done():
+				// shutdown: stop waiting immediately.
+				return
+			}
 		}
 	}
 }
