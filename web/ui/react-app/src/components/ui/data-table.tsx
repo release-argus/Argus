@@ -10,6 +10,7 @@ import type { SensorDescriptor } from '@dnd-kit/core/dist/sensors/types';
 import { SortableContext, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
+	type Cell,
 	type ColumnDef,
 	type ColumnVisibilityState,
 	columnOrderingFeature,
@@ -76,6 +77,8 @@ export const dataTableFeatures = tableFeatures({
 export type DataTableFeatures = typeof dataTableFeatures;
 
 type SortableRowProps<TData extends RowData> = {
+	/* Visible cells, in column order. */
+	cells: Cell<DataTableFeatures, TData>[];
 	/* React Table row. */
 	row: Row<DataTableFeatures, TData>;
 	/* Function to get extra row CSS class names. */
@@ -85,11 +88,13 @@ type SortableRowProps<TData extends RowData> = {
 /**
  * A drag-and-drop sortable table row.
  *
+ * @param cells - Visible cells, in column order.
  * @param row - React Table row.
  * @param enabled - Whether drag-and-drop sorting is enabled.
  * @param getRowClassName - Function to get extra row CSS class names.
  */
 const SortableRow = <TData extends RowData>({
+	cells,
 	row,
 	getRowClassName,
 }: SortableRowProps<TData>) => {
@@ -133,7 +138,7 @@ const SortableRow = <TData extends RowData>({
 					<GripVertical />
 				</Button>
 			</TableCell>
-			{row.getVisibleCells().map((cell) => (
+			{cells.map((cell) => (
 				<TableCell key={cell.id}>
 					<FlexRender cell={cell} />
 				</TableCell>
@@ -352,6 +357,7 @@ export const DataTable = <TData extends RowData>({
 					rows.map((row) =>
 						dnd.enabled ? (
 							<SortableRow
+								cells={row.getVisibleCells()}
 								getRowClassName={getRowClassName}
 								key={row.id}
 								row={row}
