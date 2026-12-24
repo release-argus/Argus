@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.43.8](https://github.com/release-argus/Argus/compare/0.43.7...0.43.8) (2026-12-24)
+
+
+### Bug Fixes
+
+* **api:** keep previews from changing the live service ([#1223](https://github.com/release-argus/Argus/issues/1223)) ([9cd9419](https://github.com/release-argus/Argus/commit/9cd941942861cde8b52f83a3de75a959ac341e51))
+* **config:** don't block edits while a save is pending ([#1227](https://github.com/release-argus/Argus/issues/1227)) ([83e1066](https://github.com/release-argus/Argus/commit/83e10660a9a931d2179b497ba22ad8c45530fc82))
+* **config:** keep all lines of multi-line strings on save ([#1225](https://github.com/release-argus/Argus/issues/1225)) ([1285f5b](https://github.com/release-argus/Argus/commit/1285f5b3efdf935b7dd04b5f7b22b6c78d4c52b0))
+* **service:** announce every new latest version to the web UI ([#1226](https://github.com/release-argus/Argus/issues/1226)) ([c1d8b59](https://github.com/release-argus/Argus/commit/c1d8b5955d81a9141836a9d2f73178f4098ac420))
+* **ui:** keep table cells under their headers in edit mode ([#1228](https://github.com/release-argus/Argus/issues/1228)) ([3cb476d](https://github.com/release-argus/Argus/commit/3cb476d00cae1c197a23a7cb21a3eea6eb223d77))
+
 ## [0.43.7](https://github.com/release-argus/Argus/compare/0.43.6...0.43.7) (2026-12-22)
 
 
