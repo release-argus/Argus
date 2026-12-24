@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -161,6 +162,31 @@ func (c *Config) Save() (ok bool) {
 	return true
 }
 
+// blockScalarRegex matches a line that starts a multi-line string (e.g. `key: |-`, `- |`, `key: |2-`).
+var blockScalarRegex = regexp.MustCompile(`^( *(?:- )*)(.*: )?[|>][1-9]?[+-]?$`)
+
+// blockScalarEnd returns the index of the last line of the multi-line string that starts at index,
+// or index when none does.
+func blockScalarEnd(lines []string, index int) int {
+	match := blockScalarRegex.FindStringSubmatch(lines[index])
+	if match == nil {
+		return index
+	}
+	indent := len(match[1])
+	if match[2] == "" {
+		indent -= len("- ")
+	}
+
+	end := index
+	for end+1 < len(lines) &&
+		(len(Indentation(lines[end+1])) > indent ||
+			// A blank last line only ends the file.
+			(lines[end+1] == "" && end+2 < len(lines))) {
+		end++
+	}
+	return end
+}
+
 // reorderYAML rearranges the service blocks and cleans empty values.
 func (c *Config) reorderYAML(lines []string) []string {
 	var (
@@ -170,9 +196,16 @@ func (c *Config) reorderYAML(lines []string) []string {
 		currentOrder           = make([]string, serviceCount)
 		currentOrderIndexStart = make([]int, serviceCount)
 		currentOrderIndexEnd   = make([]int, serviceCount)
+		textEnd                = -1 // Index of the last line that is the text of a string.
 	)
 
 	for index := 0; index < len(lines); index++ {
+		if index <= textEnd {
+			continue
+		}
+		if end := blockScalarEnd(lines, index); end > index {
+			textEnd = end
+		}
 		line := lines[index]
 		indents := indentCount(line, c.Settings.Indentation)
 		key := strings.Split(strings.TrimSpace(line), ":")[0]
@@ -202,6 +235,7 @@ func (c *Config) reorderYAML(lines []string) []string {
 					currentOrderIndexEnd[currentServiceNumber] = i - 1
 					break
 				}
+				i = blockScalarEnd(lines, i)
 			}
 			continue
 		}
@@ -227,7 +261,7 @@ func (c *Config) reorderYAML(lines []string) []string {
 		}
 
 		// Remove
-		for index >= 0 && strings.HasSuffix(lines[index], ":") {
+		for index > textEnd && strings.HasSuffix(lines[index], ":") {
 			// If we are at the end of the file, it is an empty map.
 			canRemove := index+1 == len(lines) ||
 				// Not at the end of the file, so compare the indentations.
