@@ -367,7 +367,7 @@ func TestLookup_Copy(t *testing.T) {
 			}
 
 			fieldTests = []test.FieldAssertion{
-				{Name: "AllowInvalidCerts", Got: got.AllowInvalidCerts, Want: tc.lookup.AllowInvalidCerts, Mode: test.CompareSamePointer},
+				{Name: "AllowInvalidCerts", Got: got.AllowInvalidCerts, Want: tc.lookup.AllowInvalidCerts, Mode: test.CopiedPointerMode(tc.lookup.AllowInvalidCerts)},
 			}
 			if testErr := test.AssertFields(t, fieldTests, "Lookup"); testErr != nil {
 				t.Fatal(testErr)

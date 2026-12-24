@@ -515,6 +515,76 @@ func TestRefresh__semanticVersioningOnlyIsPreview(t *testing.T) {
 	}
 }
 
+func TestRefresh__failedPreviewDoesNotChangeRegexMisses(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("2.0.0"))
+	}))
+	t.Cleanup(srv.Close)
+
+	tests := []struct {
+		name      string
+		overrides string
+		errRegex  string
+	}{
+		{
+			name:      "regex_version",
+			overrides: `{"require": {"regex_version": "^9"}}`,
+			errRegex:  `regex "\^9" not matched on version "2\.0\.0"`,
+		},
+		{
+			name:      "regex_content",
+			overrides: `{"require": {"regex_content": "missing"}}`,
+			errRegex:  `regex "missing" not matched on content for version "2\.0\.0"`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			svcStatus, _ := statustest.New("yaml", nil)
+			lookup, err := Decode(
+				"yaml", []byte(test.TrimYAML(`
+					type: url
+					url: `+srv.URL+`
+					require:
+						regex_version: ^2`)),
+				opttest.Options(t),
+				svcStatus,
+				plainDefaultsConfig(),
+			)
+			if err != nil {
+				t.Fatalf("Decode() failed: %v", err)
+			}
+
+			count := uint(10)
+			for range count {
+				svcStatus.RegexMissVersion()
+				svcStatus.RegexMissContent()
+			}
+
+			_, _, err = Refresh(
+				lookup,
+				[]byte(tc.overrides),
+				nil, nil,
+				plainDefaultsConfig(),
+			)
+			e := errfmt.FormatError(err)
+			if !util.RegexCheck(tc.errRegex, e) {
+				t.Fatalf("error mismatch\ngot:  %q\nwant: %q", e, tc.errRegex)
+			}
+
+			if testErr := test.AssertFields(t, []test.FieldAssertion{
+				{Name: "Status.RegexMissesVersion()", Got: svcStatus.RegexMissesVersion(), Want: count, Mode: test.CompareEqual},
+				{Name: "Status.RegexMissesContent()", Got: svcStatus.RegexMissesContent(), Want: count, Mode: test.CompareEqual},
+				{Name: "Lookup.GetRequire().Status", Got: lookup.GetRequire().Status, Want: svcStatus, Mode: test.CompareSamePointer},
+			}, ""); testErr != nil {
+				t.Error(testErr)
+			}
+		})
+	}
+}
+
 func TestApplyOverridesJSON__typeChangeCopiesOptions(t *testing.T) {
 	lookup := testLookup(t, "url", false)
 	options := lookup.GetOptions()

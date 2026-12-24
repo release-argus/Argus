@@ -20,6 +20,7 @@ import (
 	"github.com/release-argus/Argus/service/latest_version/types/base"
 	"github.com/release-argus/Argus/service/shared"
 	"github.com/release-argus/Argus/service/status"
+	"github.com/release-argus/Argus/util"
 )
 
 // #############
@@ -113,7 +114,7 @@ func (l *Lookup) Clone(svcStatus *status.Status) *Lookup {
 
 	return &Lookup{
 		Lookup:            *l.Lookup.Clone(svcStatus), //nolint:staticcheck
-		AllowInvalidCerts: l.AllowInvalidCerts,
+		AllowInvalidCerts: util.ClonePtr(l.AllowInvalidCerts),
 		Headers:           l.Headers.Copy(),
 		typeDefaults:      l.typeDefaults,
 		typeHardDefaults:  l.typeHardDefaults,
