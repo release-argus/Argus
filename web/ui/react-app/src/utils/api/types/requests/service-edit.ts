@@ -34,14 +34,11 @@ export const serviceSummaryReducer = (
 		status.deployed_version ??= status?.latest_version;
 		status.deployed_version_timestamp ??= status?.latest_version_timestamp;
 	}
-	// Treat all version updates as both latest/deployed if no deployed version for this service.
+	// Treat the latest version as deployed too if no deployed version for this service.
 	if (oldData?.deployed_version_type === '' && service?.status) {
 		service.status.deployed_version ??= service.status.latest_version;
 		service.status.deployed_version_timestamp ??=
 			service.status.latest_version_timestamp;
-		service.status.latest_version ??= service.status.deployed_version;
-		service.status.latest_version_timestamp ??=
-			service.status.deployed_version_timestamp;
 	}
 
 	return {

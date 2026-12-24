@@ -78,9 +78,11 @@ func (s *Service) HandleWebhook(webhookID string) {
 	}
 }
 
-// HandleUpdateActions runs all Commands and Webhooks for the service if auto_approve is enabled,
-// otherwise waits for manual approval via the API.
+// HandleUpdateActions announces the new latest version, then runs all Commands and Webhooks for the
+// service if auto_approve is enabled, otherwise waits for manual approval via the API.
 func (s *Service) HandleUpdateActions(writeToDB bool) {
+	s.Status.AnnounceQueryNewVersion()
+
 	svcInfo := s.Status.GetServiceInfo()
 
 	// Send notify messages asynchronously.
@@ -100,8 +102,6 @@ func (s *Service) HandleUpdateActions(writeToDB bool) {
 			logx.LogFrom{Primary: s.ID},
 			true,
 		)
-
-		s.Status.AnnounceQueryNewVersion()
 
 		return
 	}

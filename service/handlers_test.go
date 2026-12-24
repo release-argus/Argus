@@ -22,12 +22,14 @@ import (
 	"time"
 
 	"github.com/release-argus/Argus/command"
+	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/internal/test"
 	"github.com/release-argus/Argus/service/dashboard"
 	deployedver "github.com/release-argus/Argus/service/deployed_version"
 	dvmanual "github.com/release-argus/Argus/service/deployed_version/types/manual"
 	"github.com/release-argus/Argus/service/status"
 	serviceinfo "github.com/release-argus/Argus/service/status/info"
+	apitype "github.com/release-argus/Argus/web/api/types"
 	"github.com/release-argus/Argus/webhook"
 	whtest "github.com/release-argus/Argus/webhook/test"
 )
@@ -453,46 +455,54 @@ func TestService_HandleUpdateActions(t *testing.T) {
 		name                               string
 		commands                           command.Commands
 		webhooks                           webhook.Webhooks
+		deployedVersion                    deployedver.Lookup
 		autoApprove, deployedBecomesLatest bool
 		wantAnnounces                      int
 	}{
 		{
 			name:                  "no auto_approve, commands or webhooks - announces and updates deployed_version",
 			autoApprove:           false,
-			wantAnnounces:         1, // 1 = 1 deployed version.
+			wantAnnounces:         2, // 2 = 1 latest version, 1 deployed version.
 			deployedBecomesLatest: true,
+		},
+		{
+			name:                  "deployedVersionLookup with no commands or webhooks only announces the new version",
+			autoApprove:           false,
+			wantAnnounces:         1, // 1 = 1 latest version.
+			deployedBecomesLatest: false,
+			deployedVersion:       &dvmanual.Lookup{},
 		},
 		{
 			name:                  "no auto_approve but do have webhooks only announces the new version",
 			autoApprove:           false,
-			wantAnnounces:         1, // 1 = 1 approval request.
+			wantAnnounces:         1, // 1 = 1 latest version.
 			deployedBecomesLatest: false,
 			webhooks: webhook.Webhooks{
 				"fail": whtest.Webhook(true, false, false),
 			},
 		},
 		{
-			name:                  "auto_approve and webhook that fails only announces the fail and doesn't update deployed_version",
+			name:                  "auto_approve and webhook that fails announces the new version and the fail and doesn't update deployed_version",
 			autoApprove:           true,
-			wantAnnounces:         1, // 1 = 1 webhook run.
+			wantAnnounces:         2, // 2 = 1 latest version, 1 webhook run.
 			deployedBecomesLatest: false,
 			webhooks: webhook.Webhooks{
 				"fail": whtest.Webhook(true, false, false),
 			},
 		},
 		{
-			name:                  "auto_approve and webhook that passes announces the pass and version change and updates deployed_version",
+			name:                  "auto_approve and webhook that passes announces the new version, the pass and the version change and updates deployed_version",
 			autoApprove:           true,
-			wantAnnounces:         2, // 2 = 1 webhook run, 1 deployed version.
+			wantAnnounces:         3, // 3 = 1 latest version, 1 webhook run, 1 deployed version.
 			deployedBecomesLatest: true,
 			webhooks: webhook.Webhooks{
 				"pass": whtest.Webhook(false, false, false),
 			},
 		},
 		{
-			name:                  "auto_approve and command that fails only announces the fail and doesn't update deployed_version",
+			name:                  "auto_approve and command that fails announces the new version and the fails and doesn't update deployed_version",
 			autoApprove:           true,
-			wantAnnounces:         2, // 2 = 2 command runs.
+			wantAnnounces:         3, // 3 = 1 latest version, 2 command runs.
 			deployedBecomesLatest: false,
 			commands: command.Commands{
 				{"true"},
@@ -500,9 +510,9 @@ func TestService_HandleUpdateActions(t *testing.T) {
 			},
 		},
 		{
-			name:                  "auto_approve and command that passes announces the pass and version change and updates deployed_version",
+			name:                  "auto_approve and command that passes announces the new version, the pass and the version change and updates deployed_version",
 			autoApprove:           true,
-			wantAnnounces:         3, // 3 = 2 command runs, 1 deployed version.
+			wantAnnounces:         4, // 4 = 1 latest version, 2 command runs, 1 deployed version.
 			deployedBecomesLatest: true,
 			commands: command.Commands{
 				{"true"},
@@ -518,9 +528,12 @@ func TestService_HandleUpdateActions(t *testing.T) {
 			svc := testService(t, tc.name, "url", "url")
 
 			// With no DeployedVersionLookup, UpdatedVersion sets DeployedVersion to LatestVersion.
-			svc.DeployedVersionLookup = nil
+			svc.DeployedVersionLookup = tc.deployedVersion
 			setCommands(svc, tc.commands)
 			setWebhooks(t, svc, tc.webhooks, whCfg)
+			// The latest version takes this as its timestamp.
+			lastQueried := "2024-02-01T00:00:00Z"
+			svc.Status.SetLastQueried(lastQueried)
 			initActionStatus(svc, false)
 
 			svc.Dashboard.AutoApprove = &tc.autoApprove
@@ -603,6 +616,26 @@ func TestService_HandleUpdateActions(t *testing.T) {
 				t, "Status.AnnounceChannel", svc.Status.AnnounceChannel, tc.wantAnnounces,
 			) {
 				t.Logf("Fails:\n%s", svc.Status.Fails.String("  "))
+				return
+			}
+
+			// The new version is announced before any action runs.
+			data := <-svc.Status.AnnounceChannel
+			var got apitype.WebSocketMessage
+			if err := decode.Unmarshal("json", data, &got); err != nil {
+				t.Fatalf("decode.Unmarshal() failed: %v", err)
+			}
+			if got.SubType != "NEW" || got.ServiceData == nil || got.ServiceData.Status == nil {
+				t.Fatalf(
+					"WebSocketMessage mismatch\ngot:  %s\nwant: SubType=%q, ServiceData.Status=non-nil",
+					data, "NEW",
+				)
+			}
+			if testErr := test.AssertFields(t, []test.FieldAssertion{
+				{Name: "LatestVersion", Got: got.ServiceData.Status.LatestVersion, Want: want, Mode: test.CompareEqual},
+				{Name: "LatestVersionTimestamp", Got: got.ServiceData.Status.LatestVersionTimestamp, Want: lastQueried, Mode: test.CompareEqual},
+			}, "WebSocketMessage.ServiceData.Status"); testErr != nil {
+				t.Fatal(testErr)
 			}
 		})
 	}

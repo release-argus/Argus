@@ -1,6 +1,11 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
 import {
+	DASHBOARD_SHOW_ALL,
 	expectServiceLoaded,
+	expectUpdateState,
+	expectVersions,
 	FILTER_BUTTON_NAME,
 	filterServices,
 	holdVersionRefreshes,
@@ -9,6 +14,7 @@ import {
 	recordVersionRefreshes,
 	refreshAndAwait,
 	refreshMenuItem,
+	type ServiceUpdateStateName,
 	serviceCard,
 	toggleHideOption,
 	waitForVersionRefresh,
@@ -424,4 +430,83 @@ test.describe('refresh visible latest versions', () => {
 			})
 			.toBe(true);
 	});
+});
+
+test.describe('new release', () => {
+	const createdIDs = trackCreatedServices();
+
+	const cases: {
+		name: string;
+		extra: Record<string, unknown>;
+		deployed: string | null;
+		state: ServiceUpdateStateName;
+	}[] = [
+			{
+				deployed: null,
+				extra: {},
+				name: 'without a deployed_version lookup',
+				state: 'UP_TO_DATE',
+			},
+			{
+				deployed: '1.0.0',
+				extra: { deployed_version: { type: 'manual', version: '1.0.0' } },
+				name: 'with a deployed_version lookup',
+				state: 'AVAILABLE',
+			},
+		];
+
+	for (const { name, extra, deployed, state } of cases) {
+		test(`its version and date reach an open dashboard, ${name}`, async ({
+			page,
+		}, testInfo) => {
+			const id = withProject(`NEW-RELEASE, ${name}`, testInfo.project.name);
+			createdIDs.push(id);
+
+			let version = '1.0.0';
+			const upstream = createServer((_, res) => res.end(version));
+			await new Promise<void>((resolve) => {
+				upstream.listen(0, '127.0.0.1', resolve);
+			});
+
+			try {
+				const { port } = upstream.address() as AddressInfo;
+				await createServiceViaAPI(page, id, {
+					...extra,
+					latest_version: { type: 'url', url: `http://127.0.0.1:${port}` },
+				});
+
+				// The dashboard loads with 1.0.0 found long ago.
+				await page.route(
+					(url) =>
+						url.pathname.endsWith('/api/v1/service/summary') &&
+						url.searchParams.get('service_id') === id,
+					async (route) => {
+						const response = await route.fetch();
+						const summary = await response.json();
+						summary.status.latest_version_timestamp = '2020-01-01T00:00:00Z';
+						await route.fulfill({ json: summary, response });
+					},
+				);
+				await page.goto(DASHBOARD_SHOW_ALL);
+				await toggleHideOption(page, 'Show found');
+				const found = serviceCard(page, id).locator('[data-timestamp="found"]');
+				await expect(found).toContainText('years ago');
+
+				version = '2.0.0';
+				const refresh = await page.request.get(
+					'api/v1/latest_version/refresh',
+					{
+						params: { service_id: id },
+					},
+				);
+				expect(refresh.ok()).toBeTruthy();
+
+				await expectVersions(page, id, { deployed, latest: '2.0.0' });
+				await expectUpdateState(page, id, state);
+				await expect(found).toContainText('less than a minute ago');
+			} finally {
+				upstream.close();
+			}
+		});
+	}
 });
