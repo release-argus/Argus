@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	goshoutrrr "github.com/nicholas-fedor/shoutrrr"
@@ -989,6 +990,250 @@ func TestShoutrrr_BuildURL(t *testing.T) {
 	}
 }
 
+func TestShoutrrr_CensoredURL(t *testing.T) {
+	tests := []struct {
+		name                                      string
+		sType                                     string
+		urlFields, params                         map[string]string
+		mainURLFields, mainParams                 map[string]string
+		defaultsURLFields, defaultsParams         map[string]string
+		hardDefaultsURLFields, hardDefaultsParams map[string]string
+		want                                      string
+	}{
+		{
+			name:  "smtp/password censored",
+			sType: "smtp",
+			want:  "smtp://USERNAME:<secret>@HOST:587/?fromaddress=FROMADDRESS&toaddresses=TO_ADDRESS",
+			urlFields: map[string]string{
+				"host":     "HOST",
+				"port":     "587",
+				"username": "USERNAME",
+				"password": "PASSWORD",
+			},
+			params: map[string]string{
+				"fromaddress": "FROMADDRESS",
+				"toaddresses": "TO_ADDRESS",
+			},
+		},
+		{
+			name:  "smtp/password from Main censored",
+			sType: "smtp",
+			want:  "smtp://USERNAME:<secret>@HOST/?fromaddress=FROMADDRESS&toaddresses=TO_ADDRESS",
+			urlFields: map[string]string{
+				"host": "HOST",
+			},
+			mainURLFields: map[string]string{
+				"username": "USERNAME",
+				"password": "PASSWORD",
+			},
+			mainParams: map[string]string{
+				"fromaddress": "FROMADDRESS",
+				"toaddresses": "TO_ADDRESS",
+			},
+		},
+		{
+			name:  "smtp/values only in Defaults, empty on the Shoutrrr and in HardDefaults",
+			sType: "smtp",
+			want:  "smtp://USERNAME:<secret>@HOST/?fromaddress=FROMADDRESS&toaddresses=TO_ADDRESS",
+			urlFields: map[string]string{
+				"host":     "",
+				"username": "",
+				"password": "",
+			},
+			params: map[string]string{
+				"fromaddress": "",
+				"toaddresses": "",
+			},
+			defaultsURLFields: map[string]string{
+				"host":     "HOST",
+				"username": "USERNAME",
+				"password": "PASSWORD",
+			},
+			defaultsParams: map[string]string{
+				"fromaddress": "FROMADDRESS",
+				"toaddresses": "TO_ADDRESS",
+			},
+			hardDefaultsURLFields: map[string]string{
+				"host":     "",
+				"username": "",
+				"password": "",
+			},
+			hardDefaultsParams: map[string]string{
+				"fromaddress": "",
+				"toaddresses": "",
+			},
+		},
+		{
+			name:  "smtp/keys only in Defaults",
+			sType: "smtp",
+			want:  "smtp://USERNAME:<secret>@HOST/?fromaddress=FROMADDRESS&toaddresses=TO_ADDRESS",
+			urlFields: map[string]string{
+				"host": "HOST",
+			},
+			defaultsURLFields: map[string]string{
+				"username": "USERNAME",
+				"password": "PASSWORD",
+			},
+			defaultsParams: map[string]string{
+				"fromaddress": "FROMADDRESS",
+				"toaddresses": "TO_ADDRESS",
+			},
+		},
+		{
+			name:  "smtp/keys only in HardDefaults",
+			sType: "smtp",
+			want:  "smtp://USERNAME:<secret>@HOST:587/?fromaddress=FROMADDRESS&toaddresses=TO_ADDRESS",
+			urlFields: map[string]string{
+				"host": "HOST",
+			},
+			hardDefaultsURLFields: map[string]string{
+				"port":     "587",
+				"username": "USERNAME",
+				"password": "PASSWORD",
+			},
+			hardDefaultsParams: map[string]string{
+				"fromaddress": "FROMADDRESS",
+				"toaddresses": "TO_ADDRESS",
+			},
+		},
+		{
+			name:  "gotify/token censored",
+			sType: "gotify",
+			want:  "gotify://HOST:8443/<secret>",
+			urlFields: map[string]string{
+				"host":  "HOST",
+				"port":  "8443",
+				"token": "TOKEN",
+			},
+		},
+		{
+			name:  "generic/headers map censored by value",
+			sType: "generic",
+			want:  "generic://HOST?@Authorization=<secret>",
+			urlFields: map[string]string{
+				"host":    "HOST",
+				"headers": `{"Authorization":"Bearer HEADER_SECRET"}`,
+			},
+		},
+		{
+			name:  "pushover/devices param censored",
+			sType: "pushover",
+			want:  "pushover://shoutrrr:<secret>@<secret>/?devices=<secret>",
+			urlFields: map[string]string{
+				"token": "TOKEN",
+				"user":  "USER",
+			},
+			params: map[string]string{
+				"devices": "DEVICE",
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			shoutrrr := testShoutrrr(false, false)
+			shoutrrr.Type = tc.sType
+			shoutrrr.URLFields = tc.urlFields
+			shoutrrr.Params = tc.params
+			shoutrrr.Main.URLFields = tc.mainURLFields
+			shoutrrr.Main.Params = tc.mainParams
+			shoutrrr.Defaults.URLFields = tc.defaultsURLFields
+			shoutrrr.Defaults.Params = tc.defaultsParams
+			shoutrrr.HardDefaults.URLFields = tc.hardDefaultsURLFields
+			shoutrrr.HardDefaults.Params = tc.hardDefaultsParams
+
+			got := shoutrrr.censoredURL()
+
+			if got != tc.want {
+				t.Errorf("mismatch\ngot:  %q\nwant: %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestShoutrrr_Send__LogsCensorSecrets(t *testing.T) {
+	tests := []struct {
+		name              string
+		sType             string
+		urlFields, params map[string]string
+		secrets           []string
+		wantLogged        []string
+	}{
+		{
+			name:  "smtp password",
+			sType: "smtp",
+			urlFields: map[string]string{
+				"host":     "127.0.0.1",
+				"port":     "1", // Nothing listens on port 1, so the send fails.
+				"username": "USERNAME",
+				"password": "S3CRET_PASSWORD",
+			},
+			params: map[string]string{
+				"fromaddress": "from@example.com",
+				"toaddresses": "to@example.com",
+			},
+			secrets: []string{"S3CRET_PASSWORD"},
+			wantLogged: []string{
+				`Sending "message" to "smtp://USERNAME:` + util.SecretValue + `@127.0.0.1:1/`,
+				`failed 1 times to send a smtp message for "TestShoutrrr_Send__LogsCensorSecrets/smtp_password" to "smtp://USERNAME:` + util.SecretValue + `@127.0.0.1:1/`,
+			},
+		},
+		{
+			name:  "gotify token and extras",
+			sType: "gotify",
+			urlFields: map[string]string{
+				"host":  "127.0.0.1",
+				"port":  "1", // Nothing listens on port 1, so the send fails.
+				"token": "AS3CRET_TOKEN12",
+			},
+			params: map[string]string{
+				"extras": `{"custom::key":"S3CRET_EXTRA"}`,
+			},
+			secrets: []string{"AS3CRET_TOKEN12", "S3CRET_EXTRA"},
+			wantLogged: []string{
+				`Sending "message" to "gotify://127.0.0.1:1/` + util.SecretValue + `" with params=`,
+				`"extras":"{\"custom::key\":\"` + util.SecretValue + `\"}"`,
+				`to "gotify://127.0.0.1:1/` + util.SecretValue + `"`,
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Serial: captures stdout.
+
+			shoutrrr := testShoutrrr(false, false)
+			shoutrrr.Type = tc.sType
+			shoutrrr.URLFields = tc.urlFields
+			shoutrrr.Params = tc.params
+			svcStatus := newTestStatus(t.Name(), 1)
+			shoutrrr.Init(svcStatus, &Defaults{}, &Defaults{}, &Defaults{})
+			t.Cleanup(shoutrrr.deleteMetrics)
+			shoutrrr.Options["max_tries"] = "1"
+			releaseStdout := test.CaptureLog(t, logx.Default())
+
+			err := shoutrrr.Send("", "message", svcStatus.ServiceInfo, false, false)
+			stdout := releaseStdout()
+
+			if err == nil {
+				t.Fatal("Send() succeeded, want an error")
+			}
+			for _, secret := range tc.secrets {
+				if strings.Contains(stdout, secret) {
+					t.Errorf("stdout mismatch\ngot:  %q\nwant: NOT %q", stdout, secret)
+				}
+			}
+			for _, want := range tc.wantLogged {
+				if !strings.Contains(stdout, want) {
+					t.Errorf("stdout mismatch\ngot:  %q\nwant: %q", stdout, want)
+				}
+			}
+		})
+	}
+}
+
 func TestShoutrrr_BuildParams(t *testing.T) {
 	svcInfo := serviceinfo.ServiceInfo{
 		ID:              "service_id",
@@ -1413,15 +1658,15 @@ func TestShoutrrr_GetSender(t *testing.T) {
 				&Defaults{}, hardDefaults[shoutrrr.Type],
 			)
 
-			_, message, params, url, err := shoutrrr.getSender(tc.title, tc.msg, svcInfo)
+			_, message, params, err := shoutrrr.getSender(tc.title, tc.msg, svcInfo)
 			e := errfmt.FormatError(err)
 			if !util.RegexCheck(tc.wants.errRegex, e) {
 				t.Fatalf("error mismatch\ngot:  %q\nwant: %q", e, tc.wants.errRegex)
 			}
 
 			if err == nil {
-				if url != tc.url {
-					t.Errorf("url mismatch\ngot:  %q\nwant: %q", url, tc.url)
+				if got := shoutrrr.BuildURL(); got != tc.url {
+					t.Errorf("Shoutrrr.BuildURL() mismatch\ngot:  %q\nwant: %q", got, tc.url)
 				}
 				if message != tc.wants.msg {
 					t.Errorf("message mismatch\ngot:  %q\nwant: %q", message, tc.wants.msg)

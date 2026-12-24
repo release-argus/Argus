@@ -32,6 +32,7 @@ import (
 
 	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/internal/logx"
+	shoutrrr_types "github.com/release-argus/Argus/notify/shoutrrr/types"
 	serviceinfo "github.com/release-argus/Argus/service/status/info"
 	"github.com/release-argus/Argus/util"
 	"github.com/release-argus/Argus/web/metric"
@@ -408,6 +409,46 @@ func (s *Shoutrrr) BuildURL() (url string) {
 	return
 }
 
+// censoredURL returns BuildURL with each URL field and param that the web UI censors
+// replaced by [util.SecretValue], so the URL can be logged without credentials.
+func (s *Shoutrrr) censoredURL() string {
+	sType := s.GetType()
+	urlFields := make(map[string]string)
+	params := make(map[string]string)
+	for _, base := range []*Base{&s.Base, &s.Main.Base, &s.Defaults.Base, &s.HardDefaults.Base} {
+		for key := range base.URLFields {
+			urlFields[key] = ""
+		}
+		for key := range base.Params {
+			params[key] = ""
+		}
+	}
+	for key := range urlFields {
+		urlFields[key] = s.GetURLField(key)
+	}
+	for key := range params {
+		params[key] = s.GetParam(key)
+	}
+
+	safeFields := shoutrrr_types.SafeFieldsOf(sType)
+	censored := &Shoutrrr{
+		Base: Base{
+			Type:      sType,
+			URLFields: safeFields.CensorURLFields(urlFields),
+			Params:    safeFields.CensorParams(params),
+		},
+		ID:           s.ID,
+		Main:         &Defaults{},
+		Defaults:     &Defaults{},
+		HardDefaults: &Defaults{},
+	}
+
+	return strings.ReplaceAll(
+		censored.BuildURL(),
+		net_url.QueryEscape(util.SecretValue), util.SecretValue,
+	)
+}
+
 // BuildParams returns the merged Params, resolving each key from instance, Main, Defaults, and HardDefaults in order.
 func (s *Shoutrrr) BuildParams(info serviceinfo.ServiceInfo) *types.Params {
 	params := make(types.Params, len(s.Params)+len(s.Main.Params))
@@ -517,7 +558,7 @@ func (s *Shoutrrr) Send(
 		time.Sleep(s.GetDelayDuration())
 	}
 
-	sender, message, params, url, err := s.getSender(title, msg, serviceInfo)
+	sender, message, params, err := s.getSender(title, msg, serviceInfo)
 	if err != nil {
 		return err
 	}
@@ -526,13 +567,13 @@ func (s *Shoutrrr) Send(
 	if logx.IsLevel("VERBOSE") || logx.IsLevel("DEBUG") {
 		msg := fmt.Sprintf(
 			"Sending %q to %q",
-			message, url,
+			message, s.censoredURL(),
 		)
 		logx.Verbose(msg, logFrom, !logx.IsLevel("DEBUG"))
 		logx.Debug(
 			fmt.Sprintf(
 				"%s with params=%q",
-				msg, *params,
+				msg, shoutrrr_types.SafeFieldsOf(s.GetType()).CensorParams(*params),
 			),
 			logFrom,
 			true,
@@ -551,11 +592,11 @@ func (s *Shoutrrr) Send(
 	)
 }
 
-// getSender returns the router, rendered message, params, and URL for the Shoutrrr.
+// getSender returns the router, rendered message, and params for the Shoutrrr.
 func (s *Shoutrrr) getSender(
 	title, msg string,
 	serviceInfo serviceinfo.ServiceInfo,
-) (*router.ServiceRouter, string, *types.Params, string, error) {
+) (*router.ServiceRouter, string, *types.Params, error) {
 	// Build the URL.
 	url := s.BuildURL()
 
@@ -563,7 +604,7 @@ func (s *Shoutrrr) getSender(
 	sender, err := shoutrrr.CreateSenderWithOptions(types.SenderOptions{}, url)
 	if err != nil {
 		err = fmt.Errorf("failed to create Shoutrrr sender: %w", err)
-		return nil, "", nil, "", err
+		return nil, "", nil, err
 	}
 
 	// Build the params.
@@ -581,7 +622,7 @@ func (s *Shoutrrr) getSender(
 		message = s.Message(serviceInfo)
 	}
 
-	return sender, message, params, url, nil
+	return sender, message, params, nil
 }
 
 // payloadParams are the params a Shoutrrr service reads into its message rather than its config,
@@ -647,7 +688,7 @@ func (s *Shoutrrr) send(
 
 	msg := fmt.Sprintf(
 		"failed %d times to send a %s message for %q to %q",
-		s.GetMaxTries(), s.GetType(), s.ServiceStatus.ServiceInfo.ID, s.BuildURL(),
+		s.GetMaxTries(), s.GetType(), s.ServiceStatus.ServiceInfo.ID, s.censoredURL(),
 	)
 	logx.Error(msg, logFrom, true)
 	failed := true
