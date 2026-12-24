@@ -1,4 +1,9 @@
 import { expect, test } from '@playwright/test';
+import {
+	FILTER_BUTTON_NAME,
+	openDashboardInEditMode,
+	serviceCard,
+} from './fixtures/dashboard';
 
 /**
  * The service seeded from fixtures/noauth-config.yml.
@@ -67,6 +72,52 @@ test.describe('Dashboard table view', () => {
 		await page.reload();
 		await expect(page.getByRole('table')).toBeVisible();
 		await expect(iconHeader, 'after reload').toBeHidden();
+	});
+
+	test('hiding and reordering columns in edit mode moves the cells with the headers', async ({
+		page,
+	}) => {
+		await openDashboardInEditMode(page, '/approvals?view=table');
+		const headers = page.getByRole('columnheader');
+		const cells = serviceCard(page, EXAMPLE_SERVICE.id).getByRole('cell');
+
+		const expectIDColumn = async (step: string, index: number) => {
+			await expect(headers.nth(index), step).toHaveText('ID');
+			await expect(cells.nth(index), step).toHaveText(EXAMPLE_SERVICE.id);
+			await expect(cells, step).toHaveCount(await headers.count());
+		};
+		// The first column holds the drag handles.
+		await expectIDColumn('before hide', 2);
+
+		await headers.getByRole('button', { name: 'Icon' }).click();
+		await page.getByRole('menuitem', { name: 'Hide' }).click();
+		await expectIDColumn('after hide', 1);
+
+		await page.getByRole('button', { name: FILTER_BUTTON_NAME }).click();
+		const columnDragHandle = (name: string) =>
+			page
+				.getByRole('menuitemcheckbox', { exact: true, name })
+				.locator('..')
+				.getByRole('button', { name: 'Drag handle' });
+		await columnDragHandle('ID').hover();
+		await page.mouse.down();
+		const target = await columnDragHandle('Deployed Version').boundingBox();
+		if (!target) throw new Error('Missing bounding box for the drop target');
+		await page.mouse.move(
+			target.x + target.width / 2,
+			target.y + target.height / 2,
+			{ steps: 10 },
+		);
+		// A drop before dnd-kit reports another column moves nothing.
+		await expect(
+			page.getByText(/item id was moved over droppable area (?!id\.)/),
+		).toBeAttached();
+		await page.mouse.up();
+		await page.keyboard.press('Escape');
+		await expect(headers.nth(1), 'after reorder').not.toHaveText('ID');
+		// The menu scrolls during the drag on small screens, so the drop position varies.
+		const names = await headers.allTextContents();
+		await expectIDColumn('after reorder', names.indexOf('ID'));
 	});
 
 	test('the card timestamp options are not offered', async ({ page }) => {
