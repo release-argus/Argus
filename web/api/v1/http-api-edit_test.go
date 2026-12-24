@@ -705,7 +705,7 @@ func TestHTTP_LatestVersionRefresh(t *testing.T) {
 
 			wantAnnounces := 0
 			if tc.wants.announce {
-				wantAnnounces = 1
+				wantAnnounces = 2 // 2 = 1 latest version, 1 deployed version.
 			}
 			if gotAnnounces := len(svc.Status.AnnounceChannel); gotAnnounces != wantAnnounces {
 				t.Errorf(

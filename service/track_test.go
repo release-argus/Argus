@@ -205,7 +205,7 @@ func TestService_Track(t *testing.T) {
 				startLatestVersion: "1.2.1", startDeployedVersion: "1.2.1",
 				wantLatestVersion: "1.2.2", wantDeployedVersion: "1.2.2",
 			},
-			wantAnnounces:        1, // Announce: 1 for latest query.
+			wantAnnounces:        2, // Announce: 1 for latest version, 1 for deployed.
 			wantDatabaseMessages: 2, // DB: 1 for latest, 1 for deployed.
 		},
 		{
@@ -243,7 +243,7 @@ func TestService_Track(t *testing.T) {
 				startLatestVersion: "1.2.1", startDeployedVersion: "1.2.1",
 				wantLatestVersion: "1.2.2", wantDeployedVersion: "1.2.2",
 			},
-			wantAnnounces:        2, // Announce: 1 for latest query, 1 for deployed.
+			wantAnnounces:        3, // Announce: 1 for latest version, 1 for webhook, 1 for deployed.
 			wantDatabaseMessages: 2, // DB: 1 for latest, 1 for deployed.
 		},
 		{
@@ -260,7 +260,7 @@ func TestService_Track(t *testing.T) {
 				startLatestVersion: "1.2.3", startDeployedVersion: "1.2.3",
 				wantLatestVersion: "1.2.0", wantDeployedVersion: "1.2.0",
 			},
-			wantAnnounces:        1, // Announce: 1 for latest query.
+			wantAnnounces:        2, // Announce: 1 for latest version, 1 for deployed.
 			wantDatabaseMessages: 2, // DB: 1 for latest, 1 for deployed.
 		},
 		{
@@ -465,7 +465,7 @@ func TestService_Track(t *testing.T) {
 				startLatestVersion: "1.2.3", startDeployedVersion: "1.2.3",
 				wantLatestVersion: "1.2.2", wantDeployedVersion: "1.2.2",
 			},
-			wantAnnounces:        1, // Announce: 1 for latest query.
+			wantAnnounces:        2, // Announce: 1 for latest version, 1 for deployed.
 			wantDatabaseMessages: 2, // DB: 1 for latest, 1 for deployed.
 		},
 		{
