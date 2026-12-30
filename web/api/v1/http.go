@@ -115,6 +115,8 @@ func (api *API) SetupRoutesAPI() {
 
 	// /config
 	// Apply the logging middleware globally.
+	//   GET, dashboard table defaults (available to every signed-in user).
+	v1Router.HandleFunc("/ui/table-defaults", api.httpTableDefaults).Methods(http.MethodGet)
 	//   GET, config.
 	v1Router.HandleFunc("/config",
 		api.guard(rbac.ResourceConfig, rbac.ActionRead, nil, api.httpConfig)).Methods(http.MethodGet)

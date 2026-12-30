@@ -1,5 +1,10 @@
 import { COLUMN_IDS } from '@/pages/approvals/layouts/table/columns';
 
+export type TableDefaults = {
+	column_order?: string[];
+	hidden_columns?: string[];
+};
+
 /**
  * Merges a persisted column order with the known columns.
  *

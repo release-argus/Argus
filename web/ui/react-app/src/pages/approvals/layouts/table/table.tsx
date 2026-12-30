@@ -5,7 +5,10 @@ import { type FC, useCallback, useEffect } from 'react';
 import { useToolbar } from '@/components/approvals/toolbar/toolbar-context';
 import { DataTable, type DataTableFeatures } from '@/components/ui/data-table';
 import { TABLE_COLUMNS_ORDER_STORAGE_KEY } from '@/constants/toolbar';
-import { mergeColumnOrder } from '@/pages/approvals/layouts/table/column-order';
+import {
+	mergeColumnOrder,
+	type TableDefaults,
+} from '@/pages/approvals/layouts/table/column-order';
 import {
 	loadColumnVisibility,
 	persistColumnVisibility,
@@ -16,6 +19,8 @@ import { columns } from '@/pages/approvals/layouts/table/columns';
 import type { ServiceSummary } from '@/utils/api/types/config/summary';
 
 type TableLayoutProps = {
+	/* Installation-wide defaults for this table. */
+	defaults: TableDefaults;
 	/* The list of service summaries for the table. */
 	services: ServiceSummary[];
 	/* A flag indicating whether the layout is in edit mode. */
@@ -51,6 +56,7 @@ type TableLayoutProps = {
  * @returns The rendered table containing the given services in the order specified with drag-and-drop capabilities.
  */
 export const TableLayout: FC<TableLayoutProps> = ({
+	defaults,
 	services,
 	editMode,
 	order,
@@ -129,12 +135,17 @@ export const TableLayout: FC<TableLayoutProps> = ({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: Startup dependency.
 	useEffect(() => {
 		// Column visibility.
-		setTableColumnVisibility(loadColumnVisibility());
+		setTableColumnVisibility(loadColumnVisibility(defaults.hidden_columns));
 
 		// Column order (columns absent from the stored order keep their defined position).
-		const storedOrder =
-			localStorage.getItem(TABLE_COLUMNS_ORDER_STORAGE_KEY)?.split(',') ?? [];
-		setTableColumnOrder(mergeColumnOrder(storedOrder));
+		const storedOrder = localStorage.getItem(TABLE_COLUMNS_ORDER_STORAGE_KEY);
+		setTableColumnOrder(
+			mergeColumnOrder(
+				storedOrder === null
+					? (defaults.column_order ?? [])
+					: storedOrder.split(','),
+			),
+		);
 
 		return () => setTableInstance(undefined);
 	}, []);

@@ -1,10 +1,13 @@
+import { useQuery } from '@tanstack/react-query';
 import type { ColumnVisibilityState, Table } from '@tanstack/react-table';
 import { type ReactElement, useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApprovalsToolbar } from '@/components/approvals';
 import { ToolbarProvider } from '@/components/approvals/toolbar/toolbar-context';
+import { ListError } from '@/components/list-error';
 import type { DataTableFeatures } from '@/components/ui/data-table';
+import { LoadingEllipsis } from '@/components/ui/loading-ellipsis';
 import {
 	APPROVALS_TOOLBAR_VIEW,
 	type ApprovalsToolbarOptions,
@@ -23,14 +26,18 @@ import {
 import { useAuth } from '@/contexts/auth';
 import { useServices } from '@/hooks/use-services';
 import { useSortableServices } from '@/hooks/use-sortable-services';
+import { QUERY_KEYS } from '@/lib/query-keys';
 import { GridLayout } from '@/pages/approvals/layouts/grid';
+import type { TableDefaults } from '@/pages/approvals/layouts/table/column-order';
 import { TableLayout } from '@/pages/approvals/layouts/table/table';
 import type { TagsTriType } from '@/types/util';
+import { API_BASE } from '@/utils/api/types/api-request';
 import type { ServiceSummary } from '@/utils/api/types/config/summary';
 import {
 	loadCardTimestamps,
 	persistCardTimestamps,
 } from '@/utils/card-timestamps';
+import fetchJSON from '@/utils/fetch-json';
 import { visibleServices as getVisibleServices } from '@/utils/visible-services';
 
 const toolbarFixedDefaults = {
@@ -125,6 +132,13 @@ export const Approvals = (): ReactElement => {
 
 		return { editMode, hide, search, tags, view };
 	}, [defaults, searchParams]);
+
+	const tableDefaults = useQuery({
+		enabled: toolbarOptions.view === APPROVALS_TOOLBAR_VIEW.TABLE.value,
+		queryFn: () =>
+			fetchJSON<TableDefaults>({ url: `${API_BASE}/ui/table-defaults` }),
+		queryKey: QUERY_KEYS.CONFIG.TABLE_DEFAULTS(),
+	});
 
 	const {
 		order,
@@ -287,6 +301,7 @@ export const Approvals = (): ReactElement => {
 				setView,
 				tableColumnOrder,
 				tableColumnVisibility,
+				tableDefaults: tableDefaults.data,
 
 				tableInstance,
 				toggleCardTimestamp,
@@ -306,18 +321,24 @@ export const Approvals = (): ReactElement => {
 					services={visibleServices}
 				/>
 			)}
-			{toolbarOptions.view === APPROVALS_TOOLBAR_VIEW.TABLE.value && (
-				<TableLayout
-					applyOrder={applyOrder}
-					editMode={toolbarOptions.editMode}
-					handleDragEnd={handleDragEnd}
-					order={order}
-					resetSorting={resetSorting}
-					resetSortingSignal={resetSortingSignal}
-					sensors={sensors}
-					services={visibleServices}
-				/>
-			)}
+			{toolbarOptions.view === APPROVALS_TOOLBAR_VIEW.TABLE.value &&
+				(tableDefaults.data ? (
+					<TableLayout
+						applyOrder={applyOrder}
+						defaults={tableDefaults.data}
+						editMode={toolbarOptions.editMode}
+						handleDragEnd={handleDragEnd}
+						order={order}
+						resetSorting={resetSorting}
+						resetSortingSignal={resetSortingSignal}
+						sensors={sensors}
+						services={visibleServices}
+					/>
+				) : tableDefaults.isError ? (
+					<ListError error={tableDefaults.error} resource="table defaults" />
+				) : (
+					<LoadingEllipsis />
+				))}
 		</ToolbarProvider>
 	);
 };
