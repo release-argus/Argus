@@ -79,7 +79,13 @@ func TestRefresh__overridesRemovingTheLookup(t *testing.T) {
 }
 
 func TestRefresh__emptyOverridesIsNotPreview(t *testing.T) {
-	lookup := testLookup(t, "url", false)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(testWebVersion))
+	}))
+	t.Cleanup(srv.Close)
+
+	lookup := testLookup(t, "url", false).(*web.Lookup)
+	lookup.URL = srv.URL
 	hadStatus := lookup.GetStatus()
 
 	version, _, err := Refresh(
@@ -90,6 +96,9 @@ func TestRefresh__emptyOverridesIsNotPreview(t *testing.T) {
 	)
 	if err != nil {
 		t.Fatalf("Refresh() failed: %v", err)
+	}
+	if version != testWebVersion {
+		t.Errorf("Refresh() version mismatch\ngot:  %q\nwant: %q", version, testWebVersion)
 	}
 
 	// A preview would swap the live Lookup onto a detached Status.
