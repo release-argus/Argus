@@ -1082,6 +1082,22 @@ func TestURLCommand_Regex(t *testing.T) {
 			},
 		},
 		{
+			name: "index selects the first of several matches with a template",
+			command: URLCommand{
+				Type:     "regex",
+				Regex:    `v([0-9]+)\.([0-9]+)`,
+				Index:    new(0),
+				Template: "$1-$2",
+			},
+			args: args{
+				versions: []string{"v1.2 v3.4 v5.6"},
+			},
+			want: wants{
+				versions: []string{"1-2"},
+				errRegex: `^$`,
+			},
+		},
+		{
 			name: "matches with negative index",
 			command: URLCommand{
 				Type:  "regex",
