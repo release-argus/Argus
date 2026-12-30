@@ -20,9 +20,10 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
-	"sort"
 	"strconv"
 	"testing"
+
+	"github.com/Masterminds/semver/v3"
 
 	"github.com/release-argus/Argus/internal/logx"
 	"github.com/release-argus/Argus/internal/test"
@@ -556,12 +557,25 @@ func TestVersionSortsBefore(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := versionSortsBefore(tc.a, tc.b)
+			va, _ := semver.NewVersion(tc.a)
+			vb, _ := semver.NewVersion(tc.b)
+			got := versionSortsBefore(tc.a, tc.b, va, vb)
 
 			if got != tc.want {
 				t.Errorf("mismatch\ngot:  %t\nwant: %t", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestSortVersions_PreservesOriginalText(t *testing.T) {
+	t.Parallel()
+
+	got := []string{"nightly", "v2.1", "release", "1.2.3+build", "v2.1", "1.2.3-rc.1"}
+	want := []string{"v2.1", "v2.1", "1.2.3+build", "1.2.3-rc.1", "nightly", "release"}
+	sortVersions(got)
+	if !util.AreSlicesEqual(got, want) {
+		t.Errorf("sortVersions() mismatch\ngot:  %q\nwant: %q", got, want)
 	}
 }
 
@@ -575,12 +589,10 @@ func TestVersionSortsBefore__OrderIndependence(t *testing.T) {
 
 			got := append([]string{}, perm...)
 
-			sort.Slice(got, func(a, b int) bool {
-				return versionSortsBefore(got[a], got[b])
-			})
+			sortVersions(got)
 
 			if !util.AreSlicesEqual(got, want) {
-				t.Errorf("sort.Slice(%q) mismatch\ngot:  %q\nwant: %q", perm, got, want)
+				t.Errorf("sortVersions(%q) mismatch\ngot:  %q\nwant: %q", perm, got, want)
 			}
 		})
 	}
