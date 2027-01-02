@@ -111,7 +111,8 @@ func (l *Lookup) httpRequest(logFrom logx.LogFrom) ([]byte, error) {
 	return body, err //nolint:wrapcheck
 }
 
-// getVersion returns the latest version from `body` that matches the URLCommands, and Regex requirements.
+// getVersion returns the latest version from `body` that matches the URLCommands, and Regex
+// requirements.
 func (l *Lookup) getVersion(body string, logFrom logx.LogFrom) (string, error) {
 	filteredVersions, err := l.URLCommands.GetVersions(body, logFrom)
 	if err != nil {
@@ -125,16 +126,13 @@ func (l *Lookup) getVersion(body string, logFrom logx.LogFrom) (string, error) {
 		return "", err
 	}
 
-	// Sort versions if Semantic Versioning enabled.
+	// Sort versions, dropping any that are not semantic, if Semantic Versioning enabled.
 	if l.Options.GetSemanticVersioning() {
-		// Sorting won't catch non-semver if there's only one version.
-		if len(filteredVersions) == 1 {
-			if _, err := l.Options.VerifySemanticVersioning(filteredVersions[0], logFrom); err != nil {
-				return "", err //nolint:wrapcheck
-			}
-		} else {
-			sortVersions(filteredVersions)
+		semanticVersions := sortVersions(filteredVersions)
+		if _, err := l.Options.VerifySemanticVersioning(filteredVersions[0], logFrom); err != nil {
+			return "", err //nolint:wrapcheck
 		}
+		filteredVersions = semanticVersions
 	}
 
 	// Check all releases for the one meeting the requirements.
@@ -152,13 +150,17 @@ func (l *Lookup) getVersion(body string, logFrom logx.LogFrom) (string, error) {
 	return "", err
 }
 
-// sortVersions sorts versions in place, newest semantic version first.
-// Versions that are not semantic sort last, in lexical order.
-func sortVersions(versions []string) {
+// sortVersions sorts versions in place, newest semantic version first, and returns the semantic
+// ones. Versions that are not semantic sort last, in lexical order.
+func sortVersions(versions []string) []string {
 	parsed := make(map[string]*semver.Version, len(versions))
+	semanticCount := 0
 	for _, v := range versions {
 		if _, ok := parsed[v]; !ok {
 			parsed[v], _ = semver.NewVersion(v)
+		}
+		if parsed[v] != nil {
+			semanticCount++
 		}
 	}
 
@@ -166,6 +168,8 @@ func sortVersions(versions []string) {
 		a, b := versions[i], versions[j]
 		return versionSortsBefore(a, b, parsed[a], parsed[b])
 	})
+
+	return versions[:semanticCount]
 }
 
 // versionSortsBefore orders semantic versions newest first, followed by

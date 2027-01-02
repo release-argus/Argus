@@ -327,6 +327,22 @@ func TestLookup_GetVersion(t *testing.T) {
 			},
 		},
 		{
+			name: "every version fails semver",
+			bodyOverride: new(`
+				newest "release-1.3.0"
+				oldest "release-1.2.0"
+			`),
+			lookupOverrides: test.TrimYAML(`
+				url_commands:
+					- type: regex
+						regex: '"([^"]+)"'
+			`),
+			semVer: true,
+			want: wantVars{
+				errRegex: `^failed to convert "release-1\.2\.0" to a semantic version\.`,
+			},
+		},
+		{
 			name: "semver skips non-semver values",
 			bodyOverride: new(`
 				bad "1_0_0"
@@ -345,6 +361,27 @@ func TestLookup_GetVersion(t *testing.T) {
 			want: wantVars{
 				version:  "v2.0.0",
 				errRegex: `^$`,
+			},
+		},
+		{
+			name: "non-semver is not used when every semver version fails require",
+			bodyOverride: new(`
+				bad "1_0_0"
+				good "v2.0.0"
+			`),
+			lookupOverrides: test.TrimYAML(`
+				url_commands:
+					- type: regex
+						regex: '"(v?[0-9][^"]+)"'
+				require:
+					regex_version: _
+			`),
+			semVer: true,
+			want: wantVars{
+				errRegex: test.TrimYAML(`
+					^no releases were found matching the require fields
+						regex "_" not matched on version "v2\.0\.0"$`,
+				),
 			},
 		},
 		{
@@ -573,11 +610,15 @@ func TestSortVersions__preservesOriginalText(t *testing.T) {
 
 	got := []string{"nightly", "v2.1", "release", "1.2.3+build", "v2.1", "1.2.3-rc.1"}
 	want := []string{"v2.1", "v2.1", "1.2.3+build", "1.2.3-rc.1", "nightly", "release"}
+	wantSemantic := want[:4]
 
-	sortVersions(got)
+	gotSemantic := sortVersions(got)
 
 	if !util.AreSlicesEqual(got, want) {
-		t.Errorf("sortVersions() mismatch\ngot:  %q\nwant: %q", got, want)
+		t.Errorf("sorted versions mismatch\ngot:  %q\nwant: %q", got, want)
+	}
+	if !util.AreSlicesEqual(gotSemantic, wantSemantic) {
+		t.Errorf("sortVersions() mismatch\ngot:  %q\nwant: %q", gotSemantic, wantSemantic)
 	}
 }
 
