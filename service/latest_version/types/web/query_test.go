@@ -568,18 +568,20 @@ func TestVersionSortsBefore(t *testing.T) {
 	}
 }
 
-func TestSortVersions_PreservesOriginalText(t *testing.T) {
+func TestSortVersions__PreservesOriginalText(t *testing.T) {
 	t.Parallel()
 
 	got := []string{"nightly", "v2.1", "release", "1.2.3+build", "v2.1", "1.2.3-rc.1"}
 	want := []string{"v2.1", "v2.1", "1.2.3+build", "1.2.3-rc.1", "nightly", "release"}
+
 	sortVersions(got)
+
 	if !util.AreSlicesEqual(got, want) {
 		t.Errorf("sortVersions() mismatch\ngot:  %q\nwant: %q", got, want)
 	}
 }
 
-func TestVersionSortsBefore__OrderIndependence(t *testing.T) {
+func TestSortVersions__OrderIndependence(t *testing.T) {
 	want := []string{"1.10.0", "1.9.9", "1.2.3", "latest", "nightly"}
 	permutations := test.Permutations(want)
 
