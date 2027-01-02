@@ -1,12 +1,13 @@
 module github.com/release-argus/Argus
 
-go 1.27
+go 1.27.0
 
 toolchain go1.27.5
 
 require (
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/flosch/pongo2/v6 v6.1.0
+	github.com/flosch/pongo2/v8 v8.2.0
 	github.com/goccy/go-yaml v1.19.2
 	github.com/gorilla/mux v1.8.1
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
