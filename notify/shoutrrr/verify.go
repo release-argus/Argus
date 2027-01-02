@@ -347,6 +347,21 @@ func (b *Base) correctSelf(shoutrrrType string) (changed bool) {
 		changed = true
 	}
 
+	// Options.Delay: integers are seconds.
+	if delay := b.getOption("delay"); delay != "" {
+		if _, err := strconv.Atoi(delay); err == nil {
+			delay += "s"
+			b.Options["delay"] = delay
+			changed = true
+		}
+		// TODO: Reject a negative delay in the next major version.
+		if d, err := time.ParseDuration(delay); err == nil && d < 0 {
+			logx.Deprecated("Replacing negative 'notify.*.options.delay' with '0s'")
+			b.Options["delay"] = "0s"
+			changed = true
+		}
+	}
+
 	switch shoutrrrType {
 	case "bark":
 		// Deprecated: scheme -> disabletls.
@@ -624,11 +639,7 @@ func (b *Base) checkValuesOptions() error {
 	var errs []error
 	// Options.Delay.
 	if optionDelay := b.getOption("delay"); optionDelay != "" {
-		// Treat integers as seconds by default.
-		if _, err := strconv.Atoi(optionDelay); err == nil {
-			b.Options["delay"] += "s"
-		}
-		if _, err := time.ParseDuration(b.Options["delay"]); err != nil {
+		if _, err := time.ParseDuration(optionDelay); err != nil {
 			errs = append(
 				errs,
 				&decode.ErrField{
