@@ -296,7 +296,18 @@ func TestShoutrrr_CheckValues(t *testing.T) {
 			options: map[string]string{
 				"delay": "5",
 			},
-			changed: false, // checkValuesOptions fixes the delay without reporting it.
+			changed: true,
+		},
+		{
+			name:      "negative delay with unit corrected",
+			errRegex:  `^$`,
+			sType:     testS.Type,
+			urlFields: testS.URLFields,
+			wantDelay: "0s",
+			options: map[string]string{
+				"delay": "-5s",
+			},
+			changed: true,
 		},
 		{
 			name: "invalid message template",
@@ -718,9 +729,31 @@ func TestBase_CheckValues(t *testing.T) {
 		name       string
 		input      *Base
 		wantParams map[string]string
+		wantDelay  string
 		errRegex   string
 		changed    bool
 	}{
+		{
+			name:      "delay without unit",
+			input:     &Base{Type: "slack", Options: map[string]string{"delay": "5"}},
+			wantDelay: "5s",
+			errRegex:  `^$`,
+			changed:   true,
+		},
+		{
+			name:      "negative delay without unit corrected",
+			input:     &Base{Type: "slack", Options: map[string]string{"delay": "-5"}},
+			wantDelay: "0s",
+			errRegex:  `^$`,
+			changed:   true,
+		},
+		{
+			name:      "negative delay with unit corrected",
+			input:     &Base{Type: "slack", Options: map[string]string{"delay": "-5s"}},
+			wantDelay: "0s",
+			errRegex:  `^$`,
+			changed:   true,
+		},
 		{
 			name:     "nil Base",
 			input:    (*Base)(nil),
@@ -848,6 +881,14 @@ func TestBase_CheckValues(t *testing.T) {
 					t.Error(testErr)
 				}
 			}
+			if tc.wantDelay != "" {
+				if got := tc.input.Options["delay"]; got != tc.wantDelay {
+					t.Errorf(
+						"Base.Options[\"delay\"] mismatch\ngot:  %q\nwant: %q",
+						got, tc.wantDelay,
+					)
+				}
+			}
 		})
 	}
 }
@@ -919,7 +960,22 @@ func TestShoutrrrsDefaults_CheckValues(t *testing.T) {
 					nil,
 				),
 			},
-			changed: false, // checkValuesOptions fixes the delay without reporting it.
+			changed: true,
+		},
+		{
+			name:     "negative delay with unit",
+			errRegex: `^$`,
+			input: &ShoutrrrsDefaults{
+				"foo": NewDefaults(
+					"gotify",
+					map[string]string{
+						"delay": "-1s",
+					},
+					nil,
+					nil,
+				),
+			},
+			changed: true,
 		},
 		{
 			name: "invalid delay",
@@ -2600,12 +2656,11 @@ func TestBase_CheckValuesOptions(t *testing.T) {
 			errRegex: `^delay: "5x" <invalid>.*$`,
 		},
 		{
-			name: "fixes delay missing unit",
+			name: "invalid delay/missing unit",
 			options: map[string]string{
 				"delay": "5",
 			},
-			wantDelay: "5s",
-			errRegex:  `^$`,
+			errRegex: `^delay: "5" <invalid>.*$`,
 		},
 		{
 			name: "valid message template",
