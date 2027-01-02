@@ -79,10 +79,16 @@ func TestRefresh__overridesRemovingTheLookup(t *testing.T) {
 }
 
 func TestRefresh__emptyOverridesIsNotPreview(t *testing.T) {
-	lookup := testLookup(t, "url", false)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(testWebVersion))
+	}))
+	t.Cleanup(srv.Close)
+
+	lookup := testLookup(t, "url", false).(*web.Lookup)
+	lookup.URL = srv.URL
 	hadStatus := lookup.GetStatus()
 
-	version, _, err := Refresh(
+	_, _, err := Refresh(
 		lookup,
 		[]byte{},
 		nil, nil,
@@ -96,8 +102,8 @@ func TestRefresh__emptyOverridesIsNotPreview(t *testing.T) {
 	if gotStatus := lookup.GetStatus(); gotStatus != hadStatus {
 		t.Errorf("Lookup.GetStatus() mismatch\ngot:  %p\nwant: %p", gotStatus, hadStatus)
 	}
-	if got := hadStatus.LatestVersion(); got != version {
-		t.Errorf("Status.LatestVersion() mismatch\ngot:  %q\nwant: %q", got, version)
+	if got := hadStatus.LatestVersion(); got != testWebVersion {
+		t.Errorf("Status.LatestVersion() mismatch\ngot:  %q\nwant: %q", got, testWebVersion)
 	}
 }
 
