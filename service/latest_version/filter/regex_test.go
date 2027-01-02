@@ -149,6 +149,14 @@ func TestRequire_RegexCheckContentForge(t *testing.T) {
 			errRegex:    `^$`,
 		},
 		{
+			name: "no assets",
+			require: &Require{
+				RegexContent: `argus-{{ version }}-linux-amd64`,
+			},
+			stdoutRegex: `^INFO: regex.*not matched on content.*\s$`,
+			errRegex:    `^regex .* not matched on content.*$`,
+		},
+		{
 			name: "github api/body match",
 			require: &Require{
 				RegexContent: `argus-[0-9.]+.linux-amd64`,
@@ -160,6 +168,24 @@ func TestRequire_RegexCheckContentForge(t *testing.T) {
 				{Name: "argus-1.2.3.darwin-amd64", CreatedAt: "2020-01-01T00:00:00Z"},
 				{Name: "argus-1.2.3.linux-amd64", CreatedAt: "2021-01-01T00:00:00Z"},
 				{Name: "argus-1.2.3.windows-amd64", CreatedAt: "2022-01-01T00:00:00Z"},
+			},
+			wantReleaseDate: "2021-01-01T00:00:00Z",
+		},
+		{
+			name: "templated download URL matches before a later asset name",
+			require: &Require{
+				RegexContent: `argus-{{ version }}-linux-amd64$`,
+			},
+			stdoutRegex: `^(DEBUG:.*\s){4}$`,
+			errRegex:    `^$`,
+			body: []forgetypes.Asset{
+				{Name: "argus-0.1.1-beta-darwin-amd64"},
+				{
+					Name:               "download",
+					BrowserDownloadURL: "https://example.com/argus-0.1.1-beta-linux-amd64",
+					CreatedAt:          "2021-01-01T00:00:00Z",
+				},
+				{Name: "argus-0.1.1-beta-linux-amd64", CreatedAt: "2022-01-01T00:00:00Z"},
 			},
 			wantReleaseDate: "2021-01-01T00:00:00Z",
 		},

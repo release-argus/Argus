@@ -57,7 +57,7 @@ func TestRegexCheck(t *testing.T) {
 	}
 }
 
-func TestRegexCheckWithVersion(t *testing.T) {
+func TestMustCompileRegexWithVersion(t *testing.T) {
 	str := `testing\n"beta-release": "0.1.2-beta"\n"stable-release": "0.1.1"`
 	tests := []struct {
 		name    string
@@ -83,7 +83,7 @@ func TestRegexCheckWithVersion(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := RegexCheckWithVersion(tc.regex, str, tc.version)
+			got := MustCompileRegexWithVersion(tc.regex, tc.version).MatchString(str)
 
 			if got != tc.match {
 				t.Errorf("mismatch\ngot:  %t\nwant: %t", got, tc.match)

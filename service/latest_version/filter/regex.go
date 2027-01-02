@@ -17,6 +17,7 @@ package filter
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -53,20 +54,17 @@ func (r *Require) RegexCheckVersion(
 	return nil
 }
 
-// regexCheckString reports whether version matches RegexContent in any of the searchArea strings.
-func (r *Require) regexCheckString(
-	version string,
+// regexCheckString reports whether re matches any of the searchArea strings.
+func regexCheckString(
+	re *regexp.Regexp,
 	logFrom logx.LogFrom,
 	searchArea ...string,
 ) bool {
 	for _, text := range searchArea {
-		regexMatch := util.RegexCheckWithVersion(r.RegexContent, text, version)
+		regexMatch := re.MatchString(text)
 		if logx.IsLevel("DEBUG") {
 			logx.Debug(
-				fmt.Sprintf(
-					"%q RegexContent on %q, match=%t",
-					r.RegexContent, text, regexMatch,
-				),
+				fmt.Sprintf("%q RegexContent on %q, match=%t", re, text, regexMatch),
 				logFrom,
 				true,
 			)
@@ -107,9 +105,8 @@ func (r *Require) RegexCheckContent(
 		return nil
 	}
 
-	// Create a list to search as `github` service types we'll only
-	// search asset `name`, and `browser_download_url`.
-	if match := r.regexCheckString(version, logFrom, body); match {
+	re := util.MustCompileRegexWithVersion(r.RegexContent, version)
+	if regexCheckString(re, logFrom, body) {
 		return nil
 	}
 
@@ -127,9 +124,10 @@ func (r *Require) RegexCheckContentForge(
 		return "", nil
 	}
 
+	re := util.MustCompileRegexWithVersion(r.RegexContent, version)
 	for _, asset := range assets {
-		match := r.regexCheckString(
-			version, logFrom,
+		match := regexCheckString(
+			re, logFrom,
 			asset.Name, asset.BrowserDownloadURL,
 		)
 		if match {
