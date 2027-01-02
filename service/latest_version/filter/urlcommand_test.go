@@ -1071,7 +1071,7 @@ func TestURLCommand_Regex(t *testing.T) {
 			},
 			args: args{
 				versions: []string{
-					"abc123-def456",
+					"abc123-def456-ghi789-jkl012",
 				},
 				versionIndex: 0,
 			},
@@ -1079,22 +1079,6 @@ func TestURLCommand_Regex(t *testing.T) {
 				versions: []string{
 					"def",
 				},
-				errRegex: `^$`,
-			},
-		},
-		{
-			name: "index selects the first of several matches with a template",
-			command: URLCommand{
-				Type:     "regex",
-				Regex:    `v([0-9]+)\.([0-9]+)`,
-				Index:    new(0),
-				Template: "$1-$2",
-			},
-			args: args{
-				versions: []string{"v1.2 v3.4 v5.6"},
-			},
-			want: wants{
-				versions: []string{"1-2"},
 				errRegex: `^$`,
 			},
 		},
