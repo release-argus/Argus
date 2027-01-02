@@ -55,7 +55,7 @@ func (r *Require) RegexCheckVersion(
 }
 
 // regexCheckString reports whether re matches any of the searchArea strings.
-func (r *Require) regexCheckString(
+func regexCheckString(
 	re *regexp.Regexp,
 	logFrom logx.LogFrom,
 	searchArea ...string,
@@ -64,10 +64,7 @@ func (r *Require) regexCheckString(
 		regexMatch := re.MatchString(text)
 		if logx.IsLevel("DEBUG") {
 			logx.Debug(
-				fmt.Sprintf(
-					"%q RegexContent on %q, match=%t",
-					r.RegexContent, text, regexMatch,
-				),
+				fmt.Sprintf("%q RegexContent on %q, match=%t", re, text, regexMatch),
 				logFrom,
 				true,
 			)
@@ -109,7 +106,7 @@ func (r *Require) RegexCheckContent(
 	}
 
 	re := util.MustCompileRegexWithVersion(r.RegexContent, version)
-	if r.regexCheckString(re, logFrom, body) {
+	if regexCheckString(re, logFrom, body) {
 		return nil
 	}
 
@@ -133,7 +130,7 @@ func (r *Require) RegexCheckContentForge(
 
 	re := util.MustCompileRegexWithVersion(r.RegexContent, version)
 	for _, asset := range assets {
-		match := r.regexCheckString(
+		match := regexCheckString(
 			re, logFrom,
 			asset.Name, asset.BrowserDownloadURL,
 		)

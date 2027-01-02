@@ -31,11 +31,6 @@ func RegexCheck(re, text string) bool {
 	return regexp.MustCompile(re).MatchString(text)
 }
 
-// RegexCheckWithVersion reports whether re matches text with version templated.
-func RegexCheckWithVersion(re, text, version string) bool {
-	return MustCompileRegexWithVersion(re, version).MatchString(text)
-}
-
 // MustCompileRegexWithVersion compiles re after substituting the version.
 func MustCompileRegexWithVersion(re, version string) *regexp.Regexp {
 	return regexp.MustCompile(TemplateString(re, serviceinfo.ServiceInfo{LatestVersion: version}))
