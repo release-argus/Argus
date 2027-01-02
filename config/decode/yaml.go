@@ -65,3 +65,24 @@ func ToYAMLString(input any, prefix string) string {
 
 	return str
 }
+
+// IsYAMLKey reports whether key is unchanged after being saved to, and loaded from, a YAML mapping.
+// go-yaml leaves some keys unquoted that it then misreads (e.g. `.inf`, `<<`, a tab).
+func IsYAMLKey(key string) bool {
+	b, err := Marshal("yaml", map[string]int{key: 0})
+	if err != nil {
+		return false
+	}
+
+	var m map[string]int
+	if err := Unmarshal("yaml", b, &m); err != nil {
+		return false
+	}
+	if _, ok := m[key]; !ok {
+		return false
+	}
+
+	var value string
+	err = Unmarshal("yaml", []byte(strings.TrimSuffix(string(b), ": 0\n")), &value)
+	return err == nil && value == key
+}
