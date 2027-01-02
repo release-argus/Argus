@@ -83,6 +83,33 @@ func (o *secretRefs) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// checkIDs returns an error if any ID would not survive a save to the YAML config.
+func (o *secretRefs) checkIDs() error {
+	if !decode.IsYAMLKey(o.ID) {
+		return errUnsupportedID("id", o.ID)
+	}
+	for _, id := range util.SortedKeys(o.Notify) {
+		if !decode.IsYAMLKey(id) {
+			return &decode.ErrKeyField{Key: "notify", Err: errUnsupportedID("name", id)}
+		}
+	}
+	for _, id := range util.SortedKeys(o.Webhook) {
+		if !decode.IsYAMLKey(id) {
+			return &decode.ErrKeyField{Key: "webhook", Err: errUnsupportedID("name", id)}
+		}
+	}
+	return nil
+}
+
+// errUnsupportedID returns the error for an ID that the YAML config cannot hold.
+func errUnsupportedID(key, id string) error {
+	return &decode.ErrField{
+		Key:         key,
+		Value:       id,
+		Description: "cannot be saved as a YAML key, use a different name",
+	}
+}
+
 // decodeServiceFromPayload decodes a Service from JSON (overridable for tests).
 // see [DecodeService].
 var decodeServiceFromPayload = DecodeService
@@ -106,6 +133,9 @@ func FromPayload(
 	var secretRefs secretRefs
 	if err := decode.Unmarshal("json", raw, &secretRefs); err != nil {
 		return nil, fmt.Errorf("unmarshal service payload: %w", err)
+	}
+	if err := secretRefs.checkIDs(); err != nil {
+		return nil, err
 	}
 
 	field, err := decodeServiceFromPayload(

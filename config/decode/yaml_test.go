@@ -244,3 +244,40 @@ func TestToYAMLString(t *testing.T) {
 		})
 	}
 }
+
+func TestIsYAMLKey(t *testing.T) {
+	tests := []struct {
+		name string
+		key  string
+		want bool
+	}{
+		{name: "plain", key: "release-argus/Argus", want: true},
+		{name: "empty", key: "", want: true},
+		{name: "spaced dash", key: "HA - Core", want: true},
+		{name: "colon", key: "a: b", want: true},
+		{name: "quotes", key: `it's "x"`, want: true},
+		{name: "comment", key: "#a", want: true},
+		{name: "unicode", key: "héllo 🚀", want: true},
+		{name: "number", key: "123", want: true},
+		{name: "exponent", key: "1e3", want: true},
+		{name: "bool", key: "yes", want: true},
+		{name: "null", key: "null", want: true},
+		{name: "special float", key: ".inf", want: false},
+		{name: "not a number", key: ".nan", want: false},
+		{name: "merge key", key: "<<", want: false},
+		{name: "document start marker", key: "---", want: false},
+		{name: "document end marker", key: "...", want: false},
+		{name: "tab", key: "a\tb", want: false},
+		{name: "newline", key: "a\nb", want: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := IsYAMLKey(tc.key); got != tc.want {
+				t.Errorf("mismatch\ngot:  %t\nwant: %t", got, tc.want)
+			}
+		})
+	}
+}

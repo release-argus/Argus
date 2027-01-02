@@ -280,6 +280,27 @@ func TestFromPayload(t *testing.T) {
 			errRegex: `json: .*unmarshal`,
 		},
 		{
+			name:     "ID that YAML would misread",
+			payload:  `{"id": ".inf"}`,
+			errRegex: `^id: "\.inf" <invalid> .*cannot be saved as a YAML key.*$`,
+		},
+		{
+			name:    "Notify name that YAML would misread",
+			payload: `{"id": "svc", "notify": [{"name": "1"}, {"name": "<<"}]}`,
+			errRegex: test.TrimYAML(`
+				^notify:
+					name: "<<" <invalid> .*cannot be saved as a YAML key.*$`,
+			),
+		},
+		{
+			name:    "Webhook name that YAML would misread",
+			payload: `{"id": "svc", "webhook": [{"name": "a"}, {"name": "a\tb"}]}`,
+			errRegex: test.TrimYAML(`
+				^webhook:
+					name: "a.*b" <invalid> .*cannot be saved as a YAML key.*$`,
+			),
+		},
+		{
 			name: "active=true becomes nil",
 			payload: `{
 				"options": {
