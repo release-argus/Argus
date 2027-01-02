@@ -17,6 +17,7 @@
 package filter
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -1133,6 +1134,21 @@ func TestURLCommand_Regex(t *testing.T) {
 			want: wants{
 				versions: []string{},
 				errRegex: `^regex .* returned \d elements on .* index -?\d is out of range`,
+			},
+		},
+		{
+			name: "largest index out of range",
+			command: URLCommand{
+				Type:  "regex",
+				Regex: `([a-z]+)[0-9]+`,
+				Index: new(math.MaxInt), // One more overflows to a negative limit: no limit.
+			},
+			args: args{
+				versions: []string{"abc123-def456"},
+			},
+			want: wants{
+				versions: []string{},
+				errRegex: `^regex .* returned 2 elements on .* index \d+ is out of range`,
 			},
 		},
 		{
