@@ -152,8 +152,8 @@ func (l *Lookup) getVersion(body string, logFrom logx.LogFrom) (string, error) {
 	return "", err
 }
 
-// sortVersions parses each distinct candidate once, keeping the original
-// strings for requirement checks and the reported version.
+// sortVersions sorts versions in place, newest semantic version first.
+// Versions that are not semantic sort last, in lexical order.
 func sortVersions(versions []string) {
 	parsed := make(map[string]*semver.Version, len(versions))
 	for _, v := range versions {

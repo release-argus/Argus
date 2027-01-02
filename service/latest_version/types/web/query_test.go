@@ -568,7 +568,7 @@ func TestVersionSortsBefore(t *testing.T) {
 	}
 }
 
-func TestSortVersions__PreservesOriginalText(t *testing.T) {
+func TestSortVersions__preservesOriginalText(t *testing.T) {
 	t.Parallel()
 
 	got := []string{"nightly", "v2.1", "release", "1.2.3+build", "v2.1", "1.2.3-rc.1"}
@@ -581,7 +581,7 @@ func TestSortVersions__PreservesOriginalText(t *testing.T) {
 	}
 }
 
-func TestSortVersions__OrderIndependence(t *testing.T) {
+func TestSortVersions__orderIndependence(t *testing.T) {
 	want := []string{"1.10.0", "1.9.9", "1.2.3", "latest", "nightly"}
 	permutations := test.Permutations(want)
 
