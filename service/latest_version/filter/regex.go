@@ -124,10 +124,6 @@ func (r *Require) RegexCheckContentForge(
 		return "", nil
 	}
 
-	if len(assets) == 0 {
-		return "", r.regexCheckContentFail(version, logFrom)
-	}
-
 	re := util.MustCompileRegexWithVersion(r.RegexContent, version)
 	for _, asset := range assets {
 		match := regexCheckString(
