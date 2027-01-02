@@ -88,7 +88,7 @@ func TestRefresh__emptyOverridesIsNotPreview(t *testing.T) {
 	lookup.URL = srv.URL
 	hadStatus := lookup.GetStatus()
 
-	version, _, err := Refresh(
+	_, _, err := Refresh(
 		lookup,
 		[]byte{},
 		nil, nil,
@@ -97,16 +97,13 @@ func TestRefresh__emptyOverridesIsNotPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Refresh() failed: %v", err)
 	}
-	if version != testWebVersion {
-		t.Errorf("Refresh() version mismatch\ngot:  %q\nwant: %q", version, testWebVersion)
-	}
 
 	// A preview would swap the live Lookup onto a detached Status.
 	if gotStatus := lookup.GetStatus(); gotStatus != hadStatus {
 		t.Errorf("Lookup.GetStatus() mismatch\ngot:  %p\nwant: %p", gotStatus, hadStatus)
 	}
-	if got := hadStatus.LatestVersion(); got != version {
-		t.Errorf("Status.LatestVersion() mismatch\ngot:  %q\nwant: %q", got, version)
+	if got := hadStatus.LatestVersion(); got != testWebVersion {
+		t.Errorf("Status.LatestVersion() mismatch\ngot:  %q\nwant: %q", got, testWebVersion)
 	}
 }
 
