@@ -339,7 +339,7 @@ func TestWebhook_CheckValues(t *testing.T) {
 			name: "invalid headers",
 			errRegex: test.TrimYAML(`
 				^headers:
-					bar: "[^"]+" <invalid>.*$`,
+					bar: "<secret>" <invalid>.*$`,
 			),
 			headers: Headers{
 				{Key: "foo", Value: "bar"},
@@ -483,7 +483,7 @@ func TestDefaults_CheckValues(t *testing.T) {
 			name: "invalid custom headers",
 			errRegex: test.TrimYAML(`
 				^headers:
-					bar: "[^"]+" <invalid>`,
+					bar: "<secret>" <invalid>`,
 			),
 			input: test.Must(t, func() (*Defaults, error) {
 				return DecodeDefaults(
@@ -513,7 +513,7 @@ func TestDefaults_CheckValues(t *testing.T) {
 				^type: "[^"]+" <invalid>.*
 				url: "[^"]+" <invalid>.*
 				headers:
-					bar: "[^"]+" <invalid>.*
+					bar: "<secret>" <invalid>.*
 				delay: "[^"]+" <invalid>.*$`,
 			),
 			input: test.Must(t, func() (*Defaults, error) {

@@ -253,7 +253,7 @@ func (b *Base) checkValuesHeaders() error {
 				errs,
 				&decode.ErrField{
 					Key:         header.Key,
-					Value:       header.Value,
+					Value:       util.SecretValue,
 					Description: "didn't pass templating",
 				},
 			)
