@@ -338,7 +338,12 @@ func (c *URLCommand) regex(versionIndex int, versions []string, logFrom logx.Log
 	re := regexp.MustCompile(c.Regex)
 
 	version := versions[versionIndex]
-	matches := re.FindAllStringSubmatch(version, -1)
+	// Negative indices count from the end, so they need every match.
+	limit := -1
+	if c.Index != nil && *c.Index >= 0 {
+		limit = *c.Index + 1
+	}
+	matches := re.FindAllStringSubmatch(version, limit)
 	// No matches.
 	if len(matches) == 0 {
 		err := fmt.Errorf(
