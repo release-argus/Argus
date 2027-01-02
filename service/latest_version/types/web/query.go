@@ -133,9 +133,7 @@ func (l *Lookup) getVersion(body string, logFrom logx.LogFrom) (string, error) {
 				return "", err //nolint:wrapcheck
 			}
 		} else {
-			sort.Slice(filteredVersions, func(i, j int) bool {
-				return versionSortsBefore(filteredVersions[i], filteredVersions[j])
-			})
+			sortVersions(filteredVersions)
 		}
 	}
 
@@ -154,25 +152,34 @@ func (l *Lookup) getVersion(body string, logFrom logx.LogFrom) (string, error) {
 	return "", err
 }
 
-// versionSortsBefore reports whether version `a` should sort ahead of version `b` when ordering
-// candidates from newest to oldest.
-//
-// A version that parses as semver always sorts ahead of one that does not; when neither parses,
-// a fixed lexical order is used so the result never depends on the order
-// candidates were found in.
-func versionSortsBefore(a, b string) bool {
-	semverA, errA := semver.NewVersion(a)
-	semverB, errB := semver.NewVersion(b)
+// sortVersions sorts versions in place, newest semantic version first.
+// Versions that are not semantic sort last, in lexical order.
+func sortVersions(versions []string) {
+	parsed := make(map[string]*semver.Version, len(versions))
+	for _, v := range versions {
+		if _, ok := parsed[v]; !ok {
+			parsed[v], _ = semver.NewVersion(v)
+		}
+	}
 
+	sort.Slice(versions, func(i, j int) bool {
+		a, b := versions[i], versions[j]
+		return versionSortsBefore(a, b, parsed[a], parsed[b])
+	})
+}
+
+// versionSortsBefore orders semantic versions newest first, followed by
+// unparseable versions in lexical order.
+func versionSortsBefore(a, b string, semverA, semverB *semver.Version) bool {
 	switch {
-	case errA == nil && errB == nil:
-		return semverA.GreaterThan(semverB)
-	case errA == nil: // a parses, b does not - a sorts first.
-		return true
-	case errB == nil: // b parses, a does not - b sorts first.
+	case semverA == nil && semverB == nil:
+		return a < b
+	case semverA == nil:
 		return false
-	default: // Neither parses - fall back to lexical order.
-		return strings.Compare(a, b) < 0
+	case semverB == nil:
+		return true
+	default:
+		return semverA.GreaterThan(semverB)
 	}
 }
 
