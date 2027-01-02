@@ -31,6 +31,7 @@ import (
 
 	"github.com/release-argus/Argus/config/decode"
 	"github.com/release-argus/Argus/internal/logx"
+	"github.com/release-argus/Argus/notify/shoutrrr/types"
 	serviceinfo "github.com/release-argus/Argus/service/status/info"
 	"github.com/release-argus/Argus/util"
 	"github.com/release-argus/Argus/util/polymorphic"
@@ -1235,7 +1236,7 @@ func (s *Shoutrrr) checkValuesURLFields() error {
 						errs,
 						&decode.ErrField{
 							Key:         jsonMap,
-							Value:       value,
+							Value:       types.CensorMapValues(value),
 							Description: "must be a JSON map",
 						},
 					)
@@ -1401,13 +1402,14 @@ func (b *Base) checkValuesParams(itemType string) error {
 	}
 
 	// Params.*
+	censored := types.SafeFieldsOf(itemType).CensorParams(b.Params)
 	for key, value := range b.Params {
 		if !util.CheckTemplate(value) {
 			errs = append(
 				errs,
 				&decode.ErrField{
 					Key:         key,
-					Value:       value,
+					Value:       censored[key],
 					Description: "didn't pass templating",
 				},
 			)

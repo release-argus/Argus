@@ -1066,7 +1066,7 @@ func TestDefaults_CheckValues(t *testing.T) {
 			errRegex: test.TrimYAML(`
 				^type: "invalid" <invalid>.*
 				params:
-					color: "{{ invalid template }}" <invalid>.*$`,
+					color: "<secret>" <invalid>.*$`,
 			),
 			changed: false,
 		},
@@ -3498,13 +3498,22 @@ func TestShoutrrr_CheckValuesURLFields(t *testing.T) {
 			errRegex: `^$`,
 		},
 		{
-			name:  "generic/invalid headers",
+			name:  "generic/invalid headers/invalid json",
 			sType: "generic",
 			urlFields: map[string]string{
 				"host":    "example.com",
 				"headers": `"foo":"bar"}`,
 			},
-			errRegex: `^headers: "\\\"foo\\\":\\\"bar\\\"}" <invalid>.*$`,
+			errRegex: `^headers: "<secret>" <invalid> \(must be a JSON map\)$`,
+		},
+		{
+			name:  "generic/invalid headers/non-string value",
+			sType: "generic",
+			urlFields: map[string]string{
+				"host":    "example.com",
+				"headers": `{"Authorization":"Bearer HEADERSECRET","X-Retry":3}`,
+			},
+			errRegex: `^headers: "<secret>" <invalid> \(must be a JSON map\)$`,
 		},
 		{
 			name:  "generic/invalid json_payload_vars",
@@ -3513,7 +3522,7 @@ func TestShoutrrr_CheckValuesURLFields(t *testing.T) {
 				"host":              "example.com",
 				"json_payload_vars": `{foo":"bar`,
 			},
-			errRegex: `^json_payload_vars: "{foo\\\":\\\"bar" <invalid>.*$`,
+			errRegex: `^json_payload_vars: "<secret>" <invalid>.*$`,
 		},
 		{
 			name:  "generic/invalid query_vars",
@@ -3522,7 +3531,7 @@ func TestShoutrrr_CheckValuesURLFields(t *testing.T) {
 				"host":       "example.com",
 				"query_vars": `{foo:bar}`,
 			},
-			errRegex: `^query_vars: "{foo:bar}" <invalid>.*$`,
+			errRegex: `^query_vars: "<secret>" <invalid>.*$`,
 		},
 		{
 			name:     "lark/invalid",
@@ -3633,7 +3642,7 @@ func TestShoutrrr_CheckValuesParams(t *testing.T) {
 			params: map[string]string{
 				"a": "release! {{ version }",
 			},
-			errRegex: `^a: "release! {{ version }" <invalid>.*$`,
+			errRegex: `^a: "<secret>" <invalid>.*$`,
 		},
 		{
 			name:     "homeassistant/no service",
@@ -3983,7 +3992,15 @@ func TestBase_CheckValuesParams(t *testing.T) {
 			params: map[string]string{
 				"a": "release! {{ version }",
 			},
-			errRegex: `^a: "release! {{ version }" <invalid>.*$`,
+			errRegex: `^a: "<secret>" <invalid>.*$`,
+		},
+		{
+			name:     "invalid title template/value shown",
+			itemType: "gotify",
+			params: map[string]string{
+				"title": "release! {{ version }",
+			},
+			errRegex: `^title: "release! {{ version }" <invalid>.*$`,
 		},
 		{
 			name:     "valid select param",
